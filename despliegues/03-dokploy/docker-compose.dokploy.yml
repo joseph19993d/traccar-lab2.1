@@ -1,0 +1,91 @@
+# ==============================================================================
+# Plantilla Docker Compose lista para Dokploy (Servicio tipo "Compose")
+# ==============================================================================
+
+services:
+
+  database:
+    image: postgres:17-alpine
+    restart: always
+    environment:
+      POSTGRES_DB: traccar
+      POSTGRES_USER: traccar
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en la pestaña Environment de Dokploy}
+      TZ: UTC
+    volumes:
+      - traccar_dokploy_pgdata:/var/lib/postgresql/data
+    networks:
+      - internal-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U traccar -d traccar"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  traccar:
+    image: traccar/traccar:latest
+    # Si conectaste este Compose a tu repo GitHub y quieres compilar tu propio código,
+    # comenta "image:" arriba y descomenta "build:" abajo:
+    # build:
+    #   context: ../..
+    #   dockerfile: despliegues/01-local-windows-docker/Dockerfile.desde-codigo
+    restart: always
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      CONFIG_USE_ENVIRONMENT_VARIABLES: "true"
+      DATABASE_DRIVER: org.postgresql.Driver
+      DATABASE_URL: jdbc:postgresql://database:5432/traccar
+      DATABASE_USER: traccar
+      DATABASE_PASSWORD: ${DB_PASSWORD}
+      MEDIA_PATH: "/opt/traccar/media"
+      WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:8082}
+      WEB_MCP_ENABLE: "true"
+    # NOTA DOKPLOY:
+    # - NO publicamos el puerto 8082 en "ports:" hacia afuera porque Traefik de Dokploy
+    #   se conecta directo a través de "dokploy-network" al puerto interno 8082 con HTTPS!
+    # - SÍ publicamos en "ports:" los puertos TCP/UDP de los GPS físicos que vas a usar:
+    ports:
+      - "5001:5001"
+      - "5001:5001/udp"
+      - "5002:5002"
+      - "5002:5002/udp"
+      - "5004:5004"
+      - "5004:5004/udp"
+      - "5011:5011"
+      - "5013:5013"
+      - "5013:5013/udp"
+      - "5020:5020"
+      - "5023:5023"
+      - "5027:5027"
+      - "5027:5027/udp"
+      - "5055:5055"
+      - "5093:5093"
+      - "5130:5130"
+      - "5263:5263"
+    volumes:
+      - traccar_dokploy_logs:/opt/traccar/logs
+      - traccar_dokploy_media:/opt/traccar/media
+    networks:
+      - internal-net
+      - dokploy-network
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8082/api/health"]
+      interval: 1m
+      timeout: 5s
+      start_period: 1m
+      retries: 3
+
+networks:
+  # Red privada exclusiva entre Traccar y PostgreSQL
+  internal-net:
+    driver: bridge
+  # Red global de Dokploy para que Traefik pueda enrutar tu dominio HTTPS al puerto 8082
+  dokploy-network:
+    external: true
+
+volumes:
+  traccar_dokploy_pgdata:
+  traccar_dokploy_logs:
+  traccar_dokploy_media:

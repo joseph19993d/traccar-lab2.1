@@ -1,0 +1,76 @@
+services:
+
+  database:
+    image: postgres:17-alpine
+    container_name: traccar-prod-db
+    restart: always
+    environment:
+      POSTGRES_DB: traccar
+      POSTGRES_USER: traccar
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Debes definir DB_PASSWORD en el archivo .env}
+      TZ: UTC
+    # SEGURIDAD: No exponemos 5432 a Internet; solo Traccar puede entrar por la red interna Docker
+    volumes:
+      - traccar_prod_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U traccar -d traccar"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  traccar:
+    image: traccar/traccar:latest
+    # Si deseas compilar el código propio de este repositorio en el servidor Linux:
+    # build:
+    #   context: ../..
+    #   dockerfile: despliegues/01-local-windows-docker/Dockerfile.desde-codigo
+    container_name: traccar-prod-server
+    restart: always
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      CONFIG_USE_ENVIRONMENT_VARIABLES: "true"
+      DATABASE_DRIVER: org.postgresql.Driver
+      DATABASE_URL: jdbc:postgresql://database:5432/traccar
+      DATABASE_USER: traccar
+      DATABASE_PASSWORD: ${DB_PASSWORD}
+      MEDIA_PATH: "/opt/traccar/media"
+      # Si colocas tu URL pública aquí, los correos de notificaciones llevarán enlaces correctos:
+      WEB_URL: "https://gps.midominio.com"
+    ports:
+      # Solo accesible por Nginx dentro del mismo VPS (obligando a usar HTTPS por puerto 443)
+      - "127.0.0.1:8082:8082"
+
+      # Puertos públicos TCP/UDP para los dispositivos GPS físicos:
+      - "5001:5001"
+      - "5001:5001/udp"
+      - "5002:5002"
+      - "5002:5002/udp"
+      - "5004:5004"
+      - "5004:5004/udp"
+      - "5011:5011"
+      - "5013:5013"
+      - "5013:5013/udp"
+      - "5020:5020"
+      - "5023:5023"
+      - "5027:5027"
+      - "5027:5027/udp"
+      - "5055:5055"
+      - "5093:5093"
+      - "5130:5130"
+      - "5263:5263"
+    volumes:
+      - traccar_prod_logs:/opt/traccar/logs
+      - traccar_prod_media:/opt/traccar/media
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8082/api/health"]
+      interval: 1m
+      timeout: 5s
+      start_period: 1m
+      retries: 3
+
+volumes:
+  traccar_prod_pgdata:
+  traccar_prod_logs:
+  traccar_prod_media:

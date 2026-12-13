@@ -1,0 +1,62 @@
+# ==============================================================================
+# Dockerfile Multi-Stage para compilar Traccar desde este repositorio (código fuente)
+# Funciona tanto en Local (Windows Docker) como en Linux y en Dokploy (GitHub build)
+# ==============================================================================
+
+# Etapa 1: Compilar el Backend Java 21 con Gradle
+FROM eclipse-temurin:21-jdk AS build-backend
+WORKDIR /workspace
+COPY gradlew settings.gradle build.gradle openapi.yaml ./
+COPY gradle ./gradle
+COPY src ./src
+RUN chmod +x gradlew && ./gradlew assemble --no-daemon
+
+# Etapa 2: Descargar y compilar el Frontend oficial (traccar-web)
+FROM node:22-alpine AS build-frontend
+RUN apk add --no-cache git
+WORKDIR /web
+# Si en el futuro incluyes tu propio código en traccar-web/, puedes cambiar este git clone por COPY traccar-web .
+RUN git clone --depth 1 https://github.com/traccar/traccar-web.git .
+RUN npm ci && npm run build
+
+# Etapa 3: Construir JRE minimalista a medida con jlink (igual que el release oficial)
+FROM eclipse-temurin:21-jdk AS build-jre
+RUN jlink \
+    --add-modules java.se,jdk.charsets,jdk.crypto.ec,jdk.net,jdk.unsupported \
+    --strip-debug \
+    --no-header-files \
+    --no-man-pages \
+    --compress=zip-6 \
+    --output /jre
+
+# Etapa 4: Imagen final ligera de producción
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    wget \
+    tzdata \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /opt/traccar
+
+# Copiar JRE optimizado
+COPY --from=build-jre /jre /opt/traccar/jre
+
+# Copiar artefactos del servidor Java y estructura oficial /opt/traccar
+COPY --from=build-backend /workspace/target/tracker-server.jar /opt/traccar/tracker-server.jar
+COPY --from=build-backend /workspace/target/lib /opt/traccar/lib
+COPY schema /opt/traccar/schema
+COPY templates /opt/traccar/templates
+COPY setup/traccar.xml /opt/traccar/conf/traccar.xml
+
+# Copiar frontend compilado y traducciones
+COPY --from=build-frontend /web/build /opt/traccar/web
+COPY --from=build-frontend /web/src/resources/l10n /opt/traccar/templates/translations
+
+# Crear carpetas persistentes de trabajo
+RUN mkdir -p /opt/traccar/data /opt/traccar/logs /opt/traccar/media
+
+EXPOSE 8082
+
+ENTRYPOINT ["/opt/traccar/jre/bin/java", "-XX:+ExitOnOutOfMemoryError"]
+CMD ["-jar", "tracker-server.jar", "conf/traccar.xml"]

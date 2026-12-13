@@ -1,0 +1,145 @@
+<mxfile host="65bd71144e">
+    <diagram id="traccar-arch-01" name="Arquitectura General Traccar 6.18.1">
+        <mxGraphModel dx="1223" dy="2377" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1050" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" value="Arquitectura General — Traccar Server v6.18.1 (Java 21 + Guice + Netty + Jetty)" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=20;fontStyle=1;fontColor=#000000;" parent="1" vertex="1">
+                    <mxGeometry x="350" y="20" width="900" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="grp_devices" value="1. Dispositivos y Clientes IoT / GPS" style="swimlane;whiteSpace=wrap;html=1;fillColor=#EBF8FF;strokeColor=#3182CE;fontStyle=1;startSize=30;rounded=1;fontColor=#000000;" parent="1" vertex="1">
+                    <mxGeometry x="40" y="90" width="260" height="530" as="geometry"/>
+                </mxCell>
+                <mxCell id="dev_tcp" value="Rastreadores TCP / UDP&#10;(Teltonika, GT06, Queclink,&#10;JT808, Suntech, Meitrack...)&#10;Puertos 5001 - 5269" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#3182CE;fontColor=#000000;" parent="grp_devices" vertex="1">
+                    <mxGeometry x="20" y="50" width="220" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="dev_http" value="Apps Móviles / HTTP / MQTT&#10;(Traccar Client / OsmAnd :5055,&#10;OwnTracks, Flespi, TTN)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#3182CE;fontColor=#000000;" parent="grp_devices" vertex="1">
+                    <mxGeometry x="20" y="160" width="220" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="dev_video" value="Cámaras MDVR / Video&#10;(JT1078 :5263 / Fotos Media)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#3182CE;fontColor=#000000;" parent="grp_devices" vertex="1">
+                    <mxGeometry x="20" y="270" width="220" height="70" as="geometry"/>
+                </mxCell>
+                <mxCell id="dev_sms" value="Comandos GPRS / SMS&#10;(HttpSmsClient / AWS SNS /&#10;Firebase / FindHub)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#3182CE;fontColor=#000000;" parent="grp_devices" vertex="1">
+                    <mxGeometry x="20" y="370" width="220" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="grp_core" value="Servidor Backend Traccar (JVM Java 21 — Inyector Google Guice)" style="swimlane;whiteSpace=wrap;html=1;fillColor=#F7FAFC;strokeColor=#2D3748;fontStyle=1;startSize=35;rounded=1;fontColor=#000000;" parent="1" vertex="1">
+                    <mxGeometry x="350" y="90" width="850" height="880" as="geometry"/>
+                </mxCell>
+                <mxCell id="sub_netty" value="Capa de Red GPS — Netty 4.2 (ServerManager)" style="swimlane;whiteSpace=wrap;html=1;fillColor=#E6FFFA;strokeColor=#319795;fontStyle=1;startSize=28;rounded=1;fontColor=#000000;" parent="grp_core" vertex="1">
+                    <mxGeometry x="25" y="55" width="380" height="245" as="geometry"/>
+                </mxCell>
+                <mxCell id="netty_conn" value="TrackerServer / TrackerClient&#10;(269 Protocolos en ProtocolConfig)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#319795;fontColor=#000000;" parent="sub_netty" vertex="1">
+                    <mxGeometry x="20" y="45" width="340" height="55" as="geometry"/>
+                </mxCell>
+                <mxCell id="netty_pipe" value="BasePipelineFactory&#10;(FrameDecoder → Logging → AckHandler)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#319795;fontColor=#000000;" parent="sub_netty" vertex="1">
+                    <mxGeometry x="20" y="115" width="340" height="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="netty_dec" value="BaseProtocolDecoder / BaseProtocolEncoder&#10;(Trama Cruda ↔ Modelo Position / Command)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#319795;fontColor=#000000;" parent="sub_netty" vertex="1">
+                    <mxGeometry x="20" y="180" width="340" height="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="sub_proc" value="Motor de Negocio — ProcessingHandler" style="swimlane;whiteSpace=wrap;html=1;fillColor=#FEFCBF;strokeColor=#D69E2E;fontStyle=1;startSize=28;rounded=1;fontColor=#000000;" parent="grp_core" vertex="1">
+                    <mxGeometry x="25" y="325" width="380" height="270" as="geometry"/>
+                </mxCell>
+                <mxCell id="proc_buf" value="BufferingManager + Cola FIFO por deviceId" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#D69E2E;fontColor=#000000;" parent="sub_proc" vertex="1">
+                    <mxGeometry x="20" y="40" width="340" height="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="proc_pos" value="19 Position Handlers&#10;(Time, Geolocation, Filter, Distance, Geofence,&#10;Geocoder, SpeedLimit, Motion, JEXL, Forward, DB)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#D69E2E;fontColor=#000000;" parent="sub_proc" vertex="1">
+                    <mxGeometry x="20" y="95" width="340" height="65" as="geometry"/>
+                </mxCell>
+                <mxCell id="proc_evt" value="12 Event Handlers → NotificationManager&#10;(Overspeed, Geofence, Ignition, Alarm, Fuel,&#10;Behavior, Motion, Maintenance, Driver, Media)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#D69E2E;fontColor=#000000;" parent="sub_proc" vertex="1">
+                    <mxGeometry x="20" y="170" width="340" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="sub_state" value="Estado en Memoria, Sesiones y Tareas" style="swimlane;whiteSpace=wrap;html=1;fillColor=#FAF5FF;strokeColor=#805AD5;fontStyle=1;startSize=28;rounded=1;fontColor=#000000;" parent="grp_core" vertex="1">
+                    <mxGeometry x="440" y="325" width="385" height="270" as="geometry"/>
+                </mxCell>
+                <mxCell id="st_cache" value="CacheManager &amp;amp; CacheGraph&#10;(Grafo activo: User ↔ Group ↔ Device ↔ Geofence)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#805AD5;fontColor=#000000;" parent="sub_state" vertex="1">
+                    <mxGeometry x="20" y="45" width="345" height="55" as="geometry"/>
+                </mxCell>
+                <mxCell id="st_conn" value="ConnectionManager &amp;amp; CommandsManager&#10;(Sesiones online/offline, Listeners WS, Cola comandos)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#805AD5;fontColor=#000000;" parent="sub_state" vertex="1">
+                    <mxGeometry x="20" y="115" width="345" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="st_sched" value="ScheduleManager (9 Tareas Periódicas)&#10;(Reportes email, Expiraciones, Inactividad, Keepalive)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#805AD5;fontColor=#000000;" parent="sub_state" vertex="1">
+                    <mxGeometry x="20" y="190" width="345" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="sub_web" value="Capa Web y API — Eclipse Jetty 12 EE10 (:8082)" style="swimlane;whiteSpace=wrap;html=1;fillColor=#EDF2F7;strokeColor=#4A5568;fontStyle=1;startSize=28;rounded=1;fontColor=#000000;" parent="grp_core" vertex="1">
+                    <mxGeometry x="440" y="55" width="385" height="245" as="geometry"/>
+                </mxCell>
+                <mxCell id="web_rest" value="Jersey 4 JAX-RS (/api/*)&#10;27 Recursos REST + SecurityRequestFilter + Reportes" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#4A5568;fontColor=#000000;" parent="sub_web" vertex="1">
+                    <mxGeometry x="20" y="40" width="345" height="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="web_ws" value="AsyncSocket (/api/socket)&#10;Push WebSocket: positions, devices, events, logs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#4A5568;fontColor=#000000;" parent="sub_web" vertex="1">
+                    <mxGeometry x="20" y="100" width="345" height="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="web_mcp" value="Servidor MCP (/api/mcp) + OIDC (/api/oidc)&#10;+ HLS Stream (/api/stream) + Web UI (/)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#4A5568;fontColor=#000000;" parent="sub_web" vertex="1">
+                    <mxGeometry x="20" y="160" width="345" height="65" as="geometry"/>
+                </mxCell>
+                <mxCell id="sub_db" value="Capa de Persistencia y Archivos Locales" style="swimlane;whiteSpace=wrap;html=1;fillColor=#F0FFF4;strokeColor=#38A169;fontStyle=1;startSize=28;rounded=1;fontColor=#000000;" parent="grp_core" vertex="1">
+                    <mxGeometry x="25" y="625" width="800" height="230" as="geometry"/>
+                </mxCell>
+                <mxCell id="db_storage" value="DatabaseStorage &amp;amp; QueryBuilder&#10;(Mapeo @StorageName sin ORM pesado + HikariCP Pool + Liquibase Schema v6.18.0)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#38A169;fontColor=#000000;" parent="sub_db" vertex="1">
+                    <mxGeometry x="25" y="45" width="480" height="65" as="geometry"/>
+                </mxCell>
+                <mxCell id="db_sql" value="Base de Datos SQL (52 Tablas tc_*)&#10;H2 | MySQL | MariaDB | PostgreSQL / TimescaleDB | SQL Server" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#C6F6D5;strokeColor=#2F855A;fontStyle=1;fontColor=#000000;" parent="sub_db" vertex="1">
+                    <mxGeometry x="25" y="130" width="480" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="db_files" value="Almacenamiento en Disco&#10;• MediaManager (./media/{uniqueId}/*)&#10;• VideoStreamManager (HLS .m3u8/.ts)&#10;• Plantillas Velocity y JXLS (.vm/.xlsx)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#38A169;align=left;spacingLeft=10;fontColor=#000000;" parent="sub_db" vertex="1">
+                    <mxGeometry x="530" y="45" width="245" height="165" as="geometry"/>
+                </mxCell>
+                <mxCell id="grp_ext" value="2. Clientes API e Integraciones Externas" style="swimlane;whiteSpace=wrap;html=1;fillColor=#FFF5F5;strokeColor=#E53E3E;fontStyle=1;startSize=30;rounded=1;fontColor=#000000;" parent="1" vertex="1">
+                    <mxGeometry x="1250" y="90" width="310" height="880" as="geometry"/>
+                </mxCell>
+                <mxCell id="ext_ui" value="Aplicaciones Cliente&#10;• Traccar Web (React SPA)&#10;• Traccar Manager (iOS / Android)&#10;• Sistemas ERP / Clientes REST" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#E53E3E;align=left;spacingLeft=10;fontColor=#000000;" parent="grp_ext" vertex="1">
+                    <mxGeometry x="20" y="55" width="270" height="100" as="geometry"/>
+                </mxCell>
+                <mxCell id="ext_ai" value="Agentes de IA (Clientes MCP)&#10;Conectados a /api/mcp usando&#10;herramientas de openapi.yaml" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#E53E3E;fontColor=#000000;" parent="grp_ext" vertex="1">
+                    <mxGeometry x="20" y="175" width="270" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="ext_geo" value="APIs Geoespaciales Externas&#10;• 24 Geocoders (Nominatim, Google,&#10;  Mapbox, PlusCodes, Here...)&#10;• Geolocation (OpenCellID, Google)&#10;• SpeedLimit (Overpass OSM)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#E53E3E;align=left;spacingLeft=10;fontColor=#000000;" parent="grp_ext" vertex="1">
+                    <mxGeometry x="20" y="285" width="270" height="125" as="geometry"/>
+                </mxCell>
+                <mxCell id="ext_fwd" value="Data Forwarding (Streaming)&#10;PositionForwarder &amp;amp; EventForwarder:&#10;• Apache Kafka&#10;• MQTT (HiveMQ)&#10;• RabbitMQ (AMQP)&#10;• Redis / Webhooks JSON / Wialon" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#E53E3E;align=left;spacingLeft=10;fontColor=#000000;" parent="grp_ext" vertex="1">
+                    <mxGeometry x="20" y="435" width="270" height="140" as="geometry"/>
+                </mxCell>
+                <mxCell id="ext_notif" value="9 Canales de Notificación&#10;Web, SMTP Email, SMS, Firebase FCM,&#10;Telegram, WhatsApp, Pushover,&#10;Traccar Push, Auto-Command" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#E53E3E;fontColor=#000000;" parent="grp_ext" vertex="1">
+                    <mxGeometry x="20" y="600" width="270" height="105" as="geometry"/>
+                </mxCell>
+                <mxCell id="ext_cluster" value="Clúster Multi-Nodo / Auth&#10;• BroadcastService (Redis / Multicast)&#10;• SSO Externo (OpenID Connect / LDAP)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#E53E3E;align=left;spacingLeft=10;fontColor=#000000;" parent="grp_ext" vertex="1">
+                    <mxGeometry x="20" y="730" width="270" height="110" as="geometry"/>
+                </mxCell>
+                <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#3182CE;strokeWidth=2;fontColor=#000000;" parent="1" source="dev_tcp" target="netty_conn" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#3182CE;strokeWidth=2;fontColor=#000000;" parent="1" source="dev_http" target="netty_conn" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#319795;strokeWidth=2;fontColor=#000000;" parent="1" source="netty_dec" target="proc_buf" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#D69E2E;strokeWidth=2;fontColor=#000000;" parent="1" source="proc_pos" target="db_storage" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#38A169;strokeWidth=2;fontColor=#000000;" parent="1" source="db_storage" target="db_sql" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#805AD5;strokeWidth=2;fontColor=#000000;" parent="1" source="proc_evt" target="st_conn" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#4A5568;strokeWidth=2;fontColor=#000000;" parent="1" source="st_conn" target="web_ws" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e8" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#E53E3E;strokeWidth=2;startArrow=classic;startFill=1;fontColor=#000000;" parent="1" source="sub_web" target="ext_ui" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e9" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#E53E3E;strokeWidth=2;startArrow=classic;startFill=1;fontColor=#000000;" parent="1" source="web_mcp" target="ext_ai" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e10" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#D69E2E;strokeWidth=2;fontColor=#000000;" parent="1" source="proc_pos" target="ext_fwd" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e11" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#E53E3E;strokeWidth=2;fontColor=#000000;" parent="1" source="proc_evt" target="ext_notif" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>

@@ -1,0 +1,73 @@
+<mxfile host="65bd71144e">
+    <diagram id="traccar-api-03" name="Mapa API REST, WebSocket, MCP y Seguridad">
+        <mxGraphModel dx="1223" dy="2377" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1000" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" value="Mapa de Rutas Jetty (:8082), Flujo de Autenticación y Recursos JAX-RS (/api/*)" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=20;fontStyle=1;fontColor=#000000;" parent="1" vertex="1">
+                    <mxGeometry x="250" y="20" width="1100" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="jetty" value="Eclipse Jetty 12 Server (Puerto default: 8082)&#10;GuiceFilter + OverrideTextFilter + CompressionHandler" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2D3748;strokeColor=#1A202C;fontColor=#000000;fontStyle=1;fontSize=14;" parent="1" vertex="1">
+                    <mxGeometry x="500" y="80" width="600" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="grp_servlets" value="1. Servlets Directos, WebSocket, MCP y Estáticos" style="swimlane;whiteSpace=wrap;html=1;fillColor=#EBF8FF;strokeColor=#3182CE;fontStyle=1;startSize=30;rounded=1;fontColor=#000000;" parent="1" vertex="1">
+                    <mxGeometry x="40" y="190" width="440" height="750" as="geometry"/>
+                </mxCell>
+                <mxCell id="sv1" value="GET / y /override/*&#10;ResourceServlet + OverrideFileFilter&#10;→ Sirve Frontend React (traccar-web) y marca blanca" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#3182CE;align=left;spacingLeft=12;fontColor=#000000;" parent="grp_servlets" vertex="1">
+                    <mxGeometry x="20" y="50" width="400" height="75" as="geometry"/>
+                </mxCell>
+                <mxCell id="sv2" value="POST / y /client-proxy/*&#10;AsyncProxyServlet.Transparent&#10;→ Proxy transparente hacia OsmAndProtocol (:5055)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#3182CE;align=left;spacingLeft=12;fontColor=#000000;" parent="grp_servlets" vertex="1">
+                    <mxGeometry x="20" y="145" width="400" height="75" as="geometry"/>
+                </mxCell>
+                <mxCell id="sv3" value="WS /api/socket&#10;AsyncSocketServlet → AsyncSocket&#10;→ Tiempo Real JSON: {positions, devices, events, logs}" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#BEE3F8;strokeColor=#2B6CB0;align=left;spacingLeft=12;fontStyle=1;fontColor=#000000;" parent="grp_servlets" vertex="1">
+                    <mxGeometry x="20" y="240" width="400" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="sv4" value="POST/GET /api/mcp (si web.mcp.enable=true)&#10;McpServerHolder + McpAuthFilter + McpToolRegistry&#10;→ Servidor Model Context Protocol (operaciones x-mcp)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E9D8FD;strokeColor=#6B46C1;align=left;spacingLeft=12;fontStyle=1;fontColor=#000000;" parent="grp_servlets" vertex="1">
+                    <mxGeometry x="20" y="340" width="400" height="85" as="geometry"/>
+                </mxCell>
+                <mxCell id="sv5" value="GET /.well-known/*&#10;WellKnownServlet&#10;→ openid-configuration, oauth-authorization-server,&#10;   oauth-protected-resource (/api/mcp)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#3182CE;align=left;spacingLeft=12;fontColor=#000000;" parent="grp_servlets" vertex="1">
+                    <mxGeometry x="20" y="445" width="400" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="sv6" value="GET /api/media/{uniqueId}/{file}&#10;MediaFilter + ResourceServlet&#10;→ Fotos, audios y videos validados por permiso Device" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#3182CE;align=left;spacingLeft=12;fontColor=#000000;" parent="grp_servlets" vertex="1">
+                    <mxGeometry x="20" y="555" width="400" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="sv7" value="/console/* (solo si web.console=true)&#10;ConsoleServlet → Consola Web H2 Database" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF5F5;strokeColor=#E53E3E;align=left;spacingLeft=12;fontColor=#000000;" parent="grp_servlets" vertex="1">
+                    <mxGeometry x="20" y="655" width="400" height="65" as="geometry"/>
+                </mxCell>
+                <mxCell id="grp_api" value="2. API REST Principal — Jersey 4 Container (/api/*)" style="swimlane;whiteSpace=wrap;html=1;fillColor=#F0FFF4;strokeColor=#38A169;fontStyle=1;startSize=30;rounded=1;fontColor=#000000;" parent="1" vertex="1">
+                    <mxGeometry x="520" y="190" width="1040" height="750" as="geometry"/>
+                </mxCell>
+                <mxCell id="sec_filter" value="Filtros Globales JAX-RS (ApiResourceConfig)&#10;1. CorsResponseFilter   |   2. SecurityRequestFilter → LoginService (Cookie JSESSIONID / Basic Auth / Bearer Token / TOTP / LDAP / OIDC)&#10;3. ReportRateLimitFilter (Bucket4j)   |   4. PermissionsService (Admin, Manager, Readonly, Permisos tc_user_* y tc_group_*)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FEFCBF;strokeColor=#D69E2E;fontStyle=1;align=center;fontColor=#000000;" parent="grp_api" vertex="1">
+                    <mxGeometry x="25" y="45" width="990" height="75" as="geometry"/>
+                </mxCell>
+                <mxCell id="hier" value="Jerarquía CRUD Genérica:   BaseResource  →  BaseObjectResource (GET /{id}, POST, PUT /{id}, DELETE /{id})&#10;   ├── SimpleObjectResource (GET ?all&amp;amp;userId&amp;amp;limit&amp;amp;offset&amp;amp;keyword): Groups, Calendars, Orders, Points, Reports&#10;   └── ExtendedObjectResource (+ ?groupId&amp;amp;deviceId): Geofences, Notifications, Commands, Drivers, Maintenance, Attributes" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E6FFFA;strokeColor=#319795;align=left;spacingLeft=15;fontColor=#000000;" parent="grp_api" vertex="1">
+                    <mxGeometry x="25" y="135" width="990" height="70" as="geometry"/>
+                </mxCell>
+                <mxCell id="r_auth" value="Sesión, Auth &amp;amp; Usuarios&#10;• /api/session (+ /token, /token/revoke,&#10;  /openid/auth, /openid/callback)&#10;• /api/oidc (/authorize, /token,&#10;  /userinfo, /jwks)&#10;• /api/password (/reset, /update)&#10;• /api/users (+ /totp)&#10;• /api/permissions (+ /bulk)&#10;• /api/share (/device, /group)&#10;• /api/unsubscribe" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#38A169;align=left;spacingLeft=12;verticalAlign=top;spacingTop=10;fontColor=#000000;" parent="grp_api" vertex="1">
+                    <mxGeometry x="25" y="230" width="310" height="235" as="geometry"/>
+                </mxCell>
+                <mxCell id="r_core" value="Rastreo Core &amp;amp; Dispositivos&#10;• /api/devices&#10;  (+ /{id}/accumulators, /{id}/image|icon)&#10;• /api/groups (jerarquía recursiva)&#10;• /api/positions&#10;  (+ /{id}/business, /csv, /kml, /kmz, /gpx)&#10;• /api/events/{id}&#10;• /api/stream/{deviceId}/{ch}/live.m3u8&#10;  y /{index}.ts (Video HLS en vivo)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#38A169;align=left;spacingLeft=12;verticalAlign=top;spacingTop=10;fontColor=#000000;" parent="grp_api" vertex="1">
+                    <mxGeometry x="365" y="230" width="310" height="235" as="geometry"/>
+                </mxCell>
+                <mxCell id="r_ops" value="Operación, Alertas &amp;amp; Comandos&#10;• /api/commands&#10;  (+ /send [200 online / 202 queued], /types)&#10;• /api/geofences (WKT Circle/Polygon/Line)&#10;• /api/points (+ /kml)&#10;• /api/notifications&#10;  (+ /types, /notificators, /test,&#10;   /test/{notificator}, /send/{notificator})" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#38A169;align=left;spacingLeft=12;verticalAlign=top;spacingTop=10;fontColor=#000000;" parent="grp_api" vertex="1">
+                    <mxGeometry x="705" y="230" width="310" height="235" as="geometry"/>
+                </mxCell>
+                <mxCell id="r_rep" value="Motor de Reportes (/api/reports)&#10;• CRUD reportes agendados (/api/reports)&#10;• /combined (JSON ruta + eventos + pos)&#10;• /route (+ /xlsx, /mail)&#10;• /events (+ /xlsx, /mail)&#10;• /trips (+ /xlsx, /mail)&#10;• /stops (+ /xlsx, /mail)&#10;• /summary (+ ?daily=true, /xlsx, /mail)&#10;• /geofences (JSON) y /devices/{xlsx|mail}" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#38A169;align=left;spacingLeft=12;verticalAlign=top;spacingTop=10;fontColor=#000000;" parent="grp_api" vertex="1">
+                    <mxGeometry x="25" y="490" width="310" height="230" as="geometry"/>
+                </mxCell>
+                <mxCell id="r_fleet" value="Gestión de Flota &amp;amp; Reglas&#10;• /api/drivers (RFID / iButton)&#10;• /api/maintenance (por odómetro/horas)&#10;• /api/calendars (iCalendar .ics Base64)&#10;• /api/orders (Órdenes de trabajo)&#10;• /api/attributes/computed&#10;  (+ POST /test?deviceId={id} para JEXL)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#38A169;align=left;spacingLeft=12;verticalAlign=top;spacingTop=10;fontColor=#000000;" parent="grp_api" vertex="1">
+                    <mxGeometry x="365" y="490" width="310" height="230" as="geometry"/>
+                </mxCell>
+                <mxCell id="r_admin" value="Administración, Salud &amp;amp; Auditoría&#10;• /api/health (@PermitAll texto OK)&#10;• /api/server (@PermitAll GET, Admin PUT,&#10;  /geocode, /timezones, /file, /gc,&#10;  /cache, /reboot)&#10;• /api/protocols (puertos TCP/UDP en vivo)&#10;• /api/statistics (+ /devices)&#10;• /api/audit (historial tc_actions)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#38A169;align=left;spacingLeft=12;verticalAlign=top;spacingTop=10;fontColor=#000000;" parent="grp_api" vertex="1">
+                    <mxGeometry x="705" y="490" width="310" height="230" as="geometry"/>
+                </mxCell>
+                <mxCell id="ej1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#3182CE;strokeWidth=2;fontColor=#000000;" parent="1" source="jetty" target="grp_servlets" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="ej2" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#38A169;strokeWidth=2;fontColor=#000000;" parent="1" source="jetty" target="grp_api" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>

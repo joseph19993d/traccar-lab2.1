@@ -1,0 +1,106 @@
+<mxfile host="65bd71144e">
+    <diagram id="traccar-erd-04" name="Modelo Entidad Relacion (52 Tablas tc_*)">
+        <mxGraphModel dx="1427" dy="2773" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1050" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" value="Diagrama Entidad-Relación (ERD) — Esquema SQL Traccar v6.18.1 (52 Tablas tc_*)" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=20;fontStyle=1;fontColor=#03060A;" parent="1" vertex="1">
+                    <mxGeometry x="250" y="20" width="1100" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="tbl_users" value="tc_users (User)&#10;─────────────────────&#10;PK id : BIGINT&#10;   name, email, login&#10;   hashedpassword, salt&#10;   administrator, readonly&#10;   devicelimit, userlimit&#10;   expirationtime, disabled&#10;   totpkey, temporary&#10;   attributes : JSON" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#EBF8FF;strokeColor=#2B6CB0;align=left;spacingLeft=10;fontFamily=Courier New;fontSize=12;fontStyle=1;fontColor=#03060A;" parent="1" vertex="1">
+                    <mxGeometry x="60" y="100" width="270" height="200" as="geometry"/>
+                </mxCell>
+                <mxCell id="tbl_groups" value="tc_groups (Group)&#10;─────────────────────&#10;PK id : BIGINT&#10;   name : VARCHAR&#10;FK groupid → tc_groups.id&#10;   (Jerarquía recursiva)&#10;   attributes : JSON" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#E6FFFA;strokeColor=#2C7A7B;align=left;spacingLeft=10;fontFamily=Courier New;fontSize=12;fontStyle=1;fontColor=#03060A;" parent="1" vertex="1">
+                    <mxGeometry x="60" y="380" width="270" height="140" as="geometry"/>
+                </mxCell>
+                <mxCell id="tbl_devices" value="tc_devices (Device)&#10;─────────────────────────&#10;PK id : BIGINT&#10;UQ uniqueid : VARCHAR (IMEI)&#10;   name, phone, model, category&#10;FK groupid → tc_groups.id&#10;FK positionid → tc_positions.id&#10;   lastupdate, status&#10;   disabled, expirationtime&#10;   motionstate, overspeedstate&#10;   attributes : JSON" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F0FFF4;strokeColor=#2F855A;align=left;spacingLeft=10;fontFamily=Courier New;fontSize=12;fontStyle=1;fontColor=#03060A;" parent="1" vertex="1">
+                    <mxGeometry x="60" y="600" width="290" height="220" as="geometry"/>
+                </mxCell>
+                <mxCell id="tbl_positions" value="tc_positions (Position) [Tabla Masiva]&#10;────────────────────────────────────&#10;PK id : BIGINT&#10;FK deviceid → tc_devices.id (INDEX)&#10;   protocol : VARCHAR&#10;   servertime, devicetime, fixtime (INDEX)&#10;   valid : BOOLEAN&#10;   latitude, longitude, altitude&#10;   speed (knots), course, accuracy&#10;   address : VARCHAR&#10;   network : JSON (CellTowers/WiFi)&#10;   geofenceids : VARCHAR&#10;   attributes : JSON (ignition, fuel, io...)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FEFCBF;strokeColor=#B7791F;align=left;spacingLeft=10;fontFamily=Courier New;fontSize=12;fontStyle=1;fontColor=#03060A;" parent="1" vertex="1">
+                    <mxGeometry x="450" y="560" width="380" height="250" as="geometry"/>
+                </mxCell>
+                <mxCell id="tbl_events" value="tc_events (Event)&#10;─────────────────────────────&#10;PK id : BIGINT&#10;   type : VARCHAR&#10;   eventtime : TIMESTAMP&#10;FK deviceid → tc_devices.id&#10;FK positionid → tc_positions.id&#10;FK geofenceid → tc_geofences.id&#10;FK maintenanceid → tc_maintenances.id&#10;   attributes : JSON" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFF5F5;strokeColor=#C53030;align=left;spacingLeft=10;fontFamily=Courier New;fontSize=12;fontStyle=1;fontColor=#03060A;" parent="1" vertex="1">
+                    <mxGeometry x="450" y="840" width="380" height="180" as="geometry"/>
+                </mxCell>
+                <mxCell id="tbl_cmd_queue" value="tc_commands_queue (QueuedCommand)&#10;────────────────────────────────&#10;PK id : BIGINT&#10;FK deviceid → tc_devices.id (CASCADE)&#10;   type : VARCHAR&#10;   textchannel : BOOLEAN&#10;   attributes : JSON" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#EDF2F7;strokeColor=#4A5568;align=left;spacingLeft=10;fontFamily=Courier New;fontSize=12;fontStyle=1;fontColor=#03060A;" parent="1" vertex="1">
+                    <mxGeometry x="60" y="860" width="320" height="140" as="geometry"/>
+                </mxCell>
+                <mxCell id="grp_perms" value="Matriz Dinámica de Permisos M:N — Permission.java (30 Tablas con ON DELETE CASCADE)" style="swimlane;whiteSpace=wrap;html=1;fillColor=#FAF5FF;strokeColor=#805AD5;fontStyle=1;startSize=30;rounded=1;fontColor=#03060A;" parent="1" vertex="1">
+                    <mxGeometry x="450" y="100" width="530" height="420" as="geometry"/>
+                </mxCell>
+                <mxCell id="pm_user" value="13 Tablas tc_user_* (userid, &lt;prop&gt;id)&#10;• tc_user_user (Manager → ManagedUser)&#10;• tc_user_device   • tc_user_group&#10;• tc_user_geofence • tc_user_notification&#10;• tc_user_command  • tc_user_driver&#10;• tc_user_calendar • tc_user_maintenance&#10;• tc_user_report   • tc_user_attribute&#10;• tc_user_order    • tc_user_point&lt;/prop&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#805AD5;align=left;spacingLeft=12;fontFamily=Courier New;fontSize=11;fontColor=#03060A;" parent="grp_perms" vertex="1">
+                    <mxGeometry x="20" y="45" width="490" height="140" as="geometry"/>
+                </mxCell>
+                <mxCell id="pm_group" value="8 Tablas tc_group_* (groupid, &lt;prop&gt;id)&#10;• tc_group_geofence     • tc_group_notification&#10;• tc_group_command      • tc_group_driver&#10;• tc_group_maintenance  • tc_group_attribute&#10;• tc_group_report       • tc_group_order&lt;/prop&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#805AD5;align=left;spacingLeft=12;fontFamily=Courier New;fontSize=11;fontColor=#03060A;" parent="grp_perms" vertex="1">
+                    <mxGeometry x="20" y="200" width="490" height="95" as="geometry"/>
+                </mxCell>
+                <mxCell id="pm_dev" value="9 Tablas tc_device_* (deviceid, &lt;prop&gt;id)&#10;• tc_device_device (LinkedDevice) • tc_device_geofence&#10;• tc_device_notification          • tc_device_command&#10;• tc_device_driver                • tc_device_maintenance&#10;• tc_device_attribute             • tc_device_report&#10;• tc_device_order&lt;/prop&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#805AD5;align=left;spacingLeft=12;fontFamily=Courier New;fontSize=11;fontColor=#03060A;" parent="grp_perms" vertex="1">
+                    <mxGeometry x="20" y="305" width="490" height="100" as="geometry"/>
+                </mxCell>
+                <mxCell id="grp_objs" value="Entidades de Dominio Vinculables (10 Tablas)" style="swimlane;whiteSpace=wrap;html=1;fillColor=#F7FAFC;strokeColor=#4A5568;fontStyle=1;startSize=30;rounded=1;fontColor=#03060A;" parent="1" vertex="1">
+                    <mxGeometry x="1040" y="100" width="510" height="530" as="geometry"/>
+                </mxCell>
+                <mxCell id="ob1" value="tc_calendars (id, name, data [.ics], attributes)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E6FFFA;strokeColor=#319795;fontFamily=Courier New;fontSize=11;fontStyle=1;fontColor=#03060A;" parent="grp_objs" vertex="1">
+                    <mxGeometry x="20" y="45" width="470" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="ob2" value="tc_geofences (id, name, area [WKT], FK calendarid, attributes)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#4A5568;fontFamily=Courier New;fontSize=11;fontColor=#03060A;" parent="grp_objs" vertex="1">
+                    <mxGeometry x="20" y="95" width="470" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="ob3" value="tc_notifications (id, type, notificators, always, FK calendarid, FK commandid)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#4A5568;fontFamily=Courier New;fontSize=11;fontColor=#03060A;" parent="grp_objs" vertex="1">
+                    <mxGeometry x="20" y="145" width="470" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="ob4" value="tc_reports (id, type, description, FK calendarid, attributes)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#4A5568;fontFamily=Courier New;fontSize=11;fontColor=#03060A;" parent="grp_objs" vertex="1">
+                    <mxGeometry x="20" y="195" width="470" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="ob5" value="tc_commands (id, description, type, textchannel, attributes)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#4A5568;fontFamily=Courier New;fontSize=11;fontColor=#03060A;" parent="grp_objs" vertex="1">
+                    <mxGeometry x="20" y="245" width="470" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="ob6" value="tc_drivers (id, name, UQ uniqueid [RFID/iButton], attributes)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#4A5568;fontFamily=Courier New;fontSize=11;fontColor=#03060A;" parent="grp_objs" vertex="1">
+                    <mxGeometry x="20" y="295" width="470" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="ob7" value="tc_maintenances (id, name, type, start, period, attributes)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#4A5568;fontFamily=Courier New;fontSize=11;fontColor=#03060A;" parent="grp_objs" vertex="1">
+                    <mxGeometry x="20" y="345" width="470" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="ob8" value="tc_attributes (id, description, attribute, expression [JEXL], type, priority)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#4A5568;fontFamily=Courier New;fontSize=11;fontColor=#03060A;" parent="grp_objs" vertex="1">
+                    <mxGeometry x="20" y="395" width="470" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="ob9" value="tc_orders (id, uniqueid, description, fromaddress, toaddress) | tc_points (POI)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#4A5568;fontFamily=Courier New;fontSize=11;fontColor=#03060A;" parent="grp_objs" vertex="1">
+                    <mxGeometry x="20" y="445" width="470" height="55" as="geometry"/>
+                </mxCell>
+                <mxCell id="grp_sys" value="Configuración Global, Seguridad y Auditoría (6 Tablas)" style="swimlane;whiteSpace=wrap;html=1;fillColor=#EDF2F7;strokeColor=#2D3748;fontStyle=1;startSize=30;rounded=1;fontColor=#03060A;" parent="1" vertex="1">
+                    <mxGeometry x="1040" y="660" width="510" height="360" as="geometry"/>
+                </mxCell>
+                <mxCell id="sy1" value="• tc_servers: Configuración global única del servidor&#10;• tc_protocols: 269 protocolos (protocol, port, transport)&#10;• tc_keystore: Claves ECDSA para firma de tokens/OIDC&#10;• tc_revoked_tokens: IDs de tokens Bearer revocados&#10;• tc_actions: Log de auditoría (userid, actiontype, objecttype, ip)&#10;• tc_statistics: Métricas operativas diarias + DATABASECHANGELOG*" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#2D3748;align=left;spacingLeft=15;fontFamily=Courier New;fontSize=11;spacing=6;fontColor=#03060A;" parent="grp_sys" vertex="1">
+                    <mxGeometry x="20" y="45" width="470" height="290" as="geometry"/>
+                </mxCell>
+                <mxCell id="rel1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#2C7A7B;strokeWidth=2;fontColor=#03060A;" parent="1" source="tbl_devices" target="tbl_groups" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="rel2" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#B7791F;strokeWidth=2;fontColor=#03060A;" parent="1" source="tbl_positions" target="tbl_devices" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="rel3" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#C53030;strokeWidth=2;fontColor=#03060A;" parent="1" source="tbl_events" target="tbl_devices" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="rel4" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#C53030;strokeWidth=2;fontColor=#03060A;" parent="1" source="tbl_events" target="tbl_positions" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="rel5" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#4A5568;strokeWidth=2;fontColor=#03060A;" parent="1" source="tbl_cmd_queue" target="tbl_devices" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="rel6" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#805AD5;strokeWidth=2;fontColor=#03060A;" parent="1" source="tbl_users" target="pm_user" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="rel7" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#805AD5;strokeWidth=2;fontColor=#03060A;" parent="1" source="tbl_groups" target="pm_group" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="rel8" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#805AD5;strokeWidth=2;fontColor=#03060A;" parent="1" source="tbl_devices" target="pm_dev" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="rel9" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#805AD5;strokeWidth=2;fontColor=#03060A;" parent="1" source="grp_perms" target="grp_objs" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>

@@ -1,6 +1,9 @@
 # 03 — Despliegue en Dokploy (Guía Paso a Paso desde Cero) ⭐
 
-Esta es la guía más importante si usas **Dokploy** para administrar tu servidor. Está explicada paso a paso para alguien que recién empieza en Dokploy, evitando los **3 errores clásicos** con los que casi todo el mundo tropieza al desplegar un servidor GPS como Traccar.
+> **📌 ¿Buscas la guía operativa completa con verificación de puertos libres/ocupados, configuración de Base de Datos aparte y adaptación del Docker/Compose para el panel `Environment` de Dokploy?**
+> Ve directamente a **[`guia.md`](./guia.md)** y su plantilla **[`docker-compose.db-aparte.yml`](./docker-compose.db-aparte.yml)**.
+
+Esta es la guía base para quienes usan **Dokploy** para administrar su servidor. Está explicada paso a paso para alguien que recién empieza en Dokploy, evitando los **3 errores clásicos** con los que casi todo el mundo tropieza al desplegar un servidor GPS como Traccar.
 
 ---
 

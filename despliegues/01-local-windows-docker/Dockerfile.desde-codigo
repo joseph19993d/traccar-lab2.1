@@ -56,6 +56,9 @@ COPY --from=build-frontend /web/src/resources/l10n /opt/traccar/templates/transl
 # Crear carpetas persistentes de trabajo
 RUN mkdir -p /opt/traccar/data /opt/traccar/logs /opt/traccar/media
 
+# Dejar pre-activada la lectura de Variables de Entorno (ideal para la interfaz Environment de Dokploy)
+ENV CONFIG_USE_ENVIRONMENT_VARIABLES=true
+
 EXPOSE 8082
 
 ENTRYPOINT ["/opt/traccar/jre/bin/java", "-XX:+ExitOnOutOfMemoryError"]

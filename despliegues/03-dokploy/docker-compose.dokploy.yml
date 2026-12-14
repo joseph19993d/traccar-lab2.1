@@ -8,9 +8,9 @@ services:
     image: postgres:17-alpine
     restart: always
     environment:
-      POSTGRES_DB: traccar
-      POSTGRES_USER: traccar
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en la pestaña Environment de Dokploy}
+      POSTGRES_DB: ${POSTGRES_DB:-traccar}
+      POSTGRES_USER: ${POSTGRES_USER:-traccar}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
       TZ: UTC
     volumes:
       - traccar_dokploy_pgdata:/var/lib/postgresql/data
@@ -33,15 +33,18 @@ services:
     depends_on:
       database:
         condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
     environment:
       CONFIG_USE_ENVIRONMENT_VARIABLES: "true"
       DATABASE_DRIVER: org.postgresql.Driver
-      DATABASE_URL: jdbc:postgresql://database:5432/traccar
-      DATABASE_USER: traccar
+      DATABASE_URL: jdbc:postgresql://database:5432/${POSTGRES_DB:-traccar}
+      DATABASE_USER: ${POSTGRES_USER:-traccar}
       DATABASE_PASSWORD: ${DB_PASSWORD}
       MEDIA_PATH: "/opt/traccar/media"
       WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:8082}
-      WEB_MCP_ENABLE: "true"
+      WEB_MCP_ENABLE: ${WEB_MCP_ENABLE:-true}
     # NOTA DOKPLOY:
     # - NO publicamos el puerto 8082 en "ports:" hacia afuera porque Traefik de Dokploy
     #   se conecta directo a través de "dokploy-network" al puerto interno 8082 con HTTPS!

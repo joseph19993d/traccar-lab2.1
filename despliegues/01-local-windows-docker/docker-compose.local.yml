@@ -6,13 +6,13 @@ services:
     container_name: traccar-local-db
     restart: unless-stopped
     environment:
-      POSTGRES_DB: traccar
-      POSTGRES_USER: traccar
-      POSTGRES_PASSWORD: traccar_local_pass
+      POSTGRES_DB: ${POSTGRES_DB:-traccar}
+      POSTGRES_USER: ${POSTGRES_USER:-traccar}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-traccar_local_pass}
       TZ: UTC
     ports:
       # Expuesto a tu Windows por si quieres explorar las tablas con DBeaver o pgAdmin en localhost:5432
-      - "5432:5432"
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       # Volumen nombrado de Docker (evita errores de permisos entre Windows NTFS y Linux WSL2)
       - traccar_pg_data:/var/lib/postgresql/data
@@ -37,24 +37,28 @@ services:
     depends_on:
       database:
         condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
     environment:
       # Habilita leer toda la configuración desde estas variables de entorno
       CONFIG_USE_ENVIRONMENT_VARIABLES: "true"
 
       # Conexión a PostgreSQL usando el nombre del servicio "database" de arriba
-      DATABASE_DRIVER: org.postgresql.Driver
-      DATABASE_URL: jdbc:postgresql://database:5432/traccar
-      DATABASE_USER: traccar
-      DATABASE_PASSWORD: traccar_local_pass
+      DATABASE_DRIVER: ${DATABASE_DRIVER:-org.postgresql.Driver}
+      DATABASE_URL: ${DATABASE_URL:-jdbc:postgresql://database:5432/traccar}
+      DATABASE_USER: ${DATABASE_USER:-traccar}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:-traccar_local_pass}
 
       # Opcionales útiles en desarrollo:
-      WEB_MCP_ENABLE: "true"
-      GEOCODER_ENABLE: "true"
-      GEOCODER_TYPE: "pluscodes"
-      MEDIA_PATH: "/opt/traccar/media"
+      WEB_PORT: ${WEB_PORT:-8082}
+      WEB_MCP_ENABLE: ${WEB_MCP_ENABLE:-true}
+      GEOCODER_ENABLE: ${GEOCODER_ENABLE:-true}
+      GEOCODER_TYPE: ${GEOCODER_TYPE:-pluscodes}
+      MEDIA_PATH: ${MEDIA_PATH:-/opt/traccar/media}
     ports:
       # Panel Web, API REST (/api/*), WebSocket (/api/socket) y MCP (/api/mcp)
-      - "8082:8082"
+      - "${WEB_HOST_PORT:-8082}:${WEB_PORT:-8082}"
 
       # Puertos de protocolos GPS más comunes (TCP y UDP). Agrega aquí cualquier otro que necesites:
       - "5001:5001"         # GPS103 / Coban

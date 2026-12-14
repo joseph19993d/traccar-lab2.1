@@ -5,9 +5,9 @@ services:
     container_name: traccar-prod-db
     restart: always
     environment:
-      POSTGRES_DB: traccar
-      POSTGRES_USER: traccar
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?Debes definir DB_PASSWORD en el archivo .env}
+      POSTGRES_DB: ${POSTGRES_DB:-traccar}
+      POSTGRES_USER: ${POSTGRES_USER:-traccar}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
       TZ: UTC
     # SEGURIDAD: No exponemos 5432 a Internet; solo Traccar puede entrar por la red interna Docker
     volumes:
@@ -29,15 +29,20 @@ services:
     depends_on:
       database:
         condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
     environment:
       CONFIG_USE_ENVIRONMENT_VARIABLES: "true"
       DATABASE_DRIVER: org.postgresql.Driver
-      DATABASE_URL: jdbc:postgresql://database:5432/traccar
-      DATABASE_USER: traccar
+      DATABASE_URL: jdbc:postgresql://database:5432/${POSTGRES_DB:-traccar}
+      DATABASE_USER: ${POSTGRES_USER:-traccar}
       DATABASE_PASSWORD: ${DB_PASSWORD}
-      MEDIA_PATH: "/opt/traccar/media"
+      MEDIA_PATH: ${MEDIA_PATH:-/opt/traccar/media}
       # Si colocas tu URL pública aquí, los correos de notificaciones llevarán enlaces correctos:
-      WEB_URL: "https://gps.midominio.com"
+      WEB_URL: ${WEB_URL:-https://gps.midominio.com}
+      WEB_PORT: ${WEB_PORT:-8082}
+      WEB_MCP_ENABLE: ${WEB_MCP_ENABLE:-true}
     ports:
       # Solo accesible por Nginx dentro del mismo VPS (obligando a usar HTTPS por puerto 443)
       - "127.0.0.1:8082:8082"

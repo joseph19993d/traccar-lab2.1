@@ -1,0 +1,88 @@
+# ==============================================================================
+# Docker Compose para Dokploy cuando la Base de Datos está APARTE
+# (Ya sea creada en el módulo "Databases" de Dokploy o en otro servidor externo)
+#
+# IMPORTANTE EN DOKPLOY:
+# Lo que escribes en la pestaña "Environment" de un servicio Compose en Dokploy
+# se guarda en un archivo .env junto a este YAML. Por eso usamos ${VARIABLE}
+# aquí abajo para pasarlas de la interfaz de Dokploy hacia adentro del contenedor.
+# ==============================================================================
+
+services:
+
+  traccar:
+    # OPCIÓN A: Imagen oficial lista
+    image: traccar/traccar:latest
+
+    # OPCIÓN B: Compilar el código propio de este repositorio en Dokploy
+    # (Comenta "image:" arriba y descomenta "build:" abajo):
+    # build:
+    #   context: ../..
+    #   dockerfile: despliegues/01-local-windows-docker/Dockerfile.desde-codigo
+
+    restart: always
+
+    # Pasa automáticamente TODAS las variables definidas en la pestaña "Environment" de Dokploy
+    # hacia adentro del contenedor de Traccar (required: false evita errores si aún no existe .env):
+    env_file:
+      - path: .env
+        required: false
+
+    # Variables principales leídas desde la pestaña Environment de Dokploy (ver .env.example):
+    environment:
+      CONFIG_USE_ENVIRONMENT_VARIABLES: "true"
+      DATABASE_DRIVER: ${DATABASE_DRIVER:-org.postgresql.Driver}
+      DATABASE_URL: ${DATABASE_URL}
+      DATABASE_USER: ${DATABASE_USER}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD}
+      WEB_PORT: ${WEB_PORT:-8082}
+      WEB_URL: ${WEB_URL:-http://localhost:8082}
+      MEDIA_PATH: ${MEDIA_PATH:-/opt/traccar/media}
+      WEB_MCP_ENABLE: ${WEB_MCP_ENABLE:-true}
+
+    # Puertos TCP/UDP de los GPS físicos hacia el exterior del VPS
+    # Formato: "PUERTO_EXTERNO_VPS:PUERTO_INTERNO_TRACCAR"
+    # Si un puerto externo está ocupado en tu VPS, cambia SOLO el número de la izquierda (ej. "6027:5027")
+    ports:
+      - "${PORT_GPS103:-5001}:5001"
+      - "${PORT_GPS103:-5001}:5001/udp"
+      - "${PORT_TK103:-5002}:5002"
+      - "${PORT_TK103:-5002}:5002/udp"
+      - "${PORT_GL200:-5004}:5004"
+      - "${PORT_GL200:-5004}:5004/udp"
+      - "${PORT_SUNTECH:-5011}:5011"
+      - "${PORT_H02:-5013}:5013"
+      - "${PORT_H02:-5013}:5013/udp"
+      - "${PORT_MEITRACK:-5020}:5020"
+      - "${PORT_GT06:-5023}:5023"
+      - "${PORT_TELTONIKA:-5027}:5027"
+      - "${PORT_TELTONIKA:-5027}:5027/udp"
+      - "${PORT_OSMAND:-5055}:5055"
+      - "${PORT_WATCH:-5093}:5093"
+      - "${PORT_JT808:-5130}:5130"
+      - "${PORT_JT1078:-5263}:5263"
+
+    volumes:
+      - traccar_dokploy_logs:/opt/traccar/logs
+      - traccar_dokploy_media:/opt/traccar/media
+
+    # Conectado a dokploy-network para:
+    # 1) Hablar en privado con la Base de Datos creada aparte en Dokploy
+    # 2) Recibir el tráfico HTTPS desde Traefik hacia el puerto interno 8082
+    networks:
+      - dokploy-network
+
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:${WEB_PORT:-8082}/api/health"]
+      interval: 1m
+      timeout: 5s
+      start_period: 1m
+      retries: 3
+
+networks:
+  dokploy-network:
+    external: true
+
+volumes:
+  traccar_dokploy_logs:
+  traccar_dokploy_media:

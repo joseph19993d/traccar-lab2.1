@@ -1,0 +1,8 @@
+# Ignorar archivos .env reales con contraseñas dentro de despliegues/
+.env
+.env.local
+.env.production
+
+# Permitir siempre las plantillas de ejemplo
+!.env.example
+!.env.*.example

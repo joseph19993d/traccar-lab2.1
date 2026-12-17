@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Asistente Interactivo Dokploy — Multi-Instancia Traccar GPS</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Barra Superior -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon">🛰️</div>
+        <div>
+          <h1>Asistente Interactivo Dokploy — Traccar GPS</h1>
+          <p>Configurador paso a paso de nuevas instancias independientes, Base de Datos aparte, Puertos, HTTPS y CI/CD</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" id="btnReset" class="btn btn-ghost" title="Restaurar valores por defecto">
+          ↺ Reiniciar datos
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Selector de Modo Principal -->
+  <section class="container mode-banner">
+    <div class="mode-tabs" role="tablist">
+      <button type="button" class="mode-tab active" data-mode="new-instance">
+        🚀 Crear Nueva Instancia GPS (#2, #3...)
+      </button>
+      <button type="button" class="mode-tab" data-mode="github-dockerfile">
+        🐙 GitHub + Dockerfile (Modo Application)
+      </button>
+      <button type="button" class="mode-tab" data-mode="https-instance1">
+        🔒 Pasar Plataforma #1 Actual a Dominio HTTPS
+      </button>
+      <button type="button" class="mode-tab" data-mode="cicd">
+        ⚙️ CI/CD en Modo Compose
+      </button>
+    </div>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- MODO 1: ASISTENTE NUEVA INSTANCIA INDEPENDIENTE (#2, #3, #N)            -->
+  <!-- ======================================================================= -->
+  <main id="view-new-instance" class="container main-grid">
+    <!-- COLUMNA IZQUIERDA: FORMULARIO INTERACTIVO -->
+    <aside class="config-panel">
+      <div class="card">
+        <div class="card-header">
+          <span class="badge badge-primary">1. Datos Base</span>
+          <h2>¿Qué instancia vas a montar?</h2>
+        </div>
+
+        <div class="preset-row">
+          <button type="button" class="chip active" data-instance-preset="2">Instancia #2 (Rango 6000)</button>
+          <button type="button" class="chip" data-instance-preset="3">Instancia #3 (Rango 7000)</button>
+          <button type="button" class="chip" data-instance-preset="4">Instancia #4 (Rango 9000)</button>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="instanceNum">N° de Instancia</label>
+            <input type="number" id="instanceNum" min="2" max="20" value="2" />
+            <small>Desplaza puertos y nombres automáticamente para no chocar con la #1.</small>
+          </div>
+
+          <div class="field">
+            <label for="vpsIp">IP Pública del VPS (Dokploy)</label>
+            <input type="text" id="vpsIp" value="161.97.138.93" placeholder="Ej: 161.97.138.93" />
+            <small>Tu VPS Contabo actual viene prellenado.</small>
+          </div>
+
+          <div class="field full">
+            <label for="projectName">Nombre del Proyecto / Cliente en Dokploy</label>
+            <input type="text" id="projectName" value="Plataforma GPS 2" placeholder="Ej: Cliente Logística Norte" />
+          </div>
+
+          <div class="field">
+            <label for="serviceSlug">Identificador corto (sin espacios)</label>
+            <input type="text" id="serviceSlug" value="traccar2" placeholder="Ej: traccar2 o cliente2" />
+            <small>Se usa para nombrar volúmenes y BD sin mezclar archivos.</small>
+          </div>
+
+          <div class="field">
+            <label for="dokployPort">Puerto del panel Dokploy</label>
+            <input type="number" id="dokployPort" value="3000" />
+          </div>
+        </div>
+      </div>
+
+      <!-- ACCESO WEB: IP vs DOMINIO HTTPS -->
+      <div class="card">
+        <div class="card-header">
+          <span class="badge badge-primary">2. Acceso Web</span>
+          <h2>¿Cómo entrarán al panel web?</h2>
+        </div>
+
+        <div class="radio-cards">
+          <label class="radio-card selected" id="lblAccessIp">
+            <input type="radio" name="accessType" value="ip" checked />
+            <div>
+              <strong>Por IP + Puerto (Rápido, sin dominio)</strong>
+              <span>Entran por <code id="previewIpUrl">http://161.97.138.93:8083</code></span>
+            </div>
+          </label>
+          <label class="radio-card" id="lblAccessDomain">
+            <input type="radio" name="accessType" value="domain" />
+            <div>
+              <strong>Con Dominio Propio + HTTPS (Traefik SSL)</strong>
+              <span>Candado verde Let's Encrypt (ej. <code>gps2.midominio.com</code>)</span>
+            </div>
+          </label>
+        </div>
+
+        <div id="boxIpAccess" class="form-grid mt-12">
+          <div class="field full">
+            <label for="webHostPort">Puerto Web Externo en el VPS</label>
+            <input type="number" id="webHostPort" value="8083" />
+            <small>La Plataforma #1 ya usa el <code>8082</code>. Para la #2 usa <code>8083</code>, para la #3 usa <code>8084</code>.</small>
+          </div>
+        </div>
+
+        <div id="boxDomainAccess" class="form-grid mt-12 hidden">
+          <div class="field full">
+            <label for="domainName">Subdominio / Dominio para esta instancia</label>
+            <input type="text" id="domainName" value="" placeholder="Ej: gps2.tudominio.com" />
+            <small>Traefik hablará internamente al puerto <code>8082</code> del contenedor.</small>
+          </div>
+          <div class="field full checkbox-inline">
+            <label>
+              <input type="checkbox" id="keepWebPortOpen" />
+              Mantener también abierto el puerto por IP (<code id="lblKeepPort">8083</code>) como respaldo temporal
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- BASE DE DATOS APARTE -->
+      <div class="card">
+        <div class="card-header">
+          <span class="badge badge-primary">3. Base de Datos Aparte</span>
+          <h2>Credenciales de la BD Independiente</h2>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="dbEngine">Motor de Base de Datos</label>
+            <select id="dbEngine">
+              <option value="postgres" selected>PostgreSQL 17 (Recomendado)</option>
+              <option value="mysql">MySQL LTS</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="dbServiceName">Nombre Servicio DB en Dokploy</label>
+            <input type="text" id="dbServiceName" value="traccar-db-2" />
+          </div>
+
+          <div class="field">
+            <label for="dbName">Database Name</label>
+            <input type="text" id="dbName" value="traccar2" />
+          </div>
+
+          <div class="field">
+            <label for="dbUser">Database User</label>
+            <input type="text" id="dbUser" value="traccar2" />
+          </div>
+
+          <div class="field full">
+            <label for="dbPassword">Database Password (solo letras y números)</label>
+            <div class="input-with-btn">
+              <input type="text" id="dbPassword" value="" />
+              <button type="button" id="btnGenPass" class="btn btn-secondary">🎲 Generar segura</button>
+            </div>
+            <small id="passWarning" class="warning-text hidden">
+              ⚠️ Evita símbolos como #, &amp;, ?, @ o espacios porque pueden romper la URL JDBC.
+            </small>
+          </div>
+
+          <div class="field full highlight-field">
+            <label for="dbInternalHost">Internal Host de Dokploy (lo obtienes al crear la BD en el Paso 1)</label>
+            <input type="text" id="dbInternalHost" value="" placeholder="Pega aquí el Internal Host, ej: plataforma-gps-2-traccar-db-2-x9k2m1" />
+            <small>Si aún no lo tienes, déjalo vacío por ahora; en el Paso 1 de la derecha te explicamos de dónde copiarlo y al pegarlo aquí se actualizará tu <code>.env</code> al instante.</small>
+          </div>
+        </div>
+      </div>
+
+      <!-- ORIGEN DEL PROGRAMA TRACCAR -->
+      <div class="card">
+        <div class="card-header">
+          <span class="badge badge-primary">4. Programa Traccar</span>
+          <h2>¿Cómo quieres levantar el servidor?</h2>
+        </div>
+
+        <div class="radio-cards">
+          <label class="radio-card" id="lblBuildGithubDockerfile">
+            <input type="radio" name="buildMode" value="github-dockerfile" />
+            <div>
+              <strong>Opción A (Recomendada ⭐): GitHub + Dockerfile (Servicio Application)</strong>
+              <span>Conecta tu GitHub directo en Dokploy usando el <code>Dockerfile</code> de la raíz + Autodeploy al hacer push.</span>
+            </div>
+          </label>
+          <label class="radio-card selected" id="lblBuildRepo">
+            <input type="radio" name="buildMode" value="repo-inline" checked />
+            <div>
+              <strong>Opción B: Servicio Compose Raw (Dockerfile Inline)</strong>
+              <span>Todo en un YAML pegado en Dokploy Compose sin conectar cuenta GitHub.</span>
+            </div>
+          </label>
+          <label class="radio-card" id="lblBuildOfficial">
+            <input type="radio" name="buildMode" value="official-image" />
+            <div>
+              <strong>Opción C: Imagen Oficial Lista (<code>traccar/traccar:latest</code>)</strong>
+              <span>Despliega en 20 segundos sin compilar código propio.</span>
+            </div>
+          </label>
+        </div>
+
+        <div id="boxRepoSettings" class="form-grid mt-12">
+          <div class="field full">
+            <label for="repoUrl">URL de tu Repositorio Backend (Java)</label>
+            <input type="text" id="repoUrl" value="https://github.com/joseph19993d/traccar-lab2.1.git" />
+          </div>
+          <div class="field">
+            <label for="repoBranch">Rama (Branch)</label>
+            <input type="text" id="repoBranch" value="master" />
+          </div>
+          <div class="field">
+            <label for="webRepoUrl">Repo Frontend (<code>traccar-web</code>)</label>
+            <input type="text" id="webRepoUrl" value="https://github.com/traccar/traccar-web.git" />
+          </div>
+        </div>
+
+        <div class="form-grid mt-12">
+          <div class="field">
+            <label for="composeServiceName">Nombre Servicio Compose en Dokploy</label>
+            <input type="text" id="composeServiceName" value="traccar-gps-2" />
+          </div>
+          <div class="field checkbox-inline align-end">
+            <label>
+              <input type="checkbox" id="enableMcp" checked />
+              Activar Servidor MCP IA (<code>/api/mcp</code>)
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- PROTOCOLOS Y PUERTOS GPS -->
+      <div class="card">
+        <div class="card-header">
+          <span class="badge badge-primary">5. Puertos de GPS</span>
+          <h2>Marca los GPS que usará este cliente</h2>
+        </div>
+        <p class="card-desc">
+          Por dentro Traccar siempre usa los puertos de fábrica (<code>5001–5263</code>). Por fuera se desplazan automáticamente (<strong id="lblOffsetInfo">+1000 → rango 6000</strong>) para no cruzarse jamás con la Plataforma #1. Puedes editar cualquier puerto externo.
+        </p>
+
+        <div class="protocol-actions">
+          <button type="button" id="btnSelectCommon" class="btn btn-xs">Seleccionar comunes</button>
+          <button type="button" id="btnSelectAll" class="btn btn-xs">Todos</button>
+          <button type="button" id="btnSelectNone" class="btn btn-xs">Ninguno</button>
+        </div>
+
+        <div id="portAlerts" class="alert alert-danger hidden"></div>
+
+        <div id="protocolsList" class="protocols-list">
+          <!-- Renderizado dinámicamente por app.js -->
+        </div>
+
+        <div class="custom-port-box">
+          <h4>+ Agregar otro protocolo GPS de Traccar (5001–5269)</h4>
+          <div class="custom-port-inputs">
+            <input type="text" id="customProtoName" placeholder="Marca (ej: Ruptela)" />
+            <input type="number" id="customProtoInternal" placeholder="Interno (ej: 5046)" min="5001" max="5269" />
+            <select id="customProtoTransport">
+              <option value="both">TCP + UDP</option>
+              <option value="tcp">Solo TCP</option>
+              <option value="udp">Solo UDP</option>
+            </select>
+            <button type="button" id="btnAddCustomProto" class="btn btn-secondary">Añadir</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- COLUMNA DERECHA: GUÍA PASO A PASO GENERADA EN TIEMPO REAL -->
+    <section class="steps-panel">
+      <!-- Barra de Progreso -->
+      <div class="progress-card">
+        <div class="progress-top">
+          <div>
+            <strong id="progressTitle">Progreso de tu despliegue: 0 de 6 pasos completados</strong>
+            <p>Ve marcando cada casilla conforme completes el paso en Dokploy.</p>
+          </div>
+          <span id="progressPercent" class="progress-badge">0%</span>
+        </div>
+        <div class="progress-bar-bg">
+          <div id="progressBarFill" class="progress-bar-fill" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Resumen anti-colisiones -->
+      <div class="summary-strip" id="isolationSummary">
+        <!-- Renderizado por app.js -->
+      </div>
+
+      <!-- PASO 1: PROYECTO Y BD APARTE -->
+      <article class="step-card" data-step="1">
+        <div class="step-header">
+          <label class="step-check">
+            <input type="checkbox" class="step-done-chk" data-step-id="1" />
+            <span class="step-num">Paso 1</span>
+          </label>
+          <div class="step-title-wrap">
+            <h3>Crear Proyecto y Base de Datos Aparte en Dokploy</h3>
+            <span class="step-tag">En Dokploy Panel</span>
+          </div>
+        </div>
+        <div class="step-body" id="step1Content"></div>
+      </article>
+
+      <!-- PASO 2: SERVICIO COMPOSE O APPLICATION DOCKERFILE -->
+      <article class="step-card" data-step="2">
+        <div class="step-header">
+          <label class="step-check">
+            <input type="checkbox" class="step-done-chk" data-step-id="2" />
+            <span class="step-num">Paso 2</span>
+          </label>
+          <div class="step-title-wrap">
+            <h3 id="step2Title">Crear el Programa (Servicio Compose) y Pegar este YAML</h3>
+            <span class="step-tag" id="step2Tag">Compose Raw</span>
+          </div>
+        </div>
+        <div class="step-body">
+          <div id="step2AppGuide" class="hidden"></div>
+          <div id="step2ComposeBox">
+            <ol class="instruction-list" id="step2Instructions"></ol>
+            <div class="code-toolbar">
+              <span>📄 <code>docker-compose.yml</code> generado a tu medida</span>
+              <div class="code-actions">
+                <button type="button" class="btn btn-xs" id="btnDownloadYaml">⬇ Descargar YAML</button>
+                <button type="button" class="btn btn-copy" data-copy-target="outComposeYaml">📋 Copiar YAML</button>
+              </div>
+            </div>
+            <pre class="code-block"><code id="outComposeYaml"></code></pre>
+          </div>
+        </div>
+      </article>
+
+      <!-- PASO 3: VARIABLES ENVIRONMENT -->
+      <article class="step-card" data-step="3">
+        <div class="step-header">
+          <label class="step-check">
+            <input type="checkbox" class="step-done-chk" data-step-id="3" />
+            <span class="step-num">Paso 3</span>
+          </label>
+          <div class="step-title-wrap">
+            <h3>Pegar Variables en la Pestaña <code>Environment</code></h3>
+            <span class="step-tag">Conexión BD</span>
+          </div>
+        </div>
+        <div class="step-body">
+          <div id="missingHostNotice" class="alert alert-warning">
+            💡 <strong>Tip:</strong> Aún no has pegado el <strong>Internal Host</strong> de tu BD en el formulario (sección 3 a la izquierda). Cuando crees la BD en el Paso 1 y lo pegues allá, este bloque quedará 100% listo sin nada que editar a mano.
+          </div>
+          <ol class="instruction-list" id="step3Instructions"></ol>
+          <div class="code-toolbar">
+            <span>🔑 Variables para la pestaña <code>Environment</code> de Dokploy</span>
+            <div class="code-actions">
+              <button type="button" class="btn btn-xs" id="btnDownloadEnv">⬇ Descargar .env</button>
+              <button type="button" class="btn btn-copy" data-copy-target="outEnvBlock">📋 Copiar Environment</button>
+            </div>
+          </div>
+          <pre class="code-block"><code id="outEnvBlock"></code></pre>
+        </div>
+      </article>
+
+      <!-- PASO 4: DOMINIO HTTPS (O ACCESO POR IP) -->
+      <article class="step-card" data-step="4">
+        <div class="step-header">
+          <label class="step-check">
+            <input type="checkbox" class="step-done-chk" data-step-id="4" />
+            <span class="step-num">Paso 4</span>
+          </label>
+          <div class="step-title-wrap">
+            <h3 id="step4Title">Acceso Web y Dominio HTTPS</h3>
+            <span class="step-tag" id="step4Tag">Red / Traefik</span>
+          </div>
+        </div>
+        <div class="step-body" id="step4Content"></div>
+      </article>
+
+      <!-- PASO 5: VERIFICAR PUERTOS LIBRES Y FIREWALL -->
+      <article class="step-card" data-step="5">
+        <div class="step-header">
+          <label class="step-check">
+            <input type="checkbox" class="step-done-chk" data-step-id="5" />
+            <span class="step-num">Paso 5</span>
+          </label>
+          <div class="step-title-wrap">
+            <h3>Verificar Puertos Libres, Abrir Firewall y Desplegar</h3>
+            <span class="step-tag">SSH + PowerShell</span>
+          </div>
+        </div>
+        <div class="step-body">
+          <p class="mb-8">1. <strong>Antes de pulsar Deploy</strong>, puedes correr este comando en la terminal SSH de tu VPS para confirmar que ninguno de tus puertos elegidos esté ocupado:</p>
+          <div class="code-toolbar">
+            <span>🐧 Terminal SSH del VPS — Verificar puertos y abrir UFW</span>
+            <button type="button" class="btn btn-copy" data-copy-target="outSshCommands">📋 Copiar comandos SSH</button>
+          </div>
+          <pre class="code-block"><code id="outSshCommands"></code></pre>
+
+          <div id="deployInstructions" class="mt-12"></div>
+
+          <p class="mt-12 mb-8">2. <strong>Después de que el contenedor esté en verde (Running / Healthy)</strong>, prueba desde PowerShell en tu Windows que los puertos realmente responden desde Internet:</p>
+          <div class="code-toolbar">
+            <span>💻 Windows PowerShell — Probar salud y puertos abiertos</span>
+            <button type="button" class="btn btn-copy" data-copy-target="outPsCommands">📋 Copiar PowerShell</button>
+          </div>
+          <pre class="code-block"><code id="outPsCommands"></code></pre>
+        </div>
+      </article>
+
+      <!-- PASO 6: FICHA PARA EL CLIENTE / INSTALADOR DE GPS -->
+      <article class="step-card" data-step="6">
+        <div class="step-header">
+          <label class="step-check">
+            <input type="checkbox" class="step-done-chk" data-step-id="6" />
+            <span class="step-num">Paso 6</span>
+          </label>
+          <div class="step-title-wrap">
+            <h3>Ficha Lista de Puertos para Configurar los Aparatos GPS</h3>
+            <span class="step-tag">Entregable Cliente</span>
+          </div>
+        </div>
+        <div class="step-body">
+          <p class="mb-12">
+            Guarda o copia esta tabla: contiene exactamente la <strong>IP y el Puerto desplazado</strong> que deben programar por SMS o cable en los GPS físicos de esta instancia para que lleguen a esta plataforma y <strong>no</strong> a la Plataforma #1:
+          </p>
+          <div id="clientSheetBox" class="client-sheet"></div>
+          <div class="mt-12 flex-end">
+            <button type="button" class="btn btn-secondary" id="btnCopyClientText">📋 Copiar resumen para WhatsApp / Correo</button>
+          </div>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <!-- ======================================================================= -->
+  <!-- MODO ESPECIAL: INTEGRAR GITHUB + DOCKERFILE (MODO APPLICATION DOKPLOY)  -->
+  <!-- ======================================================================= -->
+  <section id="view-github-dockerfile" class="container single-view hidden">
+    <div class="card">
+      <div class="card-header">
+        <span class="badge badge-primary">Arquitectura Modular — Servicio Application en Dokploy</span>
+        <h2>GitHub + <code>Dockerfile</code> con Servicios Separados (BD, Frontend, Redis...)</h2>
+      </div>
+      <p class="card-desc">
+        Cuando usas <strong>Application (GitHub + Dockerfile)</strong>, cada pieza vive independiente (si reinicias o actualizas el código de Traccar, la Base de Datos ni se entera). Elige aquí abajo <strong>cómo quieres separar tus componentes</strong> y el asistente te generará paso por paso qué crear y qué pegar en cada pantalla.
+      </p>
+
+      <!-- BLOQUE A: INSTANCIA, GITHUB Y ACCESO -->
+      <div class="subcard mt-12">
+        <h3 class="subcard-title">1. Repositorio GitHub (Backend) e Instancia</h3>
+        <div class="form-grid three-cols">
+          <div class="field">
+            <label for="ghAppInstance">¿Qué instancia es?</label>
+            <select id="ghAppInstance">
+              <option value="1">Instancia #1 (Puertos 5000s / Web 8082)</option>
+              <option value="2" selected>Instancia #2 (Puertos 6000s / Web 8083)</option>
+              <option value="3">Instancia #3 (Puertos 7000s / Web 8084)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ghAppAccount">Cuenta GitHub en Dokploy</label>
+            <input type="text" id="ghAppAccount" value="github 1" placeholder="Ej: github 1 o joseph19993d" />
+          </div>
+          <div class="field">
+            <label for="ghAppRepo">Repositorio Backend / Rama</label>
+            <div class="input-with-btn">
+              <input type="text" id="ghAppRepo" value="traccar-lab2.1" />
+              <input type="text" id="ghAppBranch" value="master" style="max-width: 105px" title="Rama de Git" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="ghAppServiceName">Nombre Application en Dokploy</label>
+            <input type="text" id="ghAppServiceName" value="traccar-app-2" />
+          </div>
+          <div class="field">
+            <label for="ghAppUrl">URL Pública de este Traccar</label>
+            <input type="text" id="ghAppUrl" value="http://161.97.138.93:8083" placeholder="Ej: https://api-gps.tudominio.com" />
+          </div>
+          <div class="field">
+            <label for="ghAppJavaRam">Memoria RAM JVM (<code>JAVA_OPTS</code>)</label>
+            <select id="ghAppJavaRam">
+              <option value="-Xms256m -Xmx1024m" selected>1 GB RAM (-Xms256m -Xmx1024m)</option>
+              <option value="-Xms512m -Xmx2048m">2 GB RAM (-Xms512m -Xmx2048m)</option>
+              <option value="-Xms512m -Xmx3072m">3 GB RAM (-Xms512m -Xmx3072m)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- BLOQUE B: CÓMO SEPARAR LA BASE DE DATOS -->
+      <div class="subcard mt-12">
+        <h3 class="subcard-title">2. ¿Dónde quieres tener la Base de Datos Separada?</h3>
+        <div class="radio-cards three-horiz mb-12">
+          <label class="radio-card selected" id="lblGhDbDokploy">
+            <input type="radio" name="ghDbMode" value="dokploy-service" checked />
+            <div>
+              <strong>A) Servicio <code>Database</code> aparte en Dokploy</strong>
+              <span>Contenedor propio en Dokploy con backups independientes (red privada <code>dokploy-network</code>).</span>
+            </div>
+          </label>
+          <label class="radio-card" id="lblGhDbExternal">
+            <input type="radio" name="ghDbMode" value="external-server" />
+            <div>
+              <strong>B) Otro VPS Externo o Cloud (RDS / Supabase / Neon)</strong>
+              <span>La BD vive fuera de este servidor; conecta por IP/Dominio + Puerto + SSL opcional.</span>
+            </div>
+          </label>
+          <label class="radio-card" id="lblGhDbShared">
+            <input type="radio" name="ghDbMode" value="shared-engine" />
+            <div>
+              <strong>C) Mismo Postgres en Dokploy, pero BD separada</strong>
+              <span>Crea una 2da base de datos aislada dentro de un Postgres que ya tengas (ahorra RAM).</span>
+            </div>
+          </label>
+        </div>
+
+        <div class="form-grid three-cols">
+          <div class="field">
+            <label for="ghAppDbEngine">Motor SQL</label>
+            <select id="ghAppDbEngine">
+              <option value="postgres" selected>PostgreSQL 17 (Recomendado)</option>
+              <option value="mysql">MySQL LTS / MariaDB</option>
+            </select>
+          </div>
+          <div class="field" id="boxGhDbServiceName">
+            <label for="ghAppDbServiceName">Nombre del Servicio DB en Dokploy</label>
+            <input type="text" id="ghAppDbServiceName" value="traccar-db-2" />
+          </div>
+          <div class="field">
+            <label for="ghAppDbHost" id="lblGhDbHost">Internal Host de la BD en Dokploy</label>
+            <input type="text" id="ghAppDbHost" value="" placeholder="Ej: plataforma-gps-2-traccar-db-2-x9k2m1" />
+          </div>
+          <div class="field hidden" id="boxGhDbPort">
+            <label for="ghAppDbPort">Puerto Externo de la BD</label>
+            <input type="number" id="ghAppDbPort" value="5432" />
+          </div>
+          <div class="field">
+            <label for="ghAppDbName">Database Name (Base de datos)</label>
+            <input type="text" id="ghAppDbName" value="traccar2" />
+          </div>
+          <div class="field">
+            <label for="ghAppDbUser">Database User</label>
+            <input type="text" id="ghAppDbUser" value="traccar2" />
+          </div>
+          <div class="field">
+            <label for="ghAppDbPass">Database Password</label>
+            <div class="input-with-btn">
+              <input type="text" id="ghAppDbPass" value="GpsProd2026ClaveSegura" />
+              <button type="button" id="btnGenGhPass" class="btn btn-secondary" title="Generar clave segura">🎲</button>
+            </div>
+          </div>
+          <div class="field checkbox-inline align-end hidden" id="boxGhDbSsl">
+            <label>
+              <input type="checkbox" id="ghAppDbSsl" checked />
+              Exigir conexión cifrada SSL a la BD externa
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- BLOQUE C: SEPARAR FRONTEND WEB Y/O REDIS / API EXTERNA -->
+      <div class="subcard mt-12">
+        <h3 class="subcard-title">3. ¿Quieres separar también el Frontend Web o Integraciones (Redis / Webhook)?</h3>
+        <div class="form-grid two-cols">
+          <div class="field">
+            <label for="ghFrontendMode">Modo del Frontend Web (<code>traccar-web</code>)</label>
+            <select id="ghFrontendMode">
+              <option value="integrated-official" selected>1. Integrado en el mismo contenedor (Frontend oficial)</option>
+              <option value="integrated-custom-repo">2. Mi propio repo GitHub de Frontend (compilado en Build Args)</option>
+              <option value="separate-service">3. Frontend 100% separado en otro Servicio / Dominio (Activa CORS)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="ghExtraServiceMode">Servicios Extra Separados (Opcional)</label>
+            <select id="ghExtraServiceMode">
+              <option value="none" selected>Ninguno (Solo Traccar + Base de Datos aparte)</option>
+              <option value="redis-forward">Servicio Redis aparte (Reenviar posiciones GPS en tiempo real)</option>
+              <option value="webhook-forward">Backend/API tuya aparte (Reenviar posiciones vía Webhook JSON)</option>
+            </select>
+          </div>
+
+          <!-- Campos condicionales Frontend Repo Propio -->
+          <div class="field hidden" id="boxGhCustomWebRepo">
+            <label for="ghCustomWebRepo">URL de tu Repo GitHub Frontend</label>
+            <input type="text" id="ghCustomWebRepo" value="https://github.com/joseph19993d/traccar-web.git" />
+          </div>
+          <div class="field hidden" id="boxGhCustomWebBranch">
+            <label for="ghCustomWebBranch">Rama de tu Repo Frontend</label>
+            <input type="text" id="ghCustomWebBranch" value="master" />
+          </div>
+
+          <!-- Campo condicional Frontend en otro dominio (CORS) -->
+          <div class="field full hidden" id="boxGhFrontendOrigin">
+            <label for="ghFrontendOrigin">URL del Dominio donde desplegaste tu Frontend aparte (para permiso CORS <code>WEB_ORIGIN</code>)</label>
+            <input type="text" id="ghFrontendOrigin" value="https://panel-gps.tudominio.com" placeholder="Ej: https://panel.midominio.com o *" />
+          </div>
+
+          <!-- Campo condicional Redis o Webhook aparte -->
+          <div class="field full hidden" id="boxGhForwardTarget">
+            <label for="ghForwardTarget" id="lblGhForwardTarget">URL del servicio externo</label>
+            <input type="text" id="ghForwardTarget" value="" placeholder="Ej: redis://mi-redis-dokploy:6379 o https://mi-api.com/webhook/gps" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Mapa visual de arquitectura resultante -->
+      <div id="ghArchitectureDiagram" class="mt-16"></div>
+
+      <div id="ghAppRenderedGuide" class="mt-16">
+        <!-- Renderizado dinámicamente por app.js -->
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- MODO 2: PASAR PLATAFORMA #1 ACTUAL A DOMINIO CON HTTPS                  -->
+  <!-- ======================================================================= -->
+  <section id="view-https-instance1" class="container single-view hidden">
+    <div class="card">
+      <div class="card-header">
+        <span class="badge badge-success">Plataforma #1 Actual</span>
+        <h2>Asistente para Ponerle Dominio HTTPS a tu Plataforma GPS #1</h2>
+      </div>
+      <p class="card-desc">
+        Actualmente tu Plataforma #1 corre en <code>http://161.97.138.93:8082</code> (Proyecto: <strong>Plataforma GPS</strong> → Servicio: <strong>traccar-gps</strong>). Escribe el dominio que compraste y te generamos exactamente qué poner en cada pantalla.
+      </p>
+
+      <div class="form-grid two-cols mt-12">
+        <div class="field">
+          <label for="inst1Domain">Dominio o Subdominio para la Plataforma #1</label>
+          <input type="text" id="inst1Domain" value="gps1.tudominio.com" placeholder="Ej: gps.miempresa.com" />
+        </div>
+        <div class="field">
+          <label for="inst1Ip">IP del VPS</label>
+          <input type="text" id="inst1Ip" value="161.97.138.93" />
+        </div>
+      </div>
+
+      <div id="inst1HttpsSteps" class="mt-16"></div>
+    </div>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- MODO 3: ACTIVAR CI/CD AUTOMÁTICO CON GITHUB EN DOKPLOY                  -->
+  <!-- ======================================================================= -->
+  <section id="view-cicd" class="container single-view hidden">
+    <div class="card">
+      <div class="card-header">
+        <span class="badge badge-primary">Automatización GitHub → Dokploy</span>
+        <h2>Asistente para Activar CI/CD Automático al Hacer <code>git push</code></h2>
+      </div>
+      <p class="card-desc">
+        Convierte cualquier instancia que esté en modo <code>Provider: Raw</code> a despliegue automático conectado con GitHub, corrigiendo el error del submódulo <code>.gitmodules</code>.
+      </p>
+
+      <div class="form-grid three-cols mt-12">
+        <div class="field">
+          <label for="cicdTarget">¿Para cuál instancia?</label>
+          <select id="cicdTarget">
+            <option value="1">Plataforma #1 (docker-compose.dokploy.yml)</option>
+            <option value="2">Plataforma #2 o BD Aparte (docker-compose.db-aparte.yml)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="cicdGithubUser">Tu usuario de GitHub</label>
+          <input type="text" id="cicdGithubUser" value="joseph19993d" />
+        </div>
+        <div class="field">
+          <label for="cicdRepoName">Nombre del repositorio</label>
+          <input type="text" id="cicdRepoName" value="traccar-lab2.1" />
+        </div>
+      </div>
+
+      <div id="cicdStepsOutput" class="mt-16"></div>
+    </div>
+  </section>
+
+  <!-- Toast de notificación al copiar -->
+  <div id="toast" class="toast hidden">✅ Copiado al portapapeles</div>
+
+  <script src="app.js"></script>
+</body>
+</html>

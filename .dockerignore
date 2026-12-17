@@ -1,0 +1,36 @@
+# ==============================================================================
+# .dockerignore — Optimiza el contexto de compilación Docker en producción (Dokploy)
+# Evita enviar archivos innecesarios al demonio Docker y preserva la caché de Gradle
+# ==============================================================================
+
+.git
+.github
+.gradle
+.idea
+.vscode
+.settings
+.checkstyle
+
+# Artefactos compilados locales
+target/
+build/
+out/
+bin/
+
+# Documentación, diagramas y guías (editar docs no recompilará Java innecesariamente)
+.md/
+.drawio/
+despliegues/
+tools/
+*.md
+!README.md
+
+# Archivos temporales o credenciales locales
+*.env
+.env*
+*.log
+*.iml
+nbactions.xml
+.classpath
+.project
+.DS_Store

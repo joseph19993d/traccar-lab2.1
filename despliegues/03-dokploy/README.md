@@ -60,22 +60,49 @@ En Dokploy tienes **dos caminos** para crear Traccar dentro de tu proyecto `Plat
 
 ---
 
-### Camino A: Quieres desplegar TU repositorio de GitHub (`traccar-lab2.1`) con tus propios cambios de código
-*(Cada vez que hagas `git push` a tu repositorio, Dokploy compilará y actualizará tu servidor automáticamente).*
+### Camino A (Recomendado ⭐): Integrar tu repositorio de GitHub (`traccar-lab2.1`) y correrlo directo desde `Dockerfile`
+*(Cada vez que hagas `git push` a tu repositorio, Dokploy compilará y actualizará producción automáticamente sin caída).*
 
-1. Asegúrate de haber subido a tu repositorio en GitHub la carpeta `despliegues/` (porque necesita el archivo `despliegues/01-local-windows-docker/Dockerfile.desde-codigo`).
-2. En tu proyecto de Dokploy, haz clic en **Create Service** ➔ **Application**, y llámalo `traccar-server`.
-3. En la pestaña **General** ➔ sección **Provider**:
-   - Selecciona **GitHub** (o **Git** si pegas la URL con token).
-   - Elige tu repositorio (`traccar-lab2.1`) y tu rama (`master` o `main`).
-4. En **Build Type** (¡MUY IMPORTANTE!):
-   - Selecciona **`Dockerfile`**.
-   - En **Dockerfile Path**, escribe exactamente:
-     ```text
-     despliegues/01-local-windows-docker/Dockerfile.desde-codigo
+1. **Paso único en tu PC:** Sube a tu GitHub los archivos **[`../../Dockerfile`](../../Dockerfile)** y **[`../../.dockerignore`](../../.dockerignore)** que ya están en la raíz del proyecto:
+   ```bash
+   git add Dockerfile .dockerignore
+   git commit -m "feat: add root production Dockerfile and .dockerignore for Dokploy"
+   git push origin master
+   ```
+2. En tu proyecto de Dokploy, haz clic en **Create Service** ➔ **`Application`**, y llámalo `traccar-server` (o `traccar-gps-2` si es una segunda instancia).
+3. En la pestaña **`General`** configúralo exactamente así:
+   - **Deploy Settings:** Activa el interruptor **`Autodeploy` (`ON`)** y deja `Clean Cache` apagado.
+   - **Provider:** Selecciona la pestaña **`Github`**:
+     - **Github Account:** Tu cuenta conectada (ej. `github 1` / `joseph19993d`).
+     - **Repository:** `traccar-lab2.1`
+     - **Branch:** **`master`** *(verifica que diga `master`, que es la rama real de este repo)*.
+     - **Build Path:** `/`
+     - **Trigger Type:** `On Push`
+     - **Watch Paths:** *(dejar vacío)*
+     - **`Enable Submodules`:** **APAGADO (`OFF`)** *(¡Muy importante! Dejarlo apagado evita el error del submódulo relativo `../traccar-web.git`, y nuestro `Dockerfile` raíz descarga y compila el frontend automáticamente)*.
+     - Pulsa **Save**.
+   - **Build Type:**
+     - Marca **`Dockerfile`**.
+     - **Docker File:** `Dockerfile` *(el valor por defecto que viene en Dokploy)*.
+     - **Docker Context Path:** *(dejar vacío, por defecto es `.`)*.
+     - Pulsa **Save**.
+   > **⚠️ ADVERTENCIA:** Nunca apuntes **Docker File** a `docker/Dockerfile.alpine` ni `docker/Dockerfile.debian` (esos requieren un `.zip` previo). Déjalo siempre en **`Dockerfile`** (el de la raíz).
+4. En la pestaña **`Environment`** (del servicio `Application`):
+   - En **`Environment Settings`**, pega las variables **nativas de Traccar** (porque al usar `Dockerfile` sin `docker-compose.yml`, Dokploy las inyecta directo al proceso Java):
+     ```env
+     CONFIG_USE_ENVIRONMENT_VARIABLES=true
+     DATABASE_DRIVER=org.postgresql.Driver
+     DATABASE_URL=jdbc:postgresql://<INTERNAL_HOST_DE_DOKPLOY>:5432/traccar
+     DATABASE_USER=traccar
+     DATABASE_PASSWORD=<TU_PASSWORD>
+     WEB_PORT=8082
+     WEB_URL=https://gps.tudominio.com
+     MEDIA_PATH=/opt/traccar/media
+     WEB_MCP_ENABLE=true
+     JAVA_OPTS=-Xms256m -Xmx1024m
      ```
-   - En **Docker Context Path**, deja `.` (o vacío, que significa la raíz del repositorio).
-   > **⚠️ ADVERTENCIA CRÍTICA:** **NO** pongas `docker/Dockerfile.alpine` ni `docker/Dockerfile.debian`. Esos Dockerfiles del repo oficial de Traccar están diseñados solo para el pipeline interno de GitHub Actions y fallarán en Dokploy diciendo que no encuentran `traccar-other-.zip`. Nuestro `Dockerfile.desde-codigo` sí compila todo desde cero (Java 21 + Gradle + Frontend React).
+   - En **`Build-time Arguments`** (abajo en la misma pantalla): déjalo **vacío** *(solo si algún día tienes tu propio repositorio personalizado del frontend React, puedes pasar ahí `TRACCAR_WEB_REPO=https://github.com/tu-usuario/traccar-web.git` y `TRACCAR_WEB_BRANCH=master`)*.
+   - Pulsa **Save**.
 
 ---
 

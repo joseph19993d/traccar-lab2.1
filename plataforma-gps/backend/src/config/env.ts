@@ -1,0 +1,39 @@
+import dotenv from 'dotenv';
+import path from 'path';
+
+dotenv.config({ path: path.resolve(process.cwd(), '.env') });
+dotenv.config({ path: path.resolve(process.cwd(), '../.env') });
+
+export type TraccarMode = 'simulator' | 'hybrid' | 'live';
+
+/**
+ * Configuración centralizada leída desde variables de entorno.
+ * Incluye valores por defecto seguros para desarrollo local inmediato.
+ */
+export const env = {
+  PORT: Number(process.env.PORT || 4000),
+  NODE_ENV: process.env.NODE_ENV || 'development',
+  CORS_ORIGIN: process.env.CORS_ORIGIN || '*',
+
+  JWT_SECRET: process.env.JWT_SECRET || 'mototrack_dev_access_secret_2026',
+  JWT_REFRESH_SECRET: process.env.JWT_REFRESH_SECRET || 'mototrack_dev_refresh_secret_2026',
+  JWT_ACCESS_EXPIRES_IN: process.env.JWT_ACCESS_EXPIRES_IN || '12h',
+  JWT_REFRESH_EXPIRES_IN: process.env.JWT_REFRESH_EXPIRES_IN || '30d',
+
+  DB_PATH: process.env.DB_PATH || './data/mototrack.sqlite',
+
+  TRACCAR_MODE: (process.env.TRACCAR_MODE || 'simulator') as TraccarMode,
+  TRACCAR_URL: (process.env.TRACCAR_URL || 'http://161.97.138.93:8082').replace(/\/+$/, ''),
+  TRACCAR_TOKEN: process.env.TRACCAR_TOKEN || '',
+  TRACCAR_EMAIL: process.env.TRACCAR_EMAIL || '',
+  TRACCAR_PASSWORD: process.env.TRACCAR_PASSWORD || '',
+
+  SIMULATOR_AUTO_START: String(process.env.SIMULATOR_AUTO_START || 'false').toLowerCase() === 'true',
+  SIMULATOR_INTERVAL_MS: Number(process.env.SIMULATOR_INTERVAL_MS || 5000),
+
+  GEOCODER_ENABLED: String(process.env.GEOCODER_ENABLED || 'true').toLowerCase() !== 'false',
+  GEOCODER_USER_AGENT: process.env.GEOCODER_USER_AGENT || 'MotoTrackGPS/1.0 (self-hosted)',
+
+  SCHEDULER_ENABLED: String(process.env.SCHEDULER_ENABLED || 'true').toLowerCase() !== 'false',
+  SCHEDULER_INTERVAL_MS: Number(process.env.SCHEDULER_INTERVAL_MS || 30000),
+};

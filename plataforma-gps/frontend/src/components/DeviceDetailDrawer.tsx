@@ -1,0 +1,253 @@
+import React, { useEffect, useState } from 'react';
+import { Battery, Gauge, Lock, MapPin, Save, Trash2, Unlock, X } from 'lucide-react';
+import { api } from '../api';
+import { CommandLog, Device } from '../types';
+
+interface Props {
+  device: Device;
+  onClose: () => void;
+  onUpdated: (device: Device) => void;
+  onDeleted: (deviceId: number) => void;
+  onFeedback: (msg: string, severity?: 'info' | 'warning' | 'critical') => void;
+}
+
+export const DeviceDetailDrawer: React.FC<Props> = ({
+  device,
+  onClose,
+  onUpdated,
+  onDeleted,
+  onFeedback,
+}) => {
+  const [name, setName] = useState(device.name);
+  const [plate, setPlate] = useState(device.plate || '');
+  const [brand, setBrand] = useState(device.brand || '');
+  const [model, setModel] = useState(device.model || '');
+  const [speedLimit, setSpeedLimit] = useState(String(device.speedLimitKmh));
+  const [geoLat, setGeoLat] = useState(device.geofence ? String(device.geofence.lat) : '');
+  const [geoLng, setGeoLng] = useState(device.geofence ? String(device.geofence.lng) : '');
+  const [geoRadius, setGeoRadius] = useState(device.geofence ? String(device.geofence.radiusMeters) : '3000');
+  const [commands, setCommands] = useState<CommandLog[]>([]);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setName(device.name);
+    setPlate(device.plate || '');
+    setBrand(device.brand || '');
+    setModel(device.model || '');
+    setSpeedLimit(String(device.speedLimitKmh));
+    setGeoLat(device.geofence ? String(device.geofence.lat) : '');
+    setGeoLng(device.geofence ? String(device.geofence.lng) : '');
+    setGeoRadius(device.geofence ? String(device.geofence.radiusMeters) : '3000');
+    api.commands(device.id).then(setCommands).catch(() => {});
+  }, [device]);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const hasGeo = geoLat.trim() !== '' && geoLng.trim() !== '' && Number(geoRadius) >= 50;
+      const updated = await api.updateDevice(device.id, {
+        name: name.trim(),
+        plate: plate.trim() || null,
+        brand: brand.trim() || null,
+        model: model.trim() || null,
+        speedLimitKmh: Number(speedLimit) || 80,
+        geofence: hasGeo
+          ? { lat: Number(geoLat), lng: Number(geoLng), radiusMeters: Number(geoRadius) }
+          : null,
+      });
+      onUpdated(updated);
+      onFeedback('Dispositivo actualizado correctamente', 'info');
+    } catch (err) {
+      onFeedback((err as Error).message, 'critical');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLock = async (forceImmediate = false) => {
+    setBusy(true);
+    try {
+      const res = await api.lockDevice(device.id, forceImmediate);
+      onUpdated(res.device);
+      api.commands(device.id).then(setCommands).catch(() => {});
+      onFeedback(res.detail, res.status === 'pending_stop' ? 'warning' : 'info');
+    } catch (err) {
+      onFeedback((err as Error).message, 'critical');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUnlock = async () => {
+    setBusy(true);
+    try {
+      const res = await api.unlockDevice(device.id);
+      onUpdated(res.device);
+      api.commands(device.id).then(setCommands).catch(() => {});
+      onFeedback('Motor desbloqueado correctamente', 'info');
+    } catch (err) {
+      onFeedback((err as Error).message, 'critical');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!confirm(`¿Eliminar permanentemente "${device.name}"?`)) return;
+    setBusy(true);
+    try {
+      await api.deleteDevice(device.id);
+      onDeleted(device.id);
+      onFeedback('Dispositivo eliminado', 'warning');
+    } catch (err) {
+      onFeedback((err as Error).message, 'critical');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pos = device.lastPosition;
+
+  return (
+    <aside className="drawer">
+      <div className="flex-between">
+        <div>
+          <h3 style={{ fontSize: '1.05rem' }}>{device.name}</h3>
+          <span className="text-muted">IMEI: {device.uniqueId}</span>
+        </div>
+        <button type="button" className="btn btn-outline btn-sm" onClick={onClose}>
+          <X size={16} />
+        </button>
+      </div>
+
+      {/* Estado de Motor y Control Remoto */}
+      <div className="card" style={{ padding: 14, background: '#0f172a' }}>
+        <div className="flex-between mb-8">
+          <span className="text-muted">Estado del motor</span>
+          {device.engineLocked ? (
+            <span className="badge badge-red">BLOQUEADO</span>
+          ) : device.pendingLock ? (
+            <span className="badge badge-amber">BLOQUEO EN ESPERA</span>
+          ) : (
+            <span className="badge badge-green">ACTIVO</span>
+          )}
+        </div>
+
+        <div className="flex-row mt-8">
+          {device.engineLocked ? (
+            <button type="button" disabled={busy} className="btn btn-success" style={{ flex: 1 }} onClick={() => void handleUnlock()}>
+              <Unlock size={15} /> Desbloquear Motor
+            </button>
+          ) : (
+            <>
+              <button type="button" disabled={busy} className="btn btn-danger" style={{ flex: 1 }} onClick={() => void handleLock(false)}>
+                <Lock size={15} /> Bloquear Seguro
+              </button>
+              {pos && pos.speedKmh > 20 && (
+                <button type="button" disabled={busy} className="btn btn-warning btn-sm" onClick={() => void handleLock(true)} title="Ignora validación de velocidad">
+                  Forzar
+                </button>
+              )}
+            </>
+          )}
+        </div>
+
+        {pos && (
+          <div className="stack mt-12" style={{ gap: 6, fontSize: '0.83rem' }}>
+            <div className="flex-row"><Gauge size={14} /> Velocidad: <strong>{pos.speedKmh} km/h</strong> | Ignición: <strong>{pos.ignition ? 'ON' : 'OFF'}</strong></div>
+            <div className="flex-row"><Battery size={14} /> Batería GPS: <strong>{pos.battery}%</strong></div>
+            <div className="flex-row"><MapPin size={14} /> <span>{pos.address || `${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}`}</span></div>
+          </div>
+        )}
+      </div>
+
+      {/* Formulario Editar Dispositivo y Geocerca */}
+      <form onSubmit={handleSave} className="stack">
+        <h4 style={{ fontSize: '0.9rem' }}>Editar información y geocerca</h4>
+        <div>
+          <label className="field-label">Nombre de la moto</label>
+          <input value={name} onChange={(e) => setName(e.target.value)} required />
+        </div>
+        <div className="flex-row">
+          <div style={{ flex: 1 }}>
+            <label className="field-label">Placa</label>
+            <input value={plate} onChange={(e) => setPlate(e.target.value)} />
+          </div>
+          <div style={{ flex: 1 }}>
+            <label className="field-label">Límite vel. (km/h)</label>
+            <input type="number" value={speedLimit} onChange={(e) => setSpeedLimit(e.target.value)} min={10} max={250} />
+          </div>
+        </div>
+        <div className="flex-row">
+          <div style={{ flex: 1 }}>
+            <label className="field-label">Marca</label>
+            <input value={brand} onChange={(e) => setBrand(e.target.value)} />
+          </div>
+          <div style={{ flex: 1 }}>
+            <label className="field-label">Modelo</label>
+            <input value={model} onChange={(e) => setModel(e.target.value)} />
+          </div>
+        </div>
+
+        <div className="flex-between mt-8">
+          <label className="field-label" style={{ margin: 0 }}>Geocerca circular</label>
+          {pos && (
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => {
+                setGeoLat(String(pos.lat));
+                setGeoLng(String(pos.lng));
+              }}
+            >
+              Usar posición actual
+            </button>
+          )}
+        </div>
+        <div className="flex-row">
+          <div style={{ flex: 1 }}>
+            <input type="number" step="any" placeholder="Lat" value={geoLat} onChange={(e) => setGeoLat(e.target.value)} />
+          </div>
+          <div style={{ flex: 1 }}>
+            <input type="number" step="any" placeholder="Lng" value={geoLng} onChange={(e) => setGeoLng(e.target.value)} />
+          </div>
+          <div style={{ width: 92 }}>
+            <input type="number" placeholder="Radio m" value={geoRadius} onChange={(e) => setGeoRadius(e.target.value)} />
+          </div>
+        </div>
+
+        <div className="flex-row mt-8">
+          <button type="submit" disabled={busy} className="btn btn-primary" style={{ flex: 1 }}>
+            <Save size={15} /> Guardar cambios
+          </button>
+          <button type="button" disabled={busy} className="btn btn-outline" onClick={() => void handleDelete()} title="Eliminar">
+            <Trash2 size={15} />
+          </button>
+        </div>
+      </form>
+
+      {/* Historial de comandos */}
+      <div>
+        <h4 style={{ fontSize: '0.88rem' }} className="mb-8">Últimos comandos ejecutados</h4>
+        <div className="stack" style={{ gap: 6 }}>
+          {commands.length === 0 ? (
+            <p className="text-muted">Sin comandos registrados todavía.</p>
+          ) : (
+            commands.slice(0, 6).map((c) => (
+              <div key={c.id} className="card" style={{ padding: 10, background: '#0f172a', fontSize: '0.78rem' }}>
+                <div className="flex-between">
+                  <strong>{c.commandType}</strong>
+                  <span className={`badge ${c.status === 'failed' ? 'badge-red' : c.status === 'pending_stop' ? 'badge-amber' : 'badge-green'}`}>
+                    {c.status}
+                  </span>
+                </div>
+                <p className="text-muted mt-8" style={{ fontSize: '0.75rem' }}>{c.detail}</p>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </aside>
+  );
+};

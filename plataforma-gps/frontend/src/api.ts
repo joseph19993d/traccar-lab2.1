@@ -1,0 +1,277 @@
+import {
+  AdminDashboard,
+  AlarmRule,
+  AlarmType,
+  AppNotification,
+  CommandLog,
+  DayOfWeek,
+  Device,
+  Geofence,
+  LockSchedule,
+  RouteResponse,
+  User,
+} from './types';
+
+export const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
+export const SWAGGER_URL = import.meta.env.VITE_SWAGGER_URL || '/docs';
+
+export function buildWsUrl(token: string): string {
+  if (import.meta.env.VITE_WS_URL) {
+    return `${import.meta.env.VITE_WS_URL}?token=${encodeURIComponent(token)}`;
+  }
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${proto}//${window.location.host}/ws?token=${encodeURIComponent(token)}`;
+}
+
+const TOKEN_KEY = 'mototrack_access_token';
+const USER_KEY = 'mototrack_user';
+
+export function getStoredToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setStoredSession(token: string, user: User): void {
+  localStorage.setItem(TOKEN_KEY, token);
+  localStorage.setItem(USER_KEY, JSON.stringify(user));
+}
+
+export function clearStoredSession(): void {
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(USER_KEY);
+}
+
+export function getStoredUser(): User | null {
+  const raw = localStorage.getItem(USER_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as User;
+  } catch {
+    return null;
+  }
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = getStoredToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((options.headers as Record<string, string>) || {}),
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  if (res.status === 204) return undefined as T;
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Error HTTP ${res.status}`);
+  }
+  return data as T;
+}
+
+export const api = {
+  // Auth
+  login: (email: string, password: string) =>
+    request<{ accessToken: string; refreshToken: string; user: User }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
+  register: (payload: { name: string; email: string; password: string; phone?: string }) =>
+    request<{ accessToken: string; refreshToken: string; user: User }>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  me: () => request<User>('/auth/me'),
+  updateMe: (payload: {
+    name?: string;
+    phone?: string | null;
+    timezone?: string;
+    currentPassword?: string;
+    newPassword?: string;
+  }) =>
+    request<User>('/auth/me', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  // Admin
+  adminDashboard: () => request<AdminDashboard>('/admin/dashboard'),
+  adminUsers: () => request<User[]>('/admin/users'),
+  adminCreateUser: (payload: {
+    name: string;
+    email: string;
+    password: string;
+    role: 'admin' | 'client';
+    phone?: string;
+  }) =>
+    request<User>('/admin/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  adminUpdateUser: (id: number, payload: Partial<User> & { password?: string }) =>
+    request<User>(`/admin/users/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  adminDeleteUser: (id: number) =>
+    request<void>(`/admin/users/${id}`, { method: 'DELETE' }),
+  adminAssignDevice: (deviceId: number, ownerId: number) =>
+    request<Device>(`/admin/devices/${deviceId}/assign`, {
+      method: 'POST',
+      body: JSON.stringify({ ownerId }),
+    }),
+
+  // Devices
+  devices: () => request<Device[]>('/devices'),
+  createDevice: (payload: {
+    ownerId?: number;
+    uniqueId: string;
+    name: string;
+    plate?: string;
+    brand?: string;
+    model?: string;
+    speedLimitKmh?: number;
+    initialLat?: number;
+    initialLng?: number;
+    traccarDeviceId?: number | null;
+  }) =>
+    request<Device>('/devices', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateDevice: (
+    id: number,
+    payload: {
+      name?: string;
+      plate?: string | null;
+      brand?: string | null;
+      model?: string | null;
+      speedLimitKmh?: number;
+      traccarDeviceId?: number | null;
+      geofence?: Geofence | null;
+    }
+  ) =>
+    request<Device>(`/devices/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  deleteDevice: (id: number) => request<void>(`/devices/${id}`, { method: 'DELETE' }),
+  lockDevice: (id: number, forceImmediate = false) =>
+    request<{ status: string; detail: string; device: Device }>(`/devices/${id}/lock`, {
+      method: 'POST',
+      body: JSON.stringify({ forceImmediate }),
+    }),
+  unlockDevice: (id: number) =>
+    request<{ status: string; detail: string; device: Device }>(`/devices/${id}/unlock`, {
+      method: 'POST',
+    }),
+  commands: (deviceId: number) => request<CommandLog[]>(`/devices/${deviceId}/commands`),
+
+  // Routes
+  route: (deviceId: number, from?: string, to?: string) => {
+    const qs = new URLSearchParams();
+    if (from) qs.set('from', from);
+    if (to) qs.set('to', to);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<RouteResponse>(`/devices/${deviceId}/route${suffix}`);
+  },
+  downloadRoute: async (
+    deviceId: number,
+    format: 'gpx' | 'kml' | 'csv' | 'geojson',
+    plateOrName: string,
+    from?: string,
+    to?: string
+  ) => {
+    const qs = new URLSearchParams({ format });
+    if (from) qs.set('from', from);
+    if (to) qs.set('to', to);
+    const token = getStoredToken();
+    const res = await fetch(`${API_BASE}/devices/${deviceId}/route/export?${qs.toString()}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) throw new Error('Error al exportar ruta');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ruta-${plateOrName.replace(/[^a-zA-Z0-9_-]/g, '_')}.${format}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+
+  // Lock Schedules
+  schedules: (deviceId: number) => request<LockSchedule[]>(`/devices/${deviceId}/lock-schedules`),
+  createSchedule: (
+    deviceId: number,
+    payload: {
+      name: string;
+      lockTime: string;
+      unlockTime?: string | null;
+      daysOfWeek: DayOfWeek[];
+      timezone?: string;
+      safeMaxSpeedKmh?: number;
+      enabled?: boolean;
+    }
+  ) =>
+    request<LockSchedule>(`/devices/${deviceId}/lock-schedules`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateSchedule: (deviceId: number, scheduleId: number, payload: Partial<LockSchedule>) =>
+    request<LockSchedule>(`/devices/${deviceId}/lock-schedules/${scheduleId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  deleteSchedule: (deviceId: number, scheduleId: number) =>
+    request<void>(`/devices/${deviceId}/lock-schedules/${scheduleId}`, { method: 'DELETE' }),
+
+  // Alarms & Notifications
+  alarms: (deviceId: number) => request<AlarmRule[]>(`/devices/${deviceId}/alarms`),
+  updateAlarm: (deviceId: number, alarmId: number, payload: Partial<AlarmRule>) =>
+    request<AlarmRule>(`/devices/${deviceId}/alarms/${alarmId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  notifications: (unreadOnly = false) =>
+    request<AppNotification[]>(`/notifications${unreadOnly ? '?unread=true' : ''}`),
+  markNotificationRead: (id: number) =>
+    request<AppNotification>(`/notifications/${id}/read`, { method: 'PATCH' }),
+  markAllNotificationsRead: () =>
+    request<{ ok: boolean }>('/notifications/read-all', { method: 'POST' }),
+  deleteNotification: (id: number) =>
+    request<void>(`/notifications/${id}`, { method: 'DELETE' }),
+
+  // Testing sandbox
+  simulatePosition: (payload: {
+    deviceId: number;
+    lat: number;
+    lng: number;
+    speedKmh: number;
+    battery?: number;
+    ignition?: boolean;
+  }) =>
+    request<{ device: Device; alarmsTriggered: AppNotification[] }>('/test/simulate-position', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  triggerAlarm: (deviceId: number, type: AlarmType, message?: string) =>
+    request<{ notification: AppNotification }>('/test/trigger-alarm', {
+      method: 'POST',
+      body: JSON.stringify({ deviceId, type, message }),
+    }),
+  runScheduler: (simulatedIsoDate?: string) =>
+    request<{ evaluatedAt: string; actionsCount: number; actions: Array<{ action: string; deviceName: string; detail: string }> }>(
+      '/test/run-scheduler',
+      {
+        method: 'POST',
+        body: JSON.stringify(simulatedIsoDate ? { simulatedIsoDate } : {}),
+      }
+    ),
+  simulatorStatus: () => request<{ running: boolean; intervalMs: number }>('/test/simulator'),
+  toggleSimulator: (enabled: boolean) =>
+    request<{ running: boolean }>('/test/simulator', {
+      method: 'POST',
+      body: JSON.stringify({ enabled }),
+    }),
+};

@@ -1,0 +1,35 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: 4000
+      NODE_ENV: production
+      DB_PATH: /app/data/mototrack.sqlite
+      JWT_SECRET: ${JWT_SECRET:-cambia_este_secreto_en_produccion_2026}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-cambia_este_refresh_en_produccion_2026}
+      TRACCAR_MODE: ${TRACCAR_MODE:-simulator}
+      TRACCAR_URL: ${TRACCAR_URL:-http://161.97.138.93:8082}
+      TRACCAR_TOKEN: ${TRACCAR_TOKEN:-}
+      TRACCAR_EMAIL: ${TRACCAR_EMAIL:-}
+      TRACCAR_PASSWORD: ${TRACCAR_PASSWORD:-}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+    ports:
+      - "4000:4000"
+    volumes:
+      - mototrack_data:/app/data
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+
+volumes:
+  mototrack_data:

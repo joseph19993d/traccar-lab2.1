@@ -17,10 +17,11 @@ build/
 out/
 bin/
 
-# Documentación, diagramas y guías (editar docs no recompilará Java innecesariamente)
+# Documentación, diagramas, guías y plataforma externa (evita recompilar Java innecesariamente)
 .md/
 .drawio/
 despliegues/
+plataforma-gps/
 tools/
 *.md
 !README.md

@@ -28,6 +28,7 @@ Este repositorio contiene el servidor **backend oficial de Traccar (versión `6.
 3. **[`02-API-REST-ENDPOINTS-Y-RUTAS.md`](./02-API-REST-ENDPOINTS-Y-RUTAS.md)** — Mapa completo de rutas HTTP, autenticación (Sesión, Basic, Bearer Token, TOTP, LDAP, OIDC), WebSocket (`/api/socket`), Servidor MCP (`/api/mcp`) y catálogo exhaustivo de **todos los endpoints REST** de los 27 recursos en `org.traccar.api.resource`.
 4. **[`03-BASE-DE-DATOS-Y-MODELOS.md`](./03-BASE-DE-DATOS-Y-MODELOS.md)** — Motor `Storage` propio (`QueryBuilder` sin Hibernate), migraciones Liquibase, diccionario de las **52 tablas SQL (`tc_*`)**, sistema dinámico de permisos (`Permission`) y modelos Java.
 5. **[`04-PROTOCOLOS-CONFIGURACION-Y-DESARROLLO.md`](./04-PROTOCOLOS-CONFIGURACION-Y-DESARROLLO.md)** — Arquitectura de los 269 protocolos GPS, tabla de puertos principales (`5001`–`5269`), sistema jerárquico de configuración (`Keys.java`), reglas obligatorias de tests (`AGENTS.md`) y recetas paso a paso para futuras modificaciones.
+6. **[`05-HISTORIAL-CAMBIOS.md`](./05-HISTORIAL-CAMBIOS.md)** — Historial cronológico resumido de funcionalidades, guías, despliegues y commits del proyecto (incluyendo `plataforma-gps/`).
 
 ### Diagramas Visuales en `../.drawio/`
 1. **[`01-arquitectura-general.drawio`](../.drawio/01-arquitectura-general.drawio)** — Arquitectura de alto nivel y componentes de Traccar.

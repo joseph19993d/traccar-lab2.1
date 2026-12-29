@@ -1,0 +1,71 @@
+# 05 — Historial Resumido de Cambios del Proyecto
+
+Resumen cronológico y ejecutivo de todas las funcionalidades, guías, configuraciones y herramientas agregadas sobre el repositorio base **Traccar Server v6.18.1** (`traccar-lab2.1`).
+
+---
+
+## Tabla Resumen de Hitos
+
+| Fecha | Tipo | Resumen | Carpeta / Archivos clave | Rama / Commit |
+|---|---|---|---|---|
+| `2026-12-13` | Documentación y Despliegue | Arquitectura técnica completa en `.md/`, 4 diagramas `.drawio/` y guías de despliegue (Windows Docker, Linux Debian, Dokploy, comparativa y carpeta `docker/`). | `.md/`, `.drawio/`, `despliegues/` | `master` (`0eb48d1ea`) |
+| `2026-12-14` | Configuración y Dokploy | Plantillas `.env.example` limpias, protección `.gitignore` de despliegues, Compose para BD aparte y guía maestra `guia.md` de Dokploy. | `despliegues/**/.env.example`, `despliegues/03-dokploy/guia.md`, `docker-compose.db-aparte.yml` | `master` (`b64590bdd`) |
+| `2026-12-16` | Producción y Asistente Web | `Dockerfile` y `.dockerignore` multi-stage en la raíz para producción, guía VPS multi-instancia y asistente web interactivo HTML/CSS/JS para Dokploy. | `Dockerfile`, `.dockerignore`, `despliegues/03-dokploy/asistente-web/`, `guia-vps-y-segunda-instancia.md` | `master` (`e44b449e9`) |
+| `2026-12-20` | Nueva funcionalidad | Plataforma web + API REST **MotoTrack GPS** (Admin/Clientes con RBAC, mapas libres Leaflet, bloqueo remoto y programado por hora, alarmas, WebSocket, exportación GPX/KML/CSV/GeoJSON, Swagger 3.0.3, 25 tests Vitest y Docker). | `plataforma-gps/` | `feat/web-dashboard-and-api` |
+| `2026-12-29` | Mantenimiento y Docs | Exclusión de `plataforma-gps/` en `.dockerignore` raíz, creación de este historial resumido y separación limpia en 5 commits profesionales. | `.dockerignore`, `.md/05-HISTORIAL-CAMBIOS.md`, `.md/README.md` | `feat/web-dashboard-and-api` |
+
+---
+
+## Detalle Cronológico por Día
+
+### `2026-12-13` — Documentación Técnica y Guías de Despliegue Base (`0eb48d1ea`)
+- **Qué se hizo:** Se auditó todo el servidor Java 21 de Traccar v6.18.1 (Netty, `ProcessingHandler`, Jetty, Jersey, Liquibase y los 269 protocolos GPS).
+- **Archivos agregados:**
+  - `.md/`: `README.md`, `01-ARQUITECTURA-Y-FLUJO-DATOS.md`, `02-API-REST-ENDPOINTS-Y-RUTAS.md`, `03-BASE-DE-DATOS-Y-MODELOS.md`, `04-PROTOCOLOS-CONFIGURACION-Y-DESARROLLO.md`.
+  - `.drawio/`: 4 diagramas de arquitectura, pipeline de posiciones, mapa de API/autenticación y ERD de las 52 tablas `tc_*`.
+  - `despliegues/`: guías iniciales para local Windows con Docker, producción Linux/Debian (+ Nginx SSL), Dokploy, diferencias local vs Dokploy y documentación de la carpeta original `docker/`.
+- **Estado:** Integrado en `master` y en `origin/master`.
+
+### `2026-12-14` — Plantillas `.env.example` y Guía Dokploy BD Aparte (`b64590bdd`)
+- **Qué se hizo:** Se limpiaron los `docker-compose.*.yml` (sin mensajes `:?` con caracteres especiales y con `required: false` en `env_file`), se protegió `.env` con `despliegues/.gitignore` y se documentó el despliegue en Dokploy con verificación de puertos libres/ocupados y manejo de variables `Environment` desde la UI.
+- **Archivos agregados/actualizados:** `.env.example` en cada entorno, `docker-compose.db-aparte.yml`, `.env.compose-integrado.example` y `despliegues/03-dokploy/guia.md`.
+- **Estado:** Integrado en `master` y en `origin/master`.
+
+### `2026-12-16` — `Dockerfile` de Producción y Asistente Web Dokploy (`e44b449e9`)
+- **Qué se hizo:**
+  - Se creó el `Dockerfile` multi-stage en la raíz (compilación Java 21 + caché Gradle + descarga automática de `traccar-web` si el submódulo está vacío + JRE reducido con `jlink` + `HEALTHCHECK` + `JAVA_OPTS`) y `.dockerignore`.
+  - Se creó `despliegues/03-dokploy/guia-vps-y-segunda-instancia.md` para operar el VPS Contabo (`161.97.138.93`), pasar a HTTPS y montar instancias GPS independientes (rango `6000s`, `7000s`, etc.).
+  - Se desarrolló la herramienta interactiva HTML/CSS/JS `despliegues/03-dokploy/asistente-web/` con modos para nueva instancia, paso a HTTPS, CI/CD Compose y despliegue **GitHub + Dockerfile (Application)** con servicios separados (BD, Frontend, Redis/Webhook).
+- **Estado:** Commit local `e44b449e9` en `master` (y base de `feat/web-dashboard-and-api`).
+
+### `2026-12-20` — Nueva Funcionalidad: Plataforma Web + API REST `MotoTrack GPS` (`plataforma-gps/`)
+- **Backend (`plataforma-gps/backend/`):**
+  - API REST en Express + TypeScript con JWT (`accessToken` + `refreshToken`) y RBAC estricto (**Administrador** con vista global y gestión de clientes; **Cliente** aislado únicamente a su perfil y sus dispositivos).
+  - Persistencia SQLite en `sql.js` (WebAssembly puro sin módulos nativos) + datos demo automáticos (`seed.ts`).
+  - Bloqueo remoto (`engineStop` / `engineResume`) y **bloqueo programado por horario (`LockScheduler`)** con validación de seguridad vial (si la moto supera `safeMaxSpeedKmh`, activa `pendingLock` hasta que reduzca velocidad).
+  - Motor de alarmas y notificaciones en vivo vía WebSocket (`/ws?token=<JWT>`).
+  - Exportación de rutas históricas con estadísticas en **GPX**, **KML**, **CSV** (UTF-8 BOM) y **GeoJSON**.
+  - Conector `TraccarClient` (`TRACCAR_MODE=simulator|hybrid|live`) y geocodificación inversa libre con Nominatim OSM.
+  - Endpoints de prueba en `/api/v1/test/*`, documentación **Swagger / OpenAPI 3.0.3** (`/docs`, `docs/openapi.yaml`, `docs/openapi.json`) y guía para futura app Android (`docs/API-ANDROID-GUIA.md`).
+  - **25 tests automatizados** con Vitest + Supertest (6 suites, 100% pasando).
+- **Frontend (`plataforma-gps/frontend/`):**
+  - SPA oscura en React 18 + TypeScript + Vite + **Leaflet** con 3 capas gratuitas (CartoDB Dark, OpenStreetMap, Esri Satélite).
+  - Vistas: Login/Registro con acceso demo, Mapa en vivo + Drawer de moto/geocerca/bloqueo, Rutas descargables, Bloqueo por hora, Alarmas y notificaciones en tiempo real, Panel Admin, Sandbox de pruebas/simulador y Perfil.
+- **Docker:** `backend/Dockerfile`, `frontend/Dockerfile`, `frontend/nginx.conf` y `docker-compose.yml` independientes.
+- **Impacto en Traccar Java:** Ninguno. El código base en `src/`, `schema/`, `build.gradle`, `setup/` y `templates/` permanece intacto.
+
+### `2026-12-29` — Higiene de Build, Historial y Commits Separados
+- Se agregó `plataforma-gps/` al `.dockerignore` de la raíz para que editar la plataforma web/API no entre al contexto de compilación Docker del servidor Java de Traccar.
+- Se creó este documento `.md/05-HISTORIAL-CAMBIOS.md` y se enlazó desde `.md/README.md`.
+- Se organizaron todos los cambios pendientes en 5 commits atómicos siguiendo Conventional Commits (`feat(backend)`, `test(backend)`, `feat(frontend)`, `chore(docker)`, `docs`) en la rama `feat/web-dashboard-and-api`.
+
+---
+
+## Checklist Antes de Llevar `plataforma-gps/` a Producción
+
+- [ ] Cambiar `JWT_SECRET` y `JWT_REFRESH_SECRET` por claves largas aleatorias en las variables `Environment`.
+- [ ] Reemplazar `CORS_ORIGIN=*` por el dominio real del frontend (ej. `https://app.tudominio.com`).
+- [ ] Cambiar la contraseña del usuario administrador demo (`admin@mototrack.gps`) y eliminar los usuarios cliente demo.
+- [ ] Restringir `/api/v1/test/*` solo a administradores o deshabilitarlos cuando `NODE_ENV=production`.
+- [ ] Configurar `TRACCAR_MODE=hybrid` (o `live`), `TRACCAR_URL`, credenciales (`TRACCAR_TOKEN` o email/password) y vincular `traccarDeviceId` en cada moto real.
+- [ ] Montar un volumen persistente en `/app/data` (para conservar `mototrack.sqlite`) y mantener 1 sola réplica del backend.

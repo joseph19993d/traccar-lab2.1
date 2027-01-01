@@ -9,8 +9,8 @@ describe('Healthcheck y especificación Swagger / OpenAPI 3.0', () => {
     s = await setupTestSession();
   });
 
-  afterEach(() => {
-    s.ctx.db.close();
+  afterEach(async () => {
+    await s.ctx.db.close();
   });
 
   it('responde OK en /api/v1/health', async () => {

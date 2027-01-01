@@ -9,8 +9,8 @@ describe('Bloqueo programado por horario con seguridad de velocidad', () => {
     s = await setupTestSession();
   });
 
-  afterEach(() => {
-    s.ctx.db.close();
+  afterEach(async () => {
+    await s.ctx.db.close();
   });
 
   it('permite crear y listar un horario de bloqueo programado', async () => {

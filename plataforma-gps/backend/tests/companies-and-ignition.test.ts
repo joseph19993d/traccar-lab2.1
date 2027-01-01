@@ -9,8 +9,8 @@ describe('Multi-Empresa, cupos de vehículos y encendido/bloqueo remoto de moto'
     s = await setupTestSession();
   });
 
-  afterEach(() => {
-    s.ctx.db.close();
+  afterEach(async () => {
+    await s.ctx.db.close();
   });
 
   it('bloquea con 403 el acceso a empresas para clientes normales', async () => {

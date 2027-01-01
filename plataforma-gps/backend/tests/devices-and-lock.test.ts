@@ -9,8 +9,8 @@ describe('Dispositivos, ubicación y bloqueo/desbloqueo remoto', () => {
     s = await setupTestSession();
   });
 
-  afterEach(() => {
-    s.ctx.db.close();
+  afterEach(async () => {
+    await s.ctx.db.close();
   });
 
   it('permite a un cliente crear, editar nombre/placa/geocerca y consultar ubicación de su moto', async () => {

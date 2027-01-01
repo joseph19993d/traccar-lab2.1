@@ -9,8 +9,8 @@ describe('Rutas históricas y descarga en GPX, KML, CSV y GeoJSON', () => {
     s = await setupTestSession();
   });
 
-  afterEach(() => {
-    s.ctx.db.close();
+  afterEach(async () => {
+    await s.ctx.db.close();
   });
 
   it('retorna ruta histórica y estadísticas válidas (distancia > 0)', async () => {

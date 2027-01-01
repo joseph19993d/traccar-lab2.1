@@ -9,8 +9,8 @@ describe('Alarmas, notificaciones y endpoints de prueba', () => {
     s = await setupTestSession();
   });
 
-  afterEach(() => {
-    s.ctx.db.close();
+  afterEach(async () => {
+    await s.ctx.db.close();
   });
 
   it('dispara alarmas automáticas de velocidad, batería baja y salida de geocerca', async () => {

@@ -9,8 +9,8 @@ describe('Auth y control de acceso por rol (Admin vs Clientes aislados)', () => 
     s = await setupTestSession();
   });
 
-  afterEach(() => {
-    s.ctx.db.close();
+  afterEach(async () => {
+    await s.ctx.db.close();
   });
 
   it('rechaza peticiones protegidas sin token Bearer JWT', async () => {

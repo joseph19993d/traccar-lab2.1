@@ -21,10 +21,11 @@ import { api } from '../api';
 import { CommandLog, Device, VehicleIconKey } from '../types';
 import {
   ICON_COLOR_SWATCHES,
-  VEHICLE_ICON_LIST,
   compressImageToDataUrl,
   getVehicleIcon,
+  renderVehicleIconSvg,
 } from '../vehicleIcons';
+import { VehicleIconPicker } from './VehicleIconPicker';
 
 interface Props {
   device: Device;
@@ -349,14 +350,22 @@ export const DeviceDetailDrawer: React.FC<Props> = ({
         <h4 style={{ fontSize: '0.9rem' }}>Personalización visual (ícono, color y foto)</h4>
 
         <div className="avatar-upload-row" style={{ padding: '8px 10px' }}>
-          <div className="avatar-circle" style={{ background: iconColor || 'var(--primary)' }}>
+          <div
+            className="avatar-circle"
+            style={{
+              background: 'radial-gradient(circle at 35% 28%, #1e293b 0%, #0b1120 100%)',
+              borderColor: iconColor || getVehicleIcon(iconKey, device.vehicleType).defaultPaint,
+              borderWidth: 2,
+              borderStyle: 'solid',
+            }}
+          >
             {photoData ? (
               <img src={photoData} alt={device.name} />
             ) : (
               <span
                 className="icon-svg-inline"
                 dangerouslySetInnerHTML={{
-                  __html: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${getVehicleIcon(iconKey, device.vehicleType).svgInner}</svg>`,
+                  __html: renderVehicleIconSvg(iconKey, 34, iconColor, device.vehicleType),
                 }}
               />
             )}
@@ -392,35 +401,13 @@ export const DeviceDetailDrawer: React.FC<Props> = ({
         </div>
 
         <label className="field-label" style={{ marginBottom: 0 }}>
-          Tipo de ícono (motos y carros)
+          Tipo de vehículo (motos, adventure, scooter, carros)
         </label>
-        <div className="icon-picker-grid">
-          {VEHICLE_ICON_LIST.map((item) => {
-            const active = iconKey === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                className={`icon-picker-btn ${active ? 'active' : ''}`}
-                onClick={() => setIconKey(item.key)}
-                title={item.label}
-              >
-                <svg
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  dangerouslySetInnerHTML={{ __html: item.svgInner }}
-                />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        <VehicleIconPicker
+          value={iconKey}
+          onChange={setIconKey}
+          previewColor={iconColor}
+        />
 
         <label className="field-label" style={{ marginBottom: 0 }}>
           Color del marcador en el mapa

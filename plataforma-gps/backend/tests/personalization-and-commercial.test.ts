@@ -98,6 +98,16 @@ describe('Personalización visual, avatares, suscripciones y auditoría', () => 
     expect(updateRes.body.iconKey).toBe('moto_sport');
     expect(updateRes.body.iconColor).toBe('#f59e0b');
     expect(updateRes.body.photoData).toBeNull();
+
+    const newIconRes = await request(ctx.app)
+      .put(`/api/v1/devices/${createRes.body.id}`)
+      .set('Authorization', `Bearer ${clientToken}`)
+      .send({
+        iconKey: 'moto_cross',
+      });
+
+    expect(newIconRes.status).toBe(200);
+    expect(newIconRes.body.iconKey).toBe('moto_cross');
   });
 
   it('bloquea comandos de motor con 402 si la suscripción venció y permite al admin operar y renovar', async () => {

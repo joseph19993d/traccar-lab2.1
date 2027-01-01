@@ -242,7 +242,7 @@ export const MapView: React.FC<Props> = ({
       const coreColor = dev.iconColor || statusColor;
       const label = escapeHtml(dev.plate || dev.name);
       const speedLabel = escapeHtml(formatSpeed(speedKmh, speedUnit));
-      const vehicleSvg = renderVehicleIconSvg(dev.iconKey, 17, '#ffffff', dev.vehicleType);
+      const vehicleSvg = renderVehicleIconSvg(dev.iconKey, 34, dev.iconColor, dev.vehicleType);
       const courseDeg = Number.isFinite(course) ? Math.round(course) : 0;
 
       const icon = L.divIcon({
@@ -261,14 +261,14 @@ export const MapView: React.FC<Props> = ({
                   ? `<span class="mt-pin-course" style="transform:rotate(${courseDeg}deg)"><i style="border-bottom-color:${statusColor}"></i></span>`
                   : ''
               }
-              <div class="mt-pin-core" style="background:${coreColor};box-shadow:0 6px 16px ${coreColor}88">
+              <div class="mt-pin-core" style="background:radial-gradient(circle at 35% 28%,#1e293b 0%,#0b1120 100%);border-color:${statusColor};box-shadow:0 6px 18px ${coreColor}88">
                 ${vehicleSvg}
               </div>
             </div>
           </div>
         `,
-        iconSize: [150, showLabels ? 64 : 38],
-        iconAnchor: [75, showLabels ? 44 : 19],
+        iconSize: [154, showLabels ? 76 : 50],
+        iconAnchor: [77, showLabels ? 52 : 25],
       });
 
       const statusText = dev.engineLocked

@@ -279,11 +279,15 @@
               "moto_sport",
               "moto_touring",
               "moto_scooter",
+              "moto_delivery",
+              "moto_cross",
+              "moto_cruiser",
               "car_sedan",
               "car_suv",
               "car_pickup",
               "van",
               "truck",
+              "atv",
               "ebike"
             ]
           },

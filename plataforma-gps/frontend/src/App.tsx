@@ -80,11 +80,11 @@ import {
 } from './routeAnalytics';
 import { AppNotification, Company, Device, RoutePoint, RouteResponse, User, VehicleIconKey } from './types';
 import {
-  VEHICLE_ICON_LIST,
   getUserInitials,
   getVehicleIcon,
   renderVehicleIconSvg,
 } from './vehicleIcons';
+import { VehicleIconPicker } from './components/VehicleIconPicker';
 
 type DockTab = 'devices' | 'events' | 'history';
 type ModalKey =
@@ -1379,7 +1379,7 @@ export const App: React.FC = () => {
                                     <span
                                       className="vehicle-row-icon"
                                       style={{
-                                        background:
+                                        borderColor:
                                           d.iconColor ||
                                           (d.engineLocked
                                             ? '#ef4444'
@@ -1392,8 +1392,8 @@ export const App: React.FC = () => {
                                       dangerouslySetInnerHTML={{
                                         __html: renderVehicleIconSvg(
                                           d.iconKey,
-                                          14,
-                                          '#ffffff',
+                                          32,
+                                          d.iconColor,
                                           d.vehicleType
                                         ),
                                       }}
@@ -2496,34 +2496,11 @@ export const App: React.FC = () => {
                     </div>
                   )}
                   <div>
-                    <label className="field-label">Tipo de ícono (motos y carros)</label>
-                    <div className="icon-picker-grid">
-                      {VEHICLE_ICON_LIST.map((item) => {
-                        const active = newDevIconKey === item.key;
-                        return (
-                          <button
-                            key={item.key}
-                            type="button"
-                            className={`icon-picker-btn ${active ? 'active' : ''}`}
-                            onClick={() => setNewDevIconKey(item.key)}
-                            title={item.label}
-                          >
-                            <svg
-                              width="19"
-                              height="19"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              dangerouslySetInnerHTML={{ __html: item.svgInner }}
-                            />
-                            <span>{item.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <label className="field-label">Tipo de vehículo (motos, adventure, scooter, carros)</label>
+                    <VehicleIconPicker
+                      value={newDevIconKey}
+                      onChange={setNewDevIconKey}
+                    />
                   </div>
                   <div className="flex-row" style={{ justifyContent: 'flex-end', marginTop: 6 }}>
                     <button

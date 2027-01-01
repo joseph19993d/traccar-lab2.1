@@ -5,11 +5,15 @@ export const VEHICLE_ICON_KEYS = [
   'moto_sport',
   'moto_touring',
   'moto_scooter',
+  'moto_delivery',
+  'moto_cross',
+  'moto_cruiser',
   'car_sedan',
   'car_suv',
   'car_pickup',
   'van',
   'truck',
+  'atv',
   'ebike',
 ] as const;
 export type VehicleIconKey = (typeof VEHICLE_ICON_KEYS)[number];

@@ -541,9 +541,9 @@ export const AdminPanel: React.FC<Props> = ({ devices, onRefreshAll, onFeedback 
                       <div className="flex-row" style={{ gap: 8, flexWrap: 'nowrap' }}>
                         <span
                           className="vehicle-row-icon"
-                          style={{ background: d.iconColor || 'var(--primary)' }}
+                          style={{ borderColor: d.iconColor || 'var(--primary)' }}
                           dangerouslySetInnerHTML={{
-                            __html: renderVehicleIconSvg(d.iconKey, 15, '#ffffff', d.vehicleType),
+                            __html: renderVehicleIconSvg(d.iconKey, 32, d.iconColor, d.vehicleType),
                           }}
                         />
                         <strong>{d.name}</strong>

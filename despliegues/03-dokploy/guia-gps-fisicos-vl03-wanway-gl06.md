@@ -47,13 +47,17 @@ TRACCAR_SYNC_INTERVAL_MS=15000
 ```
 *(El token de Traccar se genera en `http://161.97.138.93:8082` → Cuenta → Preferencias → Token).*
 
-### B) En `traccar-gps` → pestaña `Environment` (Webhook instantáneo en vivo)
+### B) En `traccar-gps` → pestaña `Environment` (Webhook instantáneo en vivo, Traccar v6.18.1)
 ```env
-FORWARD_ENABLE=true
-FORWARD_URL=https://mototrack.gpssegurity.com/api/v1/webhooks/traccar?secret=CLAVE_LARGA_PARA_WEBHOOK
-FORWARD_JSON=true
+FORWARD_TYPE=json
+FORWARD_URL=https://mototrack.gpssegurity.com/api/v1/webhooks/traccar
+FORWARD_HEADER=X-Webhook-Secret: TU_SECRETO_WEBHOOK
+FORWARD_RETRY_ENABLE=true
+EVENT_FORWARD_TYPE=json
+EVENT_FORWARD_URL=https://mototrack.gpssegurity.com/api/v1/webhooks/traccar
+EVENT_FORWARD_HEADER=X-Webhook-Secret: TU_SECRETO_WEBHOOK
 ```
-*(Opcional)* También puedes probar el webhook sin hardware enviando un `POST` JSON a `/api/v1/webhooks/traccar` con header `X-Webhook-Secret` desde Swagger `/docs`.
+*(Asegúrate de mapear esas 7 variables dentro de `services.traccar.environment` en el Compose de `traccar-gps`. También puedes probar el webhook sin hardware enviando un `POST` JSON a `/api/v1/webhooks/traccar` con header `X-Webhook-Secret` desde Swagger `/docs`.)*
 
 ---
 

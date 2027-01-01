@@ -30,19 +30,19 @@
 
 /* Tema Claro Clásico / Familiar (alternable con 1 clic en la barra superior) */
 [data-theme='light'] {
-  --bg: #f1f5f9;
+  --bg: #f4f7fb;
   --bg-accent: radial-gradient(circle at 12% 8%, rgba(59, 130, 246, 0.08), transparent 40%),
     radial-gradient(circle at 88% 92%, rgba(16, 185, 129, 0.08), transparent 40%);
-  --surface: rgba(255, 255, 255, 0.92);
+  --surface: rgba(255, 255, 255, 0.94);
   --surface-solid: #ffffff;
-  --surface-2: #f1f5f9;
+  --surface-2: #eef2f7;
   --surface-3: #e2e8f0;
   --input-bg: #ffffff;
   --border: #e2e8f0;
   --border-strong: #cbd5e1;
   --text: #0f172a;
   --muted: #475569;
-  --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
 }
 
 * {
@@ -300,100 +300,136 @@ label.field-label {
   background: #60a5fa;
 }
 
-/* Login 2027 */
+/* Login 2027 (siempre oscuro con alto contraste, independiente del tema elegido adentro) */
 .login-screen {
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
-  background: radial-gradient(circle at 18% 20%, rgba(37, 99, 235, 0.25), transparent 42%),
-    radial-gradient(circle at 82% 80%, rgba(16, 185, 129, 0.18), transparent 40%),
+  padding: 20px;
+  background: radial-gradient(circle at 18% 20%, rgba(37, 99, 235, 0.28), transparent 42%),
+    radial-gradient(circle at 82% 80%, rgba(16, 185, 129, 0.2), transparent 40%),
     #070b14;
   color: #f1f5f9;
 }
 
 .login-card {
   width: 100%;
-  max-width: 470px;
-  background: rgba(15, 23, 42, 0.88);
-  backdrop-filter: blur(18px);
-  border: 1px solid rgba(148, 163, 184, 0.22);
+  max-width: 490px;
+  background: rgba(15, 23, 42, 0.9);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-top: 2px solid rgba(56, 189, 248, 0.55);
   border-radius: 20px;
-  padding: 32px;
-  box-shadow: 0 30px 65px rgba(0, 0, 0, 0.55);
+  padding: 26px 28px;
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.58);
+}
+
+.login-subtitle {
+  color: #94a3b8;
+  font-size: 0.82rem;
+}
+
+.login-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.login-screen label.field-label {
+  color: #cbd5e1;
+}
+
+.login-screen input {
+  background: rgba(7, 11, 20, 0.82);
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+}
+
+.login-screen input::placeholder {
+  color: #64748b;
+}
+
+.login-screen input:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
 }
 
 .login-logo {
   display: flex;
   align-items: center;
   gap: 14px;
-  margin-bottom: 22px;
+  margin-bottom: 16px;
 }
 
 .login-logo-icon {
-  width: 50px;
-  height: 50px;
-  border-radius: 14px;
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
   background: linear-gradient(135deg, #2563eb, #06b6d4, #10b981);
   display: grid;
   place-items: center;
   color: #fff;
-  box-shadow: 0 8px 24px rgba(56, 189, 248, 0.3);
+  box-shadow: 0 8px 24px rgba(56, 189, 248, 0.32);
 }
 
 .login-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  background: rgba(2, 6, 23, 0.6);
+  background: rgba(2, 6, 23, 0.65);
   padding: 4px;
   border-radius: 11px;
-  border: 1px solid rgba(148, 163, 184, 0.14);
-  margin-bottom: 18px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  margin-bottom: 14px;
 }
 
 .login-tab {
   border: none;
   background: transparent;
   color: #94a3b8;
-  padding: 9px;
+  padding: 8px;
   border-radius: 8px;
   font-weight: 600;
   cursor: pointer;
 }
 .login-tab.active {
-  background: rgba(59, 130, 246, 0.22);
+  background: rgba(59, 130, 246, 0.24);
   color: #fff;
 }
 
 .demo-box {
-  margin-top: 22px;
-  padding-top: 16px;
+  margin-top: 16px;
+  padding-top: 14px;
   border-top: 1px solid rgba(148, 163, 184, 0.16);
 }
 
 .demo-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 8px;
+  gap: 7px;
 }
 
 .demo-btn {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 12px;
-  border-radius: 10px;
+  padding: 9px 12px;
+  border-radius: 11px;
   border: 1px solid rgba(148, 163, 184, 0.2);
-  background: rgba(30, 41, 59, 0.65);
+  background: rgba(30, 41, 59, 0.72);
   color: #f8fafc;
   cursor: pointer;
   text-align: left;
   transition: all 0.15s ease;
 }
+.demo-btn small {
+  color: #94a3b8;
+  font-size: 0.75rem;
+}
 .demo-btn:hover {
   border-color: #38bdf8;
-  background: rgba(56, 189, 248, 0.12);
+  background: rgba(56, 189, 248, 0.14);
+  transform: translateY(-1px);
 }
 
 /* App Shell Clásico + Acabado Glass 2027 */
@@ -469,8 +505,9 @@ label.field-label {
   color: var(--text);
 }
 .nav-item.active {
-  background: rgba(59, 130, 246, 0.16);
+  background: rgba(59, 130, 246, 0.14);
   border-color: rgba(59, 130, 246, 0.35);
+  border-left: 3px solid var(--primary);
   color: var(--primary);
   font-weight: 600;
 }
@@ -627,7 +664,8 @@ label.field-label {
 }
 .device-card.selected {
   border-color: var(--primary);
-  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.35), var(--shadow);
+  border-left: 3px solid var(--primary);
+  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.32), var(--shadow);
 }
 
 .device-quick-actions {
@@ -654,6 +692,93 @@ label.field-label {
   width: 100%;
   height: 100%;
   background: var(--bg);
+}
+
+/* Modo Oscuro 100% gratuito sobre OpenStreetMap sin requerir API Key */
+.map-dark-tiles .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(85%);
+}
+
+/* Controles de zoom Leaflet adaptados al tema activo */
+.leaflet-control-zoom {
+  border: 1px solid var(--border-strong) !important;
+  border-radius: 11px !important;
+  overflow: hidden;
+  box-shadow: var(--shadow) !important;
+}
+.leaflet-control-zoom a {
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  border-bottom-color: var(--border) !important;
+  backdrop-filter: var(--glass-blur);
+}
+.leaflet-control-zoom a:hover {
+  background: var(--surface-2) !important;
+}
+
+/* Marcadores 2027 con anillo pulsante y placa visible */
+@keyframes pinPulse {
+  0% { transform: scale(0.85); opacity: 0.75; }
+  70% { transform: scale(1.65); opacity: 0; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+
+.mototrack-marker {
+  background: transparent !important;
+  border: none !important;
+}
+.mt-pin-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 96px;
+  cursor: pointer;
+}
+.mt-pin-ring {
+  position: absolute;
+  top: 2px;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 2.5px solid #10b981;
+  animation: pinPulse 2.2s ease-out infinite;
+  pointer-events: none;
+}
+.mt-pin-core {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 2.5px solid #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.16s ease;
+  z-index: 2;
+}
+.mt-pin-wrap.selected .mt-pin-core,
+.mt-pin-wrap:hover .mt-pin-core {
+  transform: scale(1.14);
+}
+.mt-pin-label {
+  margin-top: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.9);
+  color: #f8fafc;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+}
+[data-theme='light'] .mt-pin-label {
+  background: rgba(255, 255, 255, 0.95);
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.16);
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.14);
 }
 
 .map-layer-switcher {

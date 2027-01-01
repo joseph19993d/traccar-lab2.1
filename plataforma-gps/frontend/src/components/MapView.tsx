@@ -1,32 +1,54 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { Crosshair } from 'lucide-react';
 import { Device, RoutePoint } from '../types';
 
-type BaseLayerKey = 'dark' | 'osm' | 'satellite';
+type BaseLayerKey = 'dark' | 'osm' | 'satellite' | 'topo';
 
-const TILE_LAYERS: Record<BaseLayerKey, { url: string; label: string; attribution: string }> = {
+const TILE_LAYERS: Record<
+  BaseLayerKey,
+  { url: string; label: string; attribution: string; maxZoom?: number }
+> = {
   dark: {
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     label: 'Oscuro',
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
+    attribution: '&copy; OpenStreetMap contributors',
+    maxZoom: 19,
   },
   osm: {
-    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     label: 'Calles',
     attribution: '&copy; OpenStreetMap contributors',
+    maxZoom: 19,
   },
   satellite: {
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
     label: 'Satélite',
     attribution: '&copy; Esri',
+    maxZoom: 19,
+  },
+  topo: {
+    url: 'https://tile.opentopomap.org/{z}/{x}/{y}.png',
+    label: 'Relieve',
+    attribution: '&copy; OpenTopoMap (CC-BY-SA)',
+    maxZoom: 17,
   },
 };
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
 interface Props {
   devices: Device[];
   selectedDeviceId: number | null;
   routePoints?: RoutePoint[];
+  theme?: 'dark' | 'light';
   onSelectDevice: (id: number) => void;
   onQuickToggleLock?: (device: Device) => void;
 }
@@ -35,6 +57,7 @@ export const MapView: React.FC<Props> = ({
   devices,
   selectedDeviceId,
   routePoints,
+  theme = 'dark',
   onSelectDevice,
   onQuickToggleLock,
 }) => {
@@ -43,8 +66,16 @@ export const MapView: React.FC<Props> = ({
   const tileRef = useRef<L.TileLayer | null>(null);
   const markersRef = useRef<Map<number, L.Marker>>(new Map());
   const overlayGroupRef = useRef<L.LayerGroup | null>(null);
-  const [layerKey, setLayerKey] = useState<BaseLayerKey>('dark');
+  const [layerKey, setLayerKey] = useState<BaseLayerKey>(theme === 'light' ? 'osm' : 'dark');
   const didFitInitial = useRef(false);
+
+  // Sincronizar capa Oscuro / Calles con el tema global sin pisar Satélite o Relieve
+  useEffect(() => {
+    setLayerKey((prev) => {
+      if (prev === 'satellite' || prev === 'topo') return prev;
+      return theme === 'light' ? 'osm' : 'dark';
+    });
+  }, [theme]);
 
   // Inicializar mapa Leaflet una sola vez
   useEffect(() => {
@@ -55,7 +86,10 @@ export const MapView: React.FC<Props> = ({
       zoomControl: true,
     });
     const layer = TILE_LAYERS[layerKey];
-    tileRef.current = L.tileLayer(layer.url, { attribution: layer.attribution, maxZoom: 19 }).addTo(map);
+    tileRef.current = L.tileLayer(layer.url, {
+      attribution: layer.attribution,
+      maxZoom: layer.maxZoom ?? 19,
+    }).addTo(map);
     overlayGroupRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
 
@@ -68,7 +102,7 @@ export const MapView: React.FC<Props> = ({
     };
   }, []);
 
-  // Cambiar capa de mapa libre (Carto Dark / OSM / Satélite)
+  // Cambiar capa de mapa 100% libre (OSM Oscuro CSS / OSM Calles / Esri Satélite / OpenTopoMap)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -76,11 +110,28 @@ export const MapView: React.FC<Props> = ({
       map.removeLayer(tileRef.current);
     }
     const cfg = TILE_LAYERS[layerKey];
-    tileRef.current = L.tileLayer(cfg.url, { attribution: cfg.attribution, maxZoom: 19 }).addTo(map);
+    tileRef.current = L.tileLayer(cfg.url, {
+      attribution: cfg.attribution,
+      maxZoom: cfg.maxZoom ?? 19,
+    }).addTo(map);
     tileRef.current.bringToBack();
   }, [layerKey]);
 
-  // Actualizar marcadores en tiempo real
+  const handleFitFleet = useCallback(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const coords: L.LatLngExpression[] = [];
+    for (const d of devices) {
+      if (d.lastPosition) coords.push([d.lastPosition.lat, d.lastPosition.lng]);
+    }
+    if (coords.length === 1) {
+      map.setView(coords[0], 15, { animate: true });
+    } else if (coords.length > 1) {
+      map.fitBounds(L.latLngBounds(coords), { padding: [55, 55], animate: true });
+    }
+  }, [devices]);
+
+  // Actualizar marcadores 2027 en tiempo real con placa visible
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -90,11 +141,12 @@ export const MapView: React.FC<Props> = ({
 
     for (const dev of devices) {
       if (!dev.lastPosition) continue;
-      const { lat, lng, speedKmh, battery } = dev.lastPosition;
+      const { lat, lng, speedKmh, battery, ignition } = dev.lastPosition;
       coordsForBounds.push([lat, lng]);
       existingIds.delete(dev.id);
 
       const isSelected = dev.id === selectedDeviceId;
+      const isMoving = !dev.engineLocked && !dev.pendingLock && speedKmh > 0;
       const color = dev.engineLocked
         ? '#ef4444'
         : dev.pendingLock
@@ -102,34 +154,46 @@ export const MapView: React.FC<Props> = ({
         : speedKmh > 0
         ? '#10b981'
         : '#3b82f6';
+      const label = escapeHtml(dev.plate || dev.name);
 
       const icon = L.divIcon({
         className: 'mototrack-marker',
-        html: `<div style="
-          width:${isSelected ? 34 : 28}px;
-          height:${isSelected ? 34 : 28}px;
-          border-radius:999px;
-          background:${color};
-          border:3px solid ${isSelected ? '#ffffff' : '#0f172a'};
-          box-shadow:0 0 14px ${color}99;
-          display:flex;
-          align-items:center;
-          justify-content:center;
-          color:#fff;
-          font-size:13px;
-          font-weight:800;
-        ">M</div>`,
-        iconSize: [isSelected ? 34 : 28, isSelected ? 34 : 28],
-        iconAnchor: [isSelected ? 17 : 14, isSelected ? 17 : 14],
+        html: `
+          <div class="mt-pin-wrap ${isSelected ? 'selected' : ''}">
+            ${isMoving || isSelected ? `<span class="mt-pin-ring" style="border-color:${color}"></span>` : ''}
+            <div class="mt-pin-core" style="background:${color};box-shadow:0 6px 16px ${color}88">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="5.5" cy="17.5" r="3.5"/>
+                <circle cx="18.5" cy="17.5" r="3.5"/>
+                <path d="M15 6h3l2 5h-5"/>
+                <path d="M5.5 17.5 9 11h6l3.5 6.5"/>
+                <path d="M9 11 7.5 8H5"/>
+              </svg>
+            </div>
+            <span class="mt-pin-label">${label}</span>
+          </div>
+        `,
+        iconSize: [96, 56],
+        iconAnchor: [48, 20],
       });
 
+      const statusText = dev.engineLocked
+        ? 'BLOQUEADO'
+        : dev.pendingLock
+        ? 'ESPERANDO FRENO'
+        : 'ACTIVO';
+
       const popupHtml = `
-        <div style="min-width:190px;color:#0f172a;font-family:sans-serif">
-          <strong>${dev.name}</strong> ${dev.plate ? `(${dev.plate})` : ''}<br/>
-          <small>Velocidad: <b>${speedKmh} km/h</b> | Batería: <b>${battery}%</b></small><br/>
-          <small>Estado motor: <b style="color:${dev.engineLocked ? '#dc2626' : '#059669'}">${
-            dev.engineLocked ? 'BLOQUEADO' : dev.pendingLock ? 'ESPERANDO FRENO' : 'ACTIVO'
-          }</b></small>
+        <div style="min-width:200px;color:#0f172a;font-family:system-ui,sans-serif;line-height:1.45">
+          <div style="font-weight:700;font-size:0.95rem">${escapeHtml(dev.name)} ${
+            dev.plate ? `<span style="color:#2563eb">(${escapeHtml(dev.plate)})</span>` : ''
+          }</div>
+          ${dev.companyName ? `<div style="font-size:0.75rem;color:#7e22ce;font-weight:600">${escapeHtml(dev.companyName)}</div>` : ''}
+          <div style="font-size:0.8rem;margin-top:4px;color:#334155">
+            Velocidad: <b>${speedKmh} km/h</b> · Batería: <b>${battery}%</b><br/>
+            Ignición: <b>${ignition ? 'ENCENDIDA' : 'APAGADA'}</b> · Motor:
+            <b style="color:${dev.engineLocked ? '#dc2626' : dev.pendingLock ? '#d97706' : '#059669'}">${statusText}</b>
+          </div>
         </div>
       `;
 
@@ -159,7 +223,7 @@ export const MapView: React.FC<Props> = ({
       if (coordsForBounds.length === 1) {
         map.setView(coordsForBounds[0], 14);
       } else {
-        map.fitBounds(L.latLngBounds(coordsForBounds), { padding: [50, 50] });
+        map.fitBounds(L.latLngBounds(coordsForBounds), { padding: [55, 55] });
       }
     }
   }, [devices, selectedDeviceId, onSelectDevice, onQuickToggleLock]);
@@ -199,7 +263,7 @@ export const MapView: React.FC<Props> = ({
   }, [selectedDeviceId, routePoints, devices.length]);
 
   return (
-    <div className="map-container-wrap">
+    <div className={`map-container-wrap ${layerKey === 'dark' ? 'map-dark-tiles' : ''}`}>
       <div className="map-layer-switcher">
         {(Object.keys(TILE_LAYERS) as BaseLayerKey[]).map((key) => (
           <button
@@ -211,6 +275,14 @@ export const MapView: React.FC<Props> = ({
             {TILE_LAYERS[key].label}
           </button>
         ))}
+        <button
+          type="button"
+          className="btn btn-outline btn-sm"
+          onClick={handleFitFleet}
+          title="Centrar todos los vehículos visibles"
+        >
+          <Crosshair size={14} /> Centrar flota
+        </button>
       </div>
       <div ref={containerRef} className="leaflet-root" />
     </div>

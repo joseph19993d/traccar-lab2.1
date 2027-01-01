@@ -643,6 +643,7 @@ export const App: React.FC = () => {
               <MapView
                 devices={filteredDevices}
                 selectedDeviceId={selectedDeviceId}
+                theme={theme}
                 onSelectDevice={(id) => {
                   setSelectedDeviceId(id);
                   setDrawerOpen(true);

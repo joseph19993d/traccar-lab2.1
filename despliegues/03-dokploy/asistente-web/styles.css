@@ -224,6 +224,11 @@ pre code {
   color: var(--success);
 }
 
+.badge-purple {
+  background: #f3e8ff;
+  color: #7e22ce;
+}
+
 .preset-row {
   display: flex;
   flex-wrap: wrap;
@@ -915,6 +920,18 @@ select:focus {
   font-weight: 700;
   margin-bottom: 11px;
   color: #0f172a;
+}
+
+.radio-cards.two-horiz {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+@media (max-width: 780px) {
+  .radio-cards.two-horiz {
+    grid-template-columns: 1fr;
+  }
 }
 
 .radio-cards.three-horiz {

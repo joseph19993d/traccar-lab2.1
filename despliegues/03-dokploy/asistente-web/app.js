@@ -1,7 +1,8 @@
 (function () {
   "use strict";
 
-  const STORAGE_KEY = "traccar_dokploy_wizard_v2";
+  const STORAGE_KEY = "traccar_dokploy_wizard_v3";
+  const PREV_STORAGE_KEY = "traccar_dokploy_wizard_v2";
 
   // Puertos que YA usa la Plataforma #1 en el VPS Contabo y puertos reservados del sistema
   const INSTANCE1_WEB_PORT = 8082;
@@ -47,7 +48,31 @@
   }
 
   let state = {
-    activeMode: "new-instance",
+    activeMode: "mototrack",
+    // Pestaña principal: MotoTrack GPS (Opción A: 3 Servicios Separados / Opción B: Compose)
+    mtArchMode: "option-a",
+    mtProjectName: "MotoTrack GPS",
+    mtVpsIp: "161.97.138.93",
+    mtGithubAccount: "github 1",
+    mtRepo: "traccar-lab2.1",
+    mtBranch: "master",
+    mtDomain: "gps.tudominio.com",
+    mtUseHttps: true,
+    mtDbServiceName: "mototrack-db",
+    mtDbName: "mototrack",
+    mtDbUser: "mototrack_user",
+    mtDbPass: generateSafePassword(20),
+    mtDbInternalUrl: "",
+    mtBackendServiceName: "mototrack-backend",
+    mtBackendInternalHost: "",
+    mtFrontendServiceName: "mototrack-frontend",
+    mtJwtSecret: generateSafePassword(44),
+    mtJwtRefreshSecret: generateSafePassword(44),
+    mtTraccarMode: "simulator",
+    mtTraccarUrl: "http://161.97.138.93:8082",
+    mtTraccarToken: "",
+    mtSimAutoStart: false,
+    mtCompletedSteps: {},
     instanceNum: 2,
     vpsIp: "161.97.138.93",
     dokployPort: 3000,
@@ -104,12 +129,15 @@
 
   function loadState() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(PREV_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         state = { ...state, ...parsed };
         if (!Array.isArray(state.protocols) || state.protocols.length === 0) {
           state.protocols = buildInitialProtocols(calcPortOffset(state.instanceNum));
+        }
+        if (!state.mtCompletedSteps || typeof state.mtCompletedSteps !== "object") {
+          state.mtCompletedSteps = {};
         }
       }
     } catch (_) {}
@@ -195,6 +223,38 @@
   }
 
   function syncInputsFromState() {
+    // Pestaña MotoTrack GPS
+    document.getElementById("mtProjectName").value = state.mtProjectName;
+    document.getElementById("mtVpsIp").value = state.mtVpsIp;
+    document.getElementById("mtGithubAccount").value = state.mtGithubAccount;
+    document.getElementById("mtRepo").value = state.mtRepo;
+    document.getElementById("mtBranch").value = state.mtBranch;
+    document.getElementById("mtDomain").value = state.mtDomain;
+    document.getElementById("mtUseHttps").checked = Boolean(state.mtUseHttps);
+    document.getElementById("mtDbServiceName").value = state.mtDbServiceName;
+    document.getElementById("mtDbName").value = state.mtDbName;
+    document.getElementById("mtDbUser").value = state.mtDbUser;
+    document.getElementById("mtDbPass").value = state.mtDbPass;
+    document.getElementById("mtDbInternalUrl").value = state.mtDbInternalUrl;
+    document.getElementById("mtBackendServiceName").value = state.mtBackendServiceName;
+    document.getElementById("mtBackendInternalHost").value = state.mtBackendInternalHost;
+    document.getElementById("mtFrontendServiceName").value = state.mtFrontendServiceName;
+    document.getElementById("mtJwtSecret").value = state.mtJwtSecret;
+    document.getElementById("mtJwtRefreshSecret").value = state.mtJwtRefreshSecret;
+    document.getElementById("mtTraccarMode").value = state.mtTraccarMode;
+    document.getElementById("mtTraccarUrl").value = state.mtTraccarUrl;
+    document.getElementById("mtTraccarToken").value = state.mtTraccarToken;
+    document.getElementById("mtSimAutoStart").checked = Boolean(state.mtSimAutoStart);
+
+    const isMtOptA = state.mtArchMode === "option-a";
+    document.querySelectorAll('input[name="mtArchMode"]').forEach((r) => {
+      r.checked = r.value === state.mtArchMode;
+    });
+    document.getElementById("lblMtOptA").classList.toggle("selected", isMtOptA);
+    document.getElementById("lblMtOptB").classList.toggle("selected", !isMtOptA);
+    document.getElementById("boxMtBackendInternalHost").classList.toggle("hidden", !isMtOptA);
+    document.getElementById("subcardMtFrontend").classList.toggle("hidden", !isMtOptA);
+
     document.getElementById("instanceNum").value = state.instanceNum;
     document.getElementById("vpsIp").value = state.vpsIp;
     document.getElementById("dokployPort").value = state.dokployPort;
@@ -314,6 +374,7 @@
     document.querySelectorAll(".mode-tab").forEach((tab) => {
       tab.classList.toggle("active", tab.dataset.mode === state.activeMode);
     });
+    document.getElementById("view-mototrack").classList.toggle("hidden", state.activeMode !== "mototrack");
     document.getElementById("view-new-instance").classList.toggle("hidden", state.activeMode !== "new-instance");
     document.getElementById("view-github-dockerfile").classList.toggle("hidden", state.activeMode !== "github-dockerfile");
     document.getElementById("view-https-instance1").classList.toggle("hidden", state.activeMode !== "https-instance1");
@@ -1322,7 +1383,7 @@
               <div class="dk-field"><span>Branch</span><strong>${escapeHtml(state.ghAppBranch)}</strong></div>
               <div class="dk-field"><span>Build Path</span><strong>/</strong></div>
               <div class="dk-field"><span>Trigger Type</span><strong>On Push</strong></div>
-              <div class="dk-field"><span>Watch Paths</span><strong>(dejar vacío)</strong></div>
+              <div class="dk-field"><span>Watch Paths</span><strong>src/**, Dockerfile</strong></div>
             </div>
 
             <div class="dokploy-mock-header" style="border-top: 1px solid #1e293b; padding-top: 12px;">
@@ -1481,8 +1542,407 @@
     `;
   }
 
+  // Renderizar pestaña principal: MotoTrack GPS (Opción A: 3 Servicios / Opción B: Compose)
+  function renderMototrackTab() {
+    const isOptA = state.mtArchMode === "option-a";
+    const domainClean = (state.mtDomain.trim() || "gps.tudominio.com").replace(/^https?:\/\//, "").replace(/\/+$/, "");
+    const publicUrl = `${state.mtUseHttps ? "https" : "http"}://${domainClean}`;
+    const dbService = state.mtDbServiceName.trim() || "mototrack-db";
+    const dbName = state.mtDbName.trim() || "mototrack";
+    const dbUser = state.mtDbUser.trim() || "mototrack_user";
+    const dbPass = state.mtDbPass.trim() || "CambiaEstaClave";
+    const backendName = state.mtBackendServiceName.trim() || "mototrack-backend";
+    const frontendName = state.mtFrontendServiceName.trim() || "mototrack-frontend";
+    const repoName = state.mtRepo.trim() || "traccar-lab2.1";
+    const branchName = state.mtBranch.trim() || "master";
+    const ghAccount = state.mtGithubAccount.trim() || "github 1";
+    const vpsIp = state.mtVpsIp.trim() || "161.97.138.93";
+
+    const dbUrlPlaceholder = `postgresql://${dbUser}:${dbPass}@<INTERNAL_HOST_DE_${dbService.toUpperCase().replace(/-/g, "_")}>:5432/${dbName}`;
+    const effectiveDbUrl = state.mtDbInternalUrl.trim() || dbUrlPlaceholder;
+    const backendHostPlaceholder = `<APP_NAME_INTERNO_DE_${backendName.toUpperCase().replace(/-/g, "_")}>`;
+    const effectiveBackendHost = state.mtBackendInternalHost.trim() || backendHostPlaceholder;
+
+    // Progreso (5 pasos)
+    const totalMtSteps = 5;
+    const doneMtCount = [1, 2, 3, 4, 5].filter((i) => Boolean(state.mtCompletedSteps[i])).length;
+    const mtPct = Math.round((doneMtCount / totalMtSteps) * 100);
+    document.getElementById("mtProgressTitle").textContent = `Progreso MotoTrack GPS: ${doneMtCount} de ${totalMtSteps} pasos completados`;
+    document.getElementById("mtProgressPercent").textContent = `${mtPct}%`;
+    document.getElementById("mtProgressBarFill").style.width = `${mtPct}%`;
+
+    // Diagrama de arquitectura vivo
+    const nodes = [
+      `<div class="arch-node db-node">
+        <small>Servicio 1: Database</small>
+        <strong>🗄️ ${escapeHtml(dbService)} (PostgreSQL)</strong>
+        <p>BD separada (<code>${escapeHtml(dbName)}</code>) sin puerto externo.<br/>Backups diarios independientes.</p>
+      </div>`
+    ];
+    if (isOptA) {
+      nodes.push(
+        `<div class="arch-node">
+          <small>Servicio 2: Application Backend</small>
+          <strong>⚙️ ${escapeHtml(backendName)}</strong>
+          <p>Path: <code>/plataforma-gps/backend</code><br/>Watch: <code>plataforma-gps/backend/**</code><br/>Puerto interno: <code>4000</code></p>
+        </div>`,
+        `<div class="arch-node fe-node">
+          <small>Servicio 3: Application Frontend</small>
+          <strong>🎨 ${escapeHtml(frontendName)} (Nginx)</strong>
+          <p>Path: <code>/plataforma-gps/frontend</code><br/>DNS dinámico <code>127.0.0.11</code><br/>Dominio: <code>${escapeHtml(publicUrl)}</code></p>
+        </div>`
+      );
+    } else {
+      nodes.push(
+        `<div class="arch-node">
+          <small>Servicio 2: Compose</small>
+          <strong>📦 ${escapeHtml(backendName)} + frontend</strong>
+          <p><code>plataforma-gps/docker-compose.dokploy.yml</code><br/>Red privada <code>dokploy-network</code><br/>Dominio: <code>${escapeHtml(publicUrl)}</code></p>
+        </div>`
+      );
+    }
+    nodes.push(
+      `<div class="arch-node ext-node">
+        <small>Servidor GPS Existente</small>
+        <strong>🛰️ Traccar (${escapeHtml(state.mtTraccarMode)})</strong>
+        <p>URL: <code>${escapeHtml(state.mtTraccarUrl)}</code><br/>Intacto y separado de MotoTrack.</p>
+      </div>`
+    );
+    document.getElementById("mtArchitectureDiagram").innerHTML = `<div class="arch-flow">${nodes.join("")}</div>`;
+
+    const backendEnvLines = [
+      `PORT=4000`,
+      `NODE_ENV=production`,
+      `DATABASE_URL=${effectiveDbUrl}`,
+      `DATABASE_SSL=false`,
+      `JWT_SECRET=${state.mtJwtSecret.trim() || "REEMPLAZA_CLAVE_LARGA_1"}`,
+      `JWT_REFRESH_SECRET=${state.mtJwtRefreshSecret.trim() || "REEMPLAZA_CLAVE_LARGA_2"}`,
+      `CORS_ORIGIN=${publicUrl}`,
+      `PUBLIC_URL=${publicUrl}`,
+      `TRACCAR_MODE=${state.mtTraccarMode}`,
+      `TRACCAR_URL=${state.mtTraccarUrl.trim() || "http://161.97.138.93:8082"}`,
+      `TRACCAR_TOKEN=${state.mtTraccarToken.trim()}`,
+      `SIMULATOR_AUTO_START=${state.mtSimAutoStart ? "true" : "false"}`
+    ];
+    const backendEnvBlock = backendEnvLines.join("\n");
+    const frontendEnvBlock = `BACKEND_UPSTREAM=http://${effectiveBackendHost}:4000`;
+    const psVerifyBlock = [
+      `# 1. Validar salud y que este conectado a PostgreSQL separado:`,
+      `(Invoke-WebRequest "${publicUrl}/api/v1/health").Content`,
+      ``,
+      `# 2. Validar Swagger UI en HTTPS:`,
+      `Start-Process "${publicUrl}/docs"`
+    ].join("\n");
+    const traccarWatchPaths = [
+      `src/**`,
+      `schema/**`,
+      `templates/**`,
+      `setup/**`,
+      `build.gradle`,
+      `Dockerfile`
+    ].join("\n");
+
+    const stepChk = (n) => {
+      const checked = Boolean(state.mtCompletedSteps[n]);
+      return `
+        <label class="step-check">
+          <input type="checkbox" class="mt-step-chk" data-mt-step="${n}" ${checked ? "checked" : ""} />
+          <span class="step-num">Paso ${n}</span>
+        </label>
+      `;
+    };
+    const doneCls = (n) => (state.mtCompletedSteps[n] ? "completed" : "");
+
+    const step2Html = isOptA
+      ? `
+        <article class="step-card ${doneCls(2)}">
+          <div class="step-header">
+            ${stepChk(2)}
+            <div class="step-title-wrap">
+              <h3>Crear Application Backend (<code>${escapeHtml(backendName)}</code>)</h3>
+              <span class="step-tag">GitHub + Watch Paths</span>
+            </div>
+          </div>
+          <div class="step-body">
+            <ol class="instruction-list">
+              <li>En <strong>${escapeHtml(state.mtProjectName)}</strong> → <strong>Create Service → Application</strong> → Name: <code>${escapeHtml(backendName)}</code>.</li>
+              <li>En la pestaña <strong>General</strong>, configúralo así:</li>
+            </ol>
+            <div class="dokploy-mock">
+              <div class="dokploy-mock-header">
+                <span class="dokploy-mock-title">Provider &amp; Build Type — Backend API</span>
+                <div class="dokploy-pills">
+                  <span class="dk-pill on">● Autodeploy: ON</span>
+                  <span class="dk-pill off">○ Enable Submodules: OFF</span>
+                </div>
+              </div>
+              <div class="dk-grid">
+                <div class="dk-field"><span>Provider / Account</span><strong>Github · ${escapeHtml(ghAccount)}</strong></div>
+                <div class="dk-field"><span>Repository / Branch</span><strong>${escapeHtml(repoName)} · ${escapeHtml(branchName)}</strong></div>
+                <div class="dk-field"><span>Build Path</span><strong>/plataforma-gps/backend</strong></div>
+                <div class="dk-field"><span>Watch Paths</span><strong>plataforma-gps/backend/**</strong></div>
+                <div class="dk-field"><span>Build Type / Docker File</span><strong>Dockerfile · Dockerfile</strong></div>
+                <div class="dk-field"><span>Domains</span><strong>(dejar vacío: entra por Frontend)</strong></div>
+              </div>
+            </div>
+            ${!state.mtDbInternalUrl.trim() ? `<div class="alert alert-warning mt-12">💡 Aún no pegaste la <strong>Internal Connection URL</strong> de PostgreSQL en el Paso 1. Hazlo arriba o abajo para dejar <code>DATABASE_URL</code> listo sin editar a mano.</div>` : ""}
+            <div class="code-toolbar mt-12">
+              <span>🔑 Pestaña <code>Environment</code> de <code>${escapeHtml(backendName)}</code></span>
+              <div class="code-actions">
+                <button type="button" class="btn btn-xs" id="btnDownloadMtBackendEnv">⬇ Descargar .env</button>
+                <button type="button" class="btn btn-copy" id="btnCopyMtBackendEnv">📋 Copiar Environment</button>
+              </div>
+            </div>
+            <pre class="code-block"><code id="codeMtBackendEnv">${escapeHtml(backendEnvBlock)}</code></pre>
+            <p class="mt-12">Pulsa <strong>Save</strong> y <strong>Deploy</strong>. Luego copia el <strong>App Name / Hostname interno</strong> que le asignó Dokploy y pégalo aquí:</p>
+            <div class="input-with-btn mt-12">
+              <input type="text" id="mtInlineBackendHost" value="${escapeHtml(state.mtBackendInternalHost)}" placeholder="Ej: mototrack-backend-abc123" />
+            </div>
+          </div>
+        </article>
+      `
+      : `
+        <article class="step-card ${doneCls(2)}">
+          <div class="step-header">
+            ${stepChk(2)}
+            <div class="step-title-wrap">
+              <h3>Crear Servicio Compose (<code>docker-compose.dokploy.yml</code>)</h3>
+              <span class="step-tag">Compose + dokploy-network</span>
+            </div>
+          </div>
+          <div class="step-body">
+            <ol class="instruction-list">
+              <li>En <strong>${escapeHtml(state.mtProjectName)}</strong> → <strong>Create Service → Compose</strong> → Name: <code>${escapeHtml(backendName)}</code>.</li>
+              <li>En <strong>General → Provider</strong> elige <strong>GitHub</strong>:</li>
+            </ol>
+            <div class="kv-grid">
+              <div class="kv-box"><small>Account / Repo</small><strong>${escapeHtml(ghAccount)} · ${escapeHtml(repoName)}</strong></div>
+              <div class="kv-box"><small>Branch</small><strong>${escapeHtml(branchName)}</strong></div>
+              <div class="kv-box"><small>Compose Path</small><strong>plataforma-gps/docker-compose.dokploy.yml</strong></div>
+              <div class="kv-box"><small>Autodeploy</small><strong>ON</strong></div>
+            </div>
+            <div class="code-toolbar mt-12">
+              <span>🔑 Pestaña <code>Environment</code> del Compose</span>
+              <div class="code-actions">
+                <button type="button" class="btn btn-xs" id="btnDownloadMtBackendEnv">⬇ Descargar .env</button>
+                <button type="button" class="btn btn-copy" id="btnCopyMtBackendEnv">📋 Copiar Environment</button>
+              </div>
+            </div>
+            <pre class="code-block"><code id="codeMtBackendEnv">${escapeHtml(backendEnvBlock)}</code></pre>
+            <p class="mt-12">Pulsa <strong>Save</strong> y <strong>Deploy</strong>.</p>
+          </div>
+        </article>
+      `;
+
+    const step3Html = isOptA
+      ? `
+        <article class="step-card ${doneCls(3)}">
+          <div class="step-header">
+            ${stepChk(3)}
+            <div class="step-title-wrap">
+              <h3>Crear Application Frontend (<code>${escapeHtml(frontendName)}</code>) + Dominio</h3>
+              <span class="step-tag">Nginx DNS Dinámico</span>
+            </div>
+          </div>
+          <div class="step-body">
+            <ol class="instruction-list">
+              <li>En tu DNS crea un registro <strong>Tipo A</strong> de <code>${escapeHtml(domainClean)}</code> apuntando a <code>${escapeHtml(vpsIp)}</code> <em>(nube gris si usas Cloudflare)</em>.</li>
+              <li>En <strong>${escapeHtml(state.mtProjectName)}</strong> → <strong>Create Service → Application</strong> → Name: <code>${escapeHtml(frontendName)}</code>.</li>
+            </ol>
+            <div class="dokploy-mock">
+              <div class="dokploy-mock-header">
+                <span class="dokploy-mock-title">Provider, Build Type &amp; Domains — Frontend Web</span>
+                <div class="dokploy-pills">
+                  <span class="dk-pill on">● Autodeploy: ON</span>
+                  <span class="dk-pill on">● DNS dinámico: 127.0.0.11</span>
+                </div>
+              </div>
+              <div class="dk-grid">
+                <div class="dk-field"><span>Repository / Branch</span><strong>${escapeHtml(repoName)} · ${escapeHtml(branchName)}</strong></div>
+                <div class="dk-field"><span>Build Path</span><strong>/plataforma-gps/frontend</strong></div>
+                <div class="dk-field"><span>Watch Paths</span><strong>plataforma-gps/frontend/**</strong></div>
+                <div class="dk-field"><span>Build Type / Docker File</span><strong>Dockerfile · Dockerfile</strong></div>
+                <div class="dk-field"><span>Domain Host</span><strong>${escapeHtml(domainClean)}</strong></div>
+                <div class="dk-field"><span>Container Port / HTTPS</span><strong>80 · ${state.mtUseHttps ? "ON (Let's Encrypt)" : "OFF"}</strong></div>
+              </div>
+            </div>
+            <div class="code-toolbar mt-12">
+              <span>🔗 Pestaña <code>Environment</code> de <code>${escapeHtml(frontendName)}</code> (sin barra <code>/</code> al final)</span>
+              <button type="button" class="btn btn-copy" id="btnCopyMtFrontendEnv">📋 Copiar BACKEND_UPSTREAM</button>
+            </div>
+            <pre class="code-block"><code id="codeMtFrontendEnv">${escapeHtml(frontendEnvBlock)}</code></pre>
+            <p class="mt-12">Pulsa <strong>Save</strong> y <strong>Deploy</strong>. Nginx redirige <code>/api/</code>, <code>/docs</code> y <code>/ws</code> al backend y re-resuelve su IP cada 10s tras cada actualización (cero <code>502</code>).</p>
+          </div>
+        </article>
+      `
+      : `
+        <article class="step-card ${doneCls(3)}">
+          <div class="step-header">
+            ${stepChk(3)}
+            <div class="step-title-wrap">
+              <h3>Configurar Dominio HTTPS en el Compose</h3>
+              <span class="step-tag">Domains</span>
+            </div>
+          </div>
+          <div class="step-body">
+            <ol class="instruction-list">
+              <li>En tu DNS crea un registro <strong>Tipo A</strong> de <code>${escapeHtml(domainClean)}</code> apuntando a <code>${escapeHtml(vpsIp)}</code>.</li>
+              <li>En el servicio Compose → pestaña <strong>Domains → Add Domain</strong>:</li>
+            </ol>
+            <div class="kv-grid">
+              <div class="kv-box"><small>Service Name</small><strong>frontend</strong></div>
+              <div class="kv-box"><small>Host</small><strong>${escapeHtml(domainClean)}</strong></div>
+              <div class="kv-box"><small>Path / Container Port</small><strong>/ · 80</strong></div>
+              <div class="kv-box"><small>HTTPS</small><strong>${state.mtUseHttps ? "ON (Let's Encrypt)" : "OFF"}</strong></div>
+            </div>
+          </div>
+        </article>
+      `;
+
+    document.getElementById("mtRenderedGuide").innerHTML = `
+      <!-- PASO 1: POSTGRESQL SEPARADO -->
+      <article class="step-card ${doneCls(1)}">
+        <div class="step-header">
+          ${stepChk(1)}
+          <div class="step-title-wrap">
+            <h3>Crear Database → PostgreSQL Separado (<code>${escapeHtml(dbService)}</code>)</h3>
+            <span class="step-tag">BD Independiente</span>
+          </div>
+        </div>
+        <div class="step-body">
+          <ol class="instruction-list">
+            <li>En Dokploy entra o crea el proyecto <strong>${escapeHtml(state.mtProjectName)}</strong> → <strong>Create Service → Database → PostgreSQL</strong>.</li>
+            <li>Completa estos campos y deja <strong>External Port vacío</strong> (solo red interna):</li>
+          </ol>
+          <div class="kv-grid">
+            <div class="kv-box"><small>Name</small><strong>${escapeHtml(dbService)}</strong></div>
+            <div class="kv-box"><small>Database Name</small><strong>${escapeHtml(dbName)}</strong></div>
+            <div class="kv-box"><small>Database User</small><strong>${escapeHtml(dbUser)}</strong></div>
+            <div class="kv-box"><small>Database Password</small><strong>${escapeHtml(dbPass)}</strong></div>
+          </div>
+          <ol class="instruction-list" start="3">
+            <li>Pulsa <strong>Deploy</strong> y espera a que esté en verde. *(Recomendado: activa backups diarios en la pestaña <strong>Backups</strong>).*</li>
+            <li>Copia la <strong>Internal Connection URL</strong> y pégala aquí abajo para actualizar <code>DATABASE_URL</code> automáticamente:</li>
+          </ol>
+          <div class="input-with-btn mt-12">
+            <input type="text" id="mtInlineDbUrl" value="${escapeHtml(state.mtDbInternalUrl)}" placeholder="postgresql://${escapeHtml(dbUser)}:CLAVE@${escapeHtml(dbService)}-xxxxx:5432/${escapeHtml(dbName)}" />
+          </div>
+        </div>
+      </article>
+
+      ${step2Html}
+      ${step3Html}
+
+      <!-- PASO 4: VERIFICACIÓN POST-DESPLIEGUE -->
+      <article class="step-card ${doneCls(4)}">
+        <div class="step-header">
+          ${stepChk(4)}
+          <div class="step-title-wrap">
+            <h3>Verificar Salud, PostgreSQL, Swagger y Seguridad Inicial</h3>
+            <span class="step-tag">Checklist Final</span>
+          </div>
+        </div>
+        <div class="step-body">
+          <div class="code-toolbar">
+            <span>💻 Windows PowerShell — Probar MotoTrack en producción</span>
+            <button type="button" class="btn btn-copy" id="btnCopyMtPs">📋 Copiar PowerShell</button>
+          </div>
+          <pre class="code-block mb-12"><code>${escapeHtml(psVerifyBlock)}</code></pre>
+          <div class="alert alert-success">
+            ✅ <strong>Qué debes confirmar:</strong><br/>
+            1. <code>/api/v1/health</code> responde <code>"status": "ok"</code> y <strong><code>"databaseEngine": "postgres"</code></strong>.<br/>
+            2. En <code>${escapeHtml(publicUrl)}</code> ves el indicador verde <strong>En vivo (WS)</strong> tras iniciar sesión.<br/>
+            3. Cambia de inmediato la contraseña demo de <code>admin@mototrack.gps</code> (<code>Admin1234!</code>) desde <strong>Mi perfil</strong>.
+          </div>
+        </div>
+      </article>
+
+      <!-- PASO 5: PROTEGER TRACCAR JAVA -->
+      <article class="step-card ${doneCls(5)}">
+        <div class="step-header">
+          ${stepChk(5)}
+          <div class="step-title-wrap">
+            <h3>Aislar <code>Watch Paths</code> en tu Traccar Java Existente</h3>
+            <span class="step-tag">Opcional pero Recomendado</span>
+          </div>
+        </div>
+        <div class="step-body">
+          <p class="mb-8">Si tu aplicación Java de Traccar en Dokploy usa <strong>GitHub Autodeploy</strong> sobre este mismo repo, agrega estas rutas en sus <strong>Watch Paths</strong> para que NO se recompile Java cuando hagas cambios en <code>plataforma-gps/</code>:</p>
+          <div class="code-toolbar">
+            <span>🛡️ Watch Paths para el servicio Java Traccar</span>
+            <button type="button" class="btn btn-copy" id="btnCopyMtTraccarWp">📋 Copiar Watch Paths</button>
+          </div>
+          <pre class="code-block"><code>${escapeHtml(traccarWatchPaths)}</code></pre>
+        </div>
+      </article>
+    `;
+
+    // Bindings dinámicos de la guía MotoTrack
+    document.querySelectorAll(".mt-step-chk").forEach((chk) => {
+      chk.addEventListener("change", (e) => {
+        const sid = e.target.dataset.mtStep;
+        state.mtCompletedSteps[sid] = e.target.checked;
+        e.target.closest(".step-card").classList.toggle("completed", e.target.checked);
+        const done = [1, 2, 3, 4, 5].filter((i) => Boolean(state.mtCompletedSteps[i])).length;
+        const pct = Math.round((done / totalMtSteps) * 100);
+        document.getElementById("mtProgressTitle").textContent = `Progreso MotoTrack GPS: ${done} de ${totalMtSteps} pasos completados`;
+        document.getElementById("mtProgressPercent").textContent = `${pct}%`;
+        document.getElementById("mtProgressBarFill").style.width = `${pct}%`;
+        saveState();
+      });
+    });
+
+    const inlineDbUrl = document.getElementById("mtInlineDbUrl");
+    if (inlineDbUrl) {
+      inlineDbUrl.addEventListener("input", (e) => {
+        state.mtDbInternalUrl = e.target.value;
+        document.getElementById("mtDbInternalUrl").value = state.mtDbInternalUrl;
+        const nextUrl = state.mtDbInternalUrl.trim() || dbUrlPlaceholder;
+        const updatedEnv = backendEnvLines.map((l) => (l.startsWith("DATABASE_URL=") ? `DATABASE_URL=${nextUrl}` : l)).join("\n");
+        const codeEl = document.getElementById("codeMtBackendEnv");
+        if (codeEl) codeEl.textContent = updatedEnv;
+        saveState();
+      });
+    }
+
+    const inlineBackendHost = document.getElementById("mtInlineBackendHost");
+    if (inlineBackendHost) {
+      inlineBackendHost.addEventListener("input", (e) => {
+        state.mtBackendInternalHost = e.target.value;
+        document.getElementById("mtBackendInternalHost").value = state.mtBackendInternalHost;
+        const nextHost = state.mtBackendInternalHost.trim() || backendHostPlaceholder;
+        const codeEl = document.getElementById("codeMtFrontendEnv");
+        if (codeEl) codeEl.textContent = `BACKEND_UPSTREAM=http://${nextHost}:4000`;
+        saveState();
+      });
+    }
+
+    document.getElementById("btnCopyMtBackendEnv").addEventListener("click", () => {
+      const txt = document.getElementById("codeMtBackendEnv").textContent;
+      copyText(txt, "Environment del Backend copiado");
+    });
+    document.getElementById("btnDownloadMtBackendEnv").addEventListener("click", () => {
+      const txt = document.getElementById("codeMtBackendEnv").textContent;
+      downloadFile(".env.mototrack-backend", txt);
+    });
+    const btnFe = document.getElementById("btnCopyMtFrontendEnv");
+    if (btnFe) {
+      btnFe.addEventListener("click", () => {
+        const txt = document.getElementById("codeMtFrontendEnv").textContent;
+        copyText(txt, "BACKEND_UPSTREAM copiado");
+      });
+    }
+    document.getElementById("btnCopyMtPs").addEventListener("click", () => {
+      copyText(psVerifyBlock, "Comandos PowerShell copiados");
+    });
+    document.getElementById("btnCopyMtTraccarWp").addEventListener("click", () => {
+      copyText(traccarWatchPaths, "Watch Paths de Traccar copiados");
+    });
+  }
+
   function renderAll() {
     const { conflictIds } = validatePorts();
+    renderMototrackTab();
     renderProtocolsList(conflictIds);
     updateOutputsOnly();
     renderGithubDockerfileTab();
@@ -1572,7 +2032,71 @@
       showToast("🎲 Contraseña segura generada");
     });
 
+    // Radios mtArchMode (Opción A vs Opción B)
+    document.querySelectorAll('input[name="mtArchMode"]').forEach((r) => {
+      r.addEventListener("change", (e) => {
+        state.mtArchMode = e.target.value;
+        syncInputsFromState();
+        renderMototrackTab();
+        saveState();
+      });
+    });
+
+    document.getElementById("mtUseHttps").addEventListener("change", (e) => {
+      state.mtUseHttps = e.target.checked;
+      renderMototrackTab();
+      saveState();
+    });
+
+    document.getElementById("mtSimAutoStart").addEventListener("change", (e) => {
+      state.mtSimAutoStart = e.target.checked;
+      renderMototrackTab();
+      saveState();
+    });
+
+    document.getElementById("mtTraccarMode").addEventListener("change", (e) => {
+      state.mtTraccarMode = e.target.value;
+      renderMototrackTab();
+      saveState();
+    });
+
+    document.getElementById("btnGenMtDbPass").addEventListener("click", () => {
+      state.mtDbPass = generateSafePassword(20);
+      document.getElementById("mtDbPass").value = state.mtDbPass;
+      renderMototrackTab();
+      saveState();
+      showToast("🎲 Contraseña PostgreSQL generada");
+    });
+
+    document.getElementById("btnGenMtJwt").addEventListener("click", () => {
+      state.mtJwtSecret = generateSafePassword(44);
+      state.mtJwtRefreshSecret = generateSafePassword(44);
+      document.getElementById("mtJwtSecret").value = state.mtJwtSecret;
+      document.getElementById("mtJwtRefreshSecret").value = state.mtJwtRefreshSecret;
+      renderMototrackTab();
+      saveState();
+      showToast("🎲 Nuevas claves JWT generadas");
+    });
+
     const textBindings = [
+      ["mtProjectName", "mtProjectName"],
+      ["mtVpsIp", "mtVpsIp"],
+      ["mtGithubAccount", "mtGithubAccount"],
+      ["mtRepo", "mtRepo"],
+      ["mtBranch", "mtBranch"],
+      ["mtDomain", "mtDomain"],
+      ["mtDbServiceName", "mtDbServiceName"],
+      ["mtDbName", "mtDbName"],
+      ["mtDbUser", "mtDbUser"],
+      ["mtDbPass", "mtDbPass"],
+      ["mtDbInternalUrl", "mtDbInternalUrl"],
+      ["mtBackendServiceName", "mtBackendServiceName"],
+      ["mtBackendInternalHost", "mtBackendInternalHost"],
+      ["mtFrontendServiceName", "mtFrontendServiceName"],
+      ["mtJwtSecret", "mtJwtSecret"],
+      ["mtJwtRefreshSecret", "mtJwtRefreshSecret"],
+      ["mtTraccarUrl", "mtTraccarUrl"],
+      ["mtTraccarToken", "mtTraccarToken"],
       ["vpsIp", "vpsIp"],
       ["dokployPort", "dokployPort"],
       ["projectName", "projectName"],
@@ -1616,6 +2140,11 @@
       const el = document.getElementById(domId);
       el.addEventListener("input", (e) => {
         state[key] = e.target.value;
+        saveState();
+        if (key.startsWith("mt")) {
+          renderMototrackTab();
+          return;
+        }
         updateOutputsOnly();
         renderGithubDockerfileTab();
         renderInst1HttpsView();
@@ -1742,8 +2271,16 @@
     document.getElementById("btnReset").addEventListener("click", () => {
       try {
         localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem(PREV_STORAGE_KEY);
       } catch (_) {}
       state.completedSteps = {};
+      state.mtCompletedSteps = {};
+      state.mtArchMode = "option-a";
+      state.mtDbInternalUrl = "";
+      state.mtBackendInternalHost = "";
+      state.mtDbPass = generateSafePassword(20);
+      state.mtJwtSecret = generateSafePassword(44);
+      state.mtJwtRefreshSecret = generateSafePassword(44);
       state.dbInternalHost = "";
       state.domainName = "";
       state.accessType = "ip";

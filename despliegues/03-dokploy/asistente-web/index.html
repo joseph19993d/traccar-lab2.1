@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Asistente Interactivo Dokploy — Multi-Instancia Traccar GPS</title>
+  <title>Asistente Interactivo Dokploy — MotoTrack GPS + Traccar Multi-Instancia</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -13,8 +13,8 @@
       <div class="brand">
         <div class="brand-icon">🛰️</div>
         <div>
-          <h1>Asistente Interactivo Dokploy — Traccar GPS</h1>
-          <p>Configurador paso a paso de nuevas instancias independientes, Base de Datos aparte, Puertos, HTTPS y CI/CD</p>
+          <h1>Asistente Interactivo Dokploy — MotoTrack GPS + Traccar</h1>
+          <p>Configurador paso a paso de MotoTrack GPS (3 servicios separados), nuevas instancias Traccar, Base de Datos aparte, HTTPS y CI/CD</p>
         </div>
       </div>
       <div class="topbar-actions">
@@ -28,8 +28,11 @@
   <!-- Selector de Modo Principal -->
   <section class="container mode-banner">
     <div class="mode-tabs" role="tablist">
-      <button type="button" class="mode-tab active" data-mode="new-instance">
-        🚀 Crear Nueva Instancia GPS (#2, #3...)
+      <button type="button" class="mode-tab active" data-mode="mototrack">
+        🏍️ MotoTrack GPS (3 Servicios Separados)
+      </button>
+      <button type="button" class="mode-tab" data-mode="new-instance">
+        🚀 Crear Nueva Instancia Traccar (#2, #3...)
       </button>
       <button type="button" class="mode-tab" data-mode="github-dockerfile">
         🐙 GitHub + Dockerfile (Modo Application)
@@ -44,9 +47,194 @@
   </section>
 
   <!-- ======================================================================= -->
+  <!-- MODO 0: MOTOTRACK GPS — OPCIÓN A (3 SERVICIOS SEPARADOS) / OPCIÓN B     -->
+  <!-- ======================================================================= -->
+  <section id="view-mototrack" class="container single-view">
+    <div class="card">
+      <div class="card-header">
+        <span class="badge badge-purple">Opción A Recomendada — Multi-Empresa + BD Separada + Auto-Deploy</span>
+        <h2>Desplegar <strong>MotoTrack GPS</strong> (<code>plataforma-gps/</code>) en Dokploy</h2>
+      </div>
+      <p class="card-desc">
+        Configura tu plataforma web + API REST + WebSocket con <strong>PostgreSQL externo separado</strong> (<code>DATABASE_URL</code>), bloqueo/encendido de motor y <strong>auto-deploy independiente</strong> al hacer <code>git push</code> a <code>master</code>. No modifica tu servidor Java Traccar existente.
+      </p>
+
+      <!-- Selector Opción A vs Opción B -->
+      <div class="radio-cards two-horiz mb-12">
+        <label class="radio-card selected" id="lblMtOptA">
+          <input type="radio" name="mtArchMode" value="option-a" checked />
+          <div>
+            <strong>Opción A (Recomendada ⭐): 3 Servicios Separados</strong>
+            <span><code>PostgreSQL</code> + <code>Application Backend</code> + <code>Application Frontend</code> con <code>Watch Paths</code> independientes y DNS dinámico Nginx (sin <code>502</code>).</span>
+          </div>
+        </label>
+        <label class="radio-card" id="lblMtOptB">
+          <input type="radio" name="mtArchMode" value="option-b" />
+          <div>
+            <strong>Opción B: PostgreSQL Separado + Compose</strong>
+            <span>BD externa en Dokploy + stack <code>plataforma-gps/docker-compose.dokploy.yml</code> conectado por <code>dokploy-network</code>.</span>
+          </div>
+        </label>
+      </div>
+
+      <!-- Subcard 1: Proyecto, GitHub y Dominio -->
+      <div class="subcard mt-12">
+        <h3 class="subcard-title">1. Proyecto, Repositorio GitHub y Dominio</h3>
+        <div class="form-grid three-cols">
+          <div class="field">
+            <label for="mtProjectName">Nombre del Proyecto en Dokploy</label>
+            <input type="text" id="mtProjectName" value="MotoTrack GPS" />
+          </div>
+          <div class="field">
+            <label for="mtVpsIp">IP del VPS Dokploy</label>
+            <input type="text" id="mtVpsIp" value="161.97.138.93" />
+          </div>
+          <div class="field">
+            <label for="mtGithubAccount">Cuenta GitHub en Dokploy</label>
+            <input type="text" id="mtGithubAccount" value="github 1" />
+          </div>
+          <div class="field">
+            <label for="mtRepo">Repositorio</label>
+            <input type="text" id="mtRepo" value="traccar-lab2.1" />
+          </div>
+          <div class="field">
+            <label for="mtBranch">Rama (Branch)</label>
+            <input type="text" id="mtBranch" value="master" />
+          </div>
+          <div class="field">
+            <label for="mtDomain">Dominio / Subdominio Web</label>
+            <input type="text" id="mtDomain" value="gps.tudominio.com" placeholder="Ej: app.tudominio.com" />
+          </div>
+          <div class="field full checkbox-inline">
+            <label>
+              <input type="checkbox" id="mtUseHttps" checked />
+              Activar HTTPS automático con Let's Encrypt en Traefik (recomendado para WebSocket <code>wss://</code>)
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Subcard 2: Servicio 1 - PostgreSQL Separado -->
+      <div class="subcard mt-12">
+        <h3 class="subcard-title">2. Servicio 1: Database → PostgreSQL Separado</h3>
+        <div class="form-grid three-cols">
+          <div class="field">
+            <label for="mtDbServiceName">Nombre Servicio DB en Dokploy</label>
+            <input type="text" id="mtDbServiceName" value="mototrack-db" />
+          </div>
+          <div class="field">
+            <label for="mtDbName">Database Name</label>
+            <input type="text" id="mtDbName" value="mototrack" />
+          </div>
+          <div class="field">
+            <label for="mtDbUser">Database User</label>
+            <input type="text" id="mtDbUser" value="mototrack_user" />
+          </div>
+          <div class="field full">
+            <label for="mtDbPass">Database Password (solo letras y números)</label>
+            <div class="input-with-btn">
+              <input type="text" id="mtDbPass" value="" />
+              <button type="button" id="btnGenMtDbPass" class="btn btn-secondary">🎲 Generar segura</button>
+            </div>
+          </div>
+          <div class="field full highlight-field">
+            <label for="mtDbInternalUrl">Internal Connection URL de PostgreSQL (cópiala tras crear la BD en el Paso 1)</label>
+            <input type="text" id="mtDbInternalUrl" value="" placeholder="Ej: postgresql://mototrack_user:CLAVE@mototrack-db-xxxxx:5432/mototrack" />
+            <small>Si la dejas vacía por ahora, generamos una plantilla usando los campos de arriba. Al pegarla aquí se actualiza todo al instante.</small>
+          </div>
+        </div>
+      </div>
+
+      <!-- Subcard 3: Servicio 2 - Backend API + JWT + Traccar -->
+      <div class="subcard mt-12">
+        <h3 class="subcard-title">3. Servicio 2: Backend API, Seguridad JWT e Integración Traccar</h3>
+        <div class="form-grid three-cols">
+          <div class="field">
+            <label for="mtBackendServiceName">Nombre Servicio Backend</label>
+            <input type="text" id="mtBackendServiceName" value="mototrack-backend" />
+          </div>
+          <div class="field">
+            <label for="mtTraccarMode">Modo Traccar</label>
+            <select id="mtTraccarMode">
+              <option value="simulator" selected>simulator (Autónomo con datos demo)</option>
+              <option value="hybrid">hybrid (Real si tiene traccarDeviceId)</option>
+              <option value="live">live (Solo servidor Traccar real)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="mtTraccarUrl">URL Servidor Traccar</label>
+            <input type="text" id="mtTraccarUrl" value="http://161.97.138.93:8082" />
+          </div>
+          <div class="field full highlight-field" id="boxMtBackendInternalHost">
+            <label for="mtBackendInternalHost">App Name / Hostname interno del Backend en Dokploy (lo copias al crear el Paso 2)</label>
+            <input type="text" id="mtBackendInternalHost" value="" placeholder="Ej: mototrack-backend-abc123" />
+            <small>Se usa para generar automáticamente <code>BACKEND_UPSTREAM=http://&lt;hostname&gt;:4000</code> en el Frontend Nginx.</small>
+          </div>
+          <div class="field">
+            <label for="mtJwtSecret">JWT_SECRET</label>
+            <input type="text" id="mtJwtSecret" value="" />
+          </div>
+          <div class="field">
+            <label for="mtJwtRefreshSecret">JWT_REFRESH_SECRET</label>
+            <input type="text" id="mtJwtRefreshSecret" value="" />
+          </div>
+          <div class="field align-end">
+            <button type="button" id="btnGenMtJwt" class="btn btn-secondary">🎲 Generar claves JWT</button>
+          </div>
+          <div class="field">
+            <label for="mtTraccarToken">TRACCAR_TOKEN (opcional)</label>
+            <input type="text" id="mtTraccarToken" value="" placeholder="Bearer token de Traccar si usas hybrid/live" />
+          </div>
+          <div class="field checkbox-inline align-end" style="grid-column: span 2;">
+            <label>
+              <input type="checkbox" id="mtSimAutoStart" />
+              Iniciar simulador GPS automático al arrancar (<code>SIMULATOR_AUTO_START</code>)
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Subcard 4: Servicio 3 - Frontend (solo Opción A) -->
+      <div class="subcard mt-12" id="subcardMtFrontend">
+        <h3 class="subcard-title">4. Servicio 3: Frontend Web (React + Nginx DNS Dinámico)</h3>
+        <div class="form-grid two-cols">
+          <div class="field">
+            <label for="mtFrontendServiceName">Nombre Servicio Frontend</label>
+            <input type="text" id="mtFrontendServiceName" value="mototrack-frontend" />
+          </div>
+          <div class="field">
+            <label>Puerto del contenedor Frontend</label>
+            <input type="text" value="80 (proxy interno a /api, /docs y /ws)" disabled />
+          </div>
+        </div>
+      </div>
+
+      <!-- Barra de progreso MotoTrack -->
+      <div class="progress-card mt-16">
+        <div class="progress-top">
+          <div>
+            <strong id="mtProgressTitle">Progreso MotoTrack GPS: 0 de 5 pasos completados</strong>
+            <p>Marca cada paso conforme lo completes en Dokploy.</p>
+          </div>
+          <span id="mtProgressPercent" class="progress-badge">0%</span>
+        </div>
+        <div class="progress-bar-bg">
+          <div id="mtProgressBarFill" class="progress-bar-fill" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Diagrama de arquitectura vivo -->
+      <div id="mtArchitectureDiagram" class="mt-16"></div>
+
+      <!-- Pasos interactivos generados -->
+      <div id="mtRenderedGuide" class="mt-16"></div>
+    </div>
+  </section>
+
+  <!-- ======================================================================= -->
   <!-- MODO 1: ASISTENTE NUEVA INSTANCIA INDEPENDIENTE (#2, #3, #N)            -->
   <!-- ======================================================================= -->
-  <main id="view-new-instance" class="container main-grid">
+  <main id="view-new-instance" class="container main-grid hidden">
     <!-- COLUMNA IZQUIERDA: FORMULARIO INTERACTIVO -->
     <aside class="config-panel">
       <div class="card">

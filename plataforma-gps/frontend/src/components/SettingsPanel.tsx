@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Bell,
   Building2,
@@ -16,8 +16,10 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import {
+  AccentColorKey,
   AppSettings,
   DEFAULT_SETTINGS,
+  LayoutPresetKey,
   MAP_LAYER_LIST,
   playAlertBeep,
 } from '../mapLayers';
@@ -29,11 +31,28 @@ interface Props {
   user: User;
   theme: 'dark' | 'light';
   settings: AppSettings;
+  initialSubTab?: SettingsTab;
   onChangeTheme: (theme: 'dark' | 'light') => void;
   onChangeSettings: (next: AppSettings) => void;
   onUserUpdated: (user: User) => void;
   onFeedback: (msg: string, severity?: 'info' | 'warning' | 'critical') => void;
 }
+
+const LAYOUT_PRESETS: Array<{ key: LayoutPresetKey; label: string; desc: string }> = [
+  { key: 'basic', label: 'Flotante (Basic)', desc: 'Mapa 100%, panel izquierdo y popups' },
+  { key: 'pro', label: 'Barra Pro', desc: 'Riel de accesos rápidos + panel flotante' },
+  { key: 'classic', label: 'Clásico', desc: 'Barra superior completa y panel anclado' },
+  { key: 'kiosk', label: 'Kiosco', desc: 'Vista limpia con reloj digital en vivo' },
+  { key: 'monitor', label: 'Monitor (Derecha)', desc: 'Panel a la derecha y resumen a la izquierda' },
+];
+
+const ACCENT_OPTIONS: Array<{ key: AccentColorKey; label: string; swatch: string }> = [
+  { key: 'blue', label: 'Azul MotoTrack', swatch: '#3b82f6' },
+  { key: 'emerald', label: 'Esmeralda', swatch: '#10b981' },
+  { key: 'cyan', label: 'Cian 2027', swatch: '#06b6d4' },
+  { key: 'indigo', label: 'Índigo', swatch: '#6366f1' },
+  { key: 'amber', label: 'Ámbar', swatch: '#f59e0b' },
+];
 
 const TIMEZONES = [
   'America/Bogota',
@@ -70,12 +89,16 @@ export const SettingsPanel: React.FC<Props> = ({
   user,
   theme,
   settings,
+  initialSubTab = 'main',
   onChangeTheme,
   onChangeSettings,
   onUserUpdated,
   onFeedback,
 }) => {
-  const [subTab, setSubTab] = useState<SettingsTab>('main');
+  const [subTab, setSubTab] = useState<SettingsTab>(initialSubTab);
+  useEffect(() => {
+    setSubTab(initialSubTab);
+  }, [initialSubTab]);
   const [timezone, setTimezone] = useState(user.timezone || 'America/Bogota');
   const [savingTz, setSavingTz] = useState(false);
 
@@ -334,11 +357,57 @@ export const SettingsPanel: React.FC<Props> = ({
 
           {subTab === 'appearance' && (
             <div className="card">
-              <h3 className="mb-12">Cambiar Apariencia</h3>
-              <p className="text-muted mb-12">
-                Elige el tema y la densidad visual de la plataforma. Se aplica al instante.
-              </p>
+              <div className="flex-between mb-12">
+                <div>
+                  <h3>Cambiar Apariencia</h3>
+                  <p className="text-muted">
+                    Elige el diseño de la plataforma, color de acento y tema. Se aplica al instante sin recargar.
+                  </p>
+                </div>
+                <span className="badge badge-blue">
+                  {LAYOUT_PRESETS.find((p) => p.key === settings.layoutPreset)?.label}
+                </span>
+              </div>
 
+              <label className="field-label">1. Diseño de la plataforma</label>
+              <div className="layout-preset-grid mb-12">
+                {LAYOUT_PRESETS.map((preset) => {
+                  const active = settings.layoutPreset === preset.key;
+                  return (
+                    <button
+                      key={preset.key}
+                      type="button"
+                      className={`layout-preset-card ${active ? 'active' : ''}`}
+                      onClick={() => {
+                        update('layoutPreset', preset.key);
+                        onFeedback(`Diseño aplicado: ${preset.label}`, 'info');
+                      }}
+                    >
+                      <div className={`lp-mini lp-${preset.key}`}>
+                        <span className="lp-map-dot" />
+                        <span className="lp-map-pin" />
+                        <span className="lp-top" />
+                        <span className="lp-panel" />
+                        {preset.key === 'pro' && <span className="lp-rail" />}
+                        {(preset.key === 'kiosk' || preset.key === 'monitor') && (
+                          <span className="lp-clock" />
+                        )}
+                        <span className="lp-status" />
+                        <span className="lp-toolbar" />
+                      </div>
+                      <div className="flex-between" style={{ width: '100%' }}>
+                        <strong>{preset.label}</strong>
+                        {active && <Check size={14} color="var(--primary)" />}
+                      </div>
+                      <small className="text-muted" style={{ textAlign: 'left', fontSize: '0.73rem' }}>
+                        {preset.desc}
+                      </small>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <label className="field-label">2. Modo de color</label>
               <div className="appearance-cards mb-12">
                 <button
                   type="button"
@@ -360,8 +429,27 @@ export const SettingsPanel: React.FC<Props> = ({
                 </button>
               </div>
 
-              <label className="field-label">Densidad de interfaz</label>
-              <div className="flex-row">
+              <label className="field-label">3. Color de acento</label>
+              <div className="accent-swatch-row mb-12">
+                {ACCENT_OPTIONS.map((opt) => {
+                  const active = settings.accentColor === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      className={`accent-swatch ${active ? 'active' : ''}`}
+                      onClick={() => update('accentColor', opt.key)}
+                    >
+                      <span className="accent-dot" style={{ background: opt.swatch }} />
+                      <span>{opt.label}</span>
+                      {active && <Check size={13} />}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <label className="field-label">4. Densidad y acabado visual</label>
+              <div className="flex-row mb-12">
                 {(
                   [
                     ['modern', 'Moderno'],
@@ -379,6 +467,21 @@ export const SettingsPanel: React.FC<Props> = ({
                   </button>
                 ))}
               </div>
+
+              <div className="stack" style={{ gap: 9 }}>
+                <SwitchRow
+                  title="Efecto cristal (Glassmorphism)"
+                  description="Desactívalo para paneles sólidos opacos de máximo contraste."
+                  checked={settings.glassPanels}
+                  onChange={(v) => update('glassPanels', v)}
+                />
+                <SwitchRow
+                  title="Estela / Ruta en vivo al moverse"
+                  description="Dibuja automáticamente el rastro coloreado por velocidad en modo simulador o GPS real."
+                  checked={settings.showLiveTrail}
+                  onChange={(v) => update('showLiveTrail', v)}
+                />
+              </div>
             </div>
           )}
 
@@ -386,6 +489,12 @@ export const SettingsPanel: React.FC<Props> = ({
             <div className="card">
               <h3 className="mb-12">Widgets Visibles en el Mapa y Panel</h3>
               <div className="stack" style={{ gap: 10 }}>
+                <SwitchRow
+                  title="Estela / Ruta en vivo en el mapa"
+                  description="Traza inmediatamente el recorrido coloreado por velocidad cuando una moto se mueve."
+                  checked={settings.showLiveTrail}
+                  onChange={(v) => update('showLiveTrail', v)}
+                />
                 <SwitchRow
                   title="Widget de estados de flota en el mapa"
                   description="Muestra el recuadro flotante con Total, En Movimiento, Detenido, Bloqueado y Desconectado."

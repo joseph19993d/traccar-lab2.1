@@ -45,6 +45,38 @@
   --shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
 }
 
+/* Acentos de color y acabado sin cristal (opcionales desde Apariencia) */
+[data-accent='emerald'] {
+  --primary: #10b981;
+  --primary-hover: #059669;
+}
+[data-accent='cyan'] {
+  --primary: #06b6d4;
+  --primary-hover: #0891b2;
+}
+[data-accent='indigo'] {
+  --primary: #6366f1;
+  --primary-hover: #4f46e5;
+}
+[data-accent='amber'] {
+  --primary: #f59e0b;
+  --primary-hover: #d97706;
+}
+[data-glass='off'] {
+  --surface: var(--surface-solid);
+  --glass-blur: none;
+}
+[data-glass='off'] .brand-float-pill,
+[data-glass='off'] .left-dock,
+[data-glass='off'] .top-float-bar,
+[data-glass='off'] .fleet-status-widget,
+[data-glass='off'] .map-hud,
+[data-glass='off'] .rmt-group,
+[data-glass='off'] .pro-icon-rail,
+[data-glass='off'] .kiosk-clock-pill {
+  backdrop-filter: none !important;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -115,12 +147,12 @@ body,
   cursor: not-allowed;
 }
 .btn-primary {
-  background: linear-gradient(135deg, #2563eb, #3b82f6);
+  background: linear-gradient(135deg, var(--primary-hover), var(--primary));
   color: #fff;
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.28);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.28);
 }
 .btn-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #1d4ed8, #2563eb);
+  background: var(--primary-hover);
 }
 .btn-success {
   background: linear-gradient(135deg, #059669, #10b981);
@@ -2227,7 +2259,425 @@ label.field-label {
   overflow: visible;
 }
 
+.live-trail-info-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-solid);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+.live-trail-info-bar span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ==========================================================================
+   Presets de Diseño (Basic / Barra Pro / Clásico / Kiosco / Monitor)
+   ========================================================================== */
+.classic-topbar-bg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 54px;
+  background: var(--surface-solid);
+  border-bottom: 1px solid var(--border-strong);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.14);
+  z-index: 705;
+}
+
+.pro-icon-rail {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  bottom: 16px;
+  width: 54px;
+  z-index: 730;
+  border-radius: 16px;
+  background: var(--surface);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 6px;
+  gap: 5px;
+}
+.pir-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.pir-btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.pir-btn.active {
+  background: var(--primary);
+  color: #ffffff;
+}
+.pir-divider {
+  width: 28px;
+  height: 1px;
+  background: var(--border-strong);
+  margin: 4px 0;
+}
+.pir-spacer {
+  flex: 1;
+}
+
+.kiosk-clock-pill {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 725;
+  height: 40px;
+  padding: 0 15px;
+  border-radius: 999px;
+  background: var(--surface);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* Barra Pro: desplaza marca, dock y HUD para hacer espacio al riel */
+[data-layout='pro'] .brand-float-pill {
+  left: 76px;
+}
+[data-layout='pro'] .left-dock {
+  left: 76px;
+}
+[data-layout='pro'] .dock-reopen-btn {
+  left: 76px;
+}
+[data-layout='pro'] .map-hud {
+  left: 438px;
+}
+[data-layout='pro'] .map-hud.dock-collapsed {
+  left: 78px;
+}
+
+/* Clásico: barra superior completa y panel lateral anclado al borde */
+[data-layout='classic'] .brand-float-pill {
+  top: 0;
+  left: 0;
+  height: 54px;
+  border-radius: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+[data-layout='classic'] .top-float-bar {
+  top: 0;
+  right: 0;
+  height: 54px;
+  border-radius: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+[data-layout='classic'] .left-dock {
+  top: 54px;
+  left: 0;
+  bottom: 0;
+  border-radius: 0;
+  border-left: none;
+  border-top: none;
+  border-bottom: none;
+  background: var(--surface-solid);
+  backdrop-filter: none;
+}
+[data-layout='classic'] .left-dock .dock-body {
+  border-radius: 0;
+}
+[data-layout='classic'] .dock-reopen-btn {
+  top: 66px;
+  left: 12px;
+}
+[data-layout='classic'] .fleet-status-widget,
+[data-layout='classic'] .right-map-toolbar {
+  top: 68px;
+}
+[data-layout='classic'] .map-hud {
+  left: 362px;
+}
+[data-layout='classic'] .map-hud.dock-collapsed {
+  left: 16px;
+}
+
+/* Monitor: panel lateral a la derecha y widget de estados a la izquierda */
+[data-layout='monitor'] .left-dock {
+  left: auto;
+  right: 62px;
+}
+[data-layout='monitor'] .left-dock.collapsed {
+  transform: translateX(calc(100% + 76px));
+}
+[data-layout='monitor'] .dock-collapse-btn {
+  right: auto;
+  left: -16px;
+}
+[data-layout='monitor'] .dock-reopen-btn {
+  left: auto;
+  right: 62px;
+}
+[data-layout='monitor'] .fleet-status-widget {
+  left: 12px;
+  right: auto;
+  top: 74px;
+}
+[data-layout='monitor'] .map-hud {
+  left: 16px;
+  right: 424px;
+}
+[data-layout='monitor'] .map-hud.dock-collapsed {
+  left: 16px;
+  right: 62px;
+}
+
+/* Previews en miniatura para el selector "Diseño de la plataforma" */
+.layout-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+}
+.layout-preset-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 9px;
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  background: var(--surface-solid);
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.layout-preset-card:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow);
+}
+.layout-preset-card.active {
+  border-color: var(--primary);
+  background: rgba(59, 130, 246, 0.08);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+.lp-mini {
+  position: relative;
+  width: 100%;
+  height: 76px;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(135deg, #d7edd9 0%, #c8e3ec 58%, #aed2e6 100%);
+}
+[data-theme='dark'] .lp-mini {
+  background: linear-gradient(135deg, #102033 0%, #152b3b 58%, #0f1b2d 100%);
+}
+.lp-mini .lp-map-dot {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #10b981;
+  left: 58%;
+  top: 56%;
+  box-shadow: 0 0 0 2px #fff;
+}
+.lp-mini .lp-map-pin {
+  position: absolute;
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-bottom: 8px solid #ef4444;
+  left: 65%;
+  top: 30%;
+}
+.lp-mini .lp-top {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 42%;
+  height: 9px;
+  border-radius: 5px;
+  background: #ffffff;
+  opacity: 0.94;
+}
+[data-theme='dark'] .lp-mini .lp-top,
+[data-theme='dark'] .lp-mini .lp-panel,
+[data-theme='dark'] .lp-mini .lp-status,
+[data-theme='dark'] .lp-mini .lp-toolbar,
+[data-theme='dark'] .lp-mini .lp-clock {
+  background: #1e293b;
+}
+.lp-mini .lp-panel {
+  position: absolute;
+  top: 17px;
+  left: 5px;
+  bottom: 5px;
+  width: 28%;
+  border-radius: 5px;
+  background: #ffffff;
+  border-top: 4px solid var(--primary);
+  opacity: 0.96;
+}
+.lp-mini .lp-status {
+  position: absolute;
+  top: 18px;
+  right: 13px;
+  width: 17%;
+  height: 28px;
+  border-radius: 4px;
+  background: #ffffff;
+  opacity: 0.92;
+}
+.lp-mini .lp-toolbar {
+  position: absolute;
+  top: 18px;
+  right: 4px;
+  width: 6px;
+  height: 36px;
+  border-radius: 3px;
+  background: #ffffff;
+  opacity: 0.94;
+}
+.lp-mini.lp-pro .lp-rail {
+  position: absolute;
+  top: 5px;
+  left: 4px;
+  bottom: 5px;
+  width: 8px;
+  border-radius: 4px;
+  background: var(--primary);
+}
+.lp-mini.lp-pro .lp-panel {
+  left: 15px;
+  width: 25%;
+}
+.lp-mini.lp-classic .lp-top {
+  top: 0;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 11px;
+  border-radius: 0;
+  background: #1e293b;
+}
+.lp-mini.lp-classic .lp-panel {
+  top: 11px;
+  left: 0;
+  bottom: 0;
+  border-radius: 0;
+}
+.lp-mini .lp-clock {
+  position: absolute;
+  top: 5px;
+  left: 39%;
+  width: 18%;
+  height: 8px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid var(--primary);
+}
+.lp-mini.lp-monitor .lp-panel {
+  left: auto;
+  right: 13px;
+  border-top-color: var(--primary);
+}
+.lp-mini.lp-monitor .lp-status {
+  right: auto;
+  left: 5px;
+}
+.lp-mini.lp-monitor .lp-map-dot {
+  left: 38%;
+}
+.lp-mini.lp-monitor .lp-map-pin {
+  left: 44%;
+}
+
+/* Chips selector de color de acento */
+.accent-swatch-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.accent-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-solid);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.accent-swatch:hover {
+  border-color: var(--primary);
+}
+.accent-swatch.active {
+  border-color: var(--primary);
+  background: rgba(59, 130, 246, 0.1);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+.accent-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
 @media (max-width: 860px) {
+  .pro-icon-rail,
+  .kiosk-clock-pill {
+    display: none;
+  }
+  [data-layout='pro'] .brand-float-pill,
+  [data-layout='pro'] .left-dock,
+  [data-layout='pro'] .dock-reopen-btn {
+    left: 12px;
+  }
+  [data-layout='monitor'] .left-dock {
+    right: 12px;
+  }
+  [data-layout='monitor'] .map-hud,
+  [data-layout='monitor'] .map-hud.dock-collapsed,
+  [data-layout='pro'] .map-hud,
+  [data-layout='pro'] .map-hud.dock-collapsed,
+  [data-layout='classic'] .map-hud,
+  [data-layout='classic'] .map-hud.dock-collapsed {
+    left: 12px;
+    right: 12px;
+  }
   .brand-float-pill {
     width: auto;
     max-width: calc(100vw - 220px);

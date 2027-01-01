@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { BarChart3, Check, CircleDot, Crosshair, Layers, Minus, Plus, Tag } from 'lucide-react';
+import { BarChart3, Check, CircleDot, Crosshair, Layers, Minus, Plus, Route, Tag } from 'lucide-react';
 import { MAP_LAYERS, MAP_LAYER_LIST, MapLayerKey, formatSpeed } from '../mapLayers';
 import { Device, RoutePoint } from '../types';
 
@@ -17,20 +17,24 @@ interface Props {
   devices: Device[];
   selectedDeviceId: number | null;
   routePoints?: RoutePoint[];
+  liveTrails?: Record<number, RoutePoint[]>;
   mapLayer?: MapLayerKey;
   onChangeMapLayer?: (layer: MapLayerKey) => void;
   showLabels?: boolean;
   showGeofences?: boolean;
+  showLiveTrail?: boolean;
   showStatusWidget?: boolean;
   autoFollow?: boolean;
   speedUnit?: 'kmh' | 'mph';
   colorBySpeed?: boolean;
   stopMinSeconds?: number;
   leftOffsetPx?: number;
+  rightOffsetPx?: number;
   onSelectDevice: (id: number) => void;
   onQuickToggleLock?: (device: Device) => void;
   onToggleLabels?: () => void;
   onToggleGeofences?: () => void;
+  onToggleLiveTrail?: () => void;
   onToggleStatusWidget?: () => void;
 }
 
@@ -53,20 +57,24 @@ export const MapView: React.FC<Props> = ({
   devices,
   selectedDeviceId,
   routePoints,
+  liveTrails,
   mapLayer,
   onChangeMapLayer,
   showLabels = true,
   showGeofences = true,
+  showLiveTrail = true,
   showStatusWidget = false,
   autoFollow = true,
   speedUnit = 'kmh',
   colorBySpeed = true,
   stopMinSeconds = 180,
   leftOffsetPx = 370,
+  rightOffsetPx = 80,
   onSelectDevice,
   onQuickToggleLock,
   onToggleLabels,
   onToggleGeofences,
+  onToggleLiveTrail,
   onToggleStatusWidget,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -75,6 +83,7 @@ export const MapView: React.FC<Props> = ({
   const tileRef = useRef<L.TileLayer | null>(null);
   const markersRef = useRef<Map<number, L.Marker>>(new Map());
   const overlayGroupRef = useRef<L.LayerGroup | null>(null);
+  const liveTrailGroupRef = useRef<L.LayerGroup | null>(null);
   const [localLayer, setLocalLayer] = useState<MapLayerKey>('google_hybrid');
   const [layersOpen, setLayersOpen] = useState(false);
   const didFitInitial = useRef(false);
@@ -125,6 +134,7 @@ export const MapView: React.FC<Props> = ({
     };
     if (cfg.subdomains) opts.subdomains = cfg.subdomains;
     tileRef.current = L.tileLayer(cfg.url, opts).addTo(map);
+    liveTrailGroupRef.current = L.layerGroup().addTo(map);
     overlayGroupRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
 
@@ -142,6 +152,7 @@ export const MapView: React.FC<Props> = ({
       mapRef.current = null;
       tileRef.current = null;
       markersRef.current.clear();
+      liveTrailGroupRef.current = null;
       overlayGroupRef.current = null;
     };
   }, []);
@@ -176,11 +187,11 @@ export const MapView: React.FC<Props> = ({
       map.invalidateSize();
       map.fitBounds(L.latLngBounds(coords), {
         paddingTopLeft: [leftOffsetPx, 80],
-        paddingBottomRight: [80, 90],
+        paddingBottomRight: [rightOffsetPx, 90],
         animate: true,
       });
     }
-  }, [devices, leftOffsetPx]);
+  }, [devices, leftOffsetPx, rightOffsetPx]);
 
   // Actualizar marcadores con píldora flotante superior (LED + placa + velocidad)
   useEffect(() => {
@@ -286,12 +297,12 @@ export const MapView: React.FC<Props> = ({
         } else {
           mapRef.current.fitBounds(L.latLngBounds(coordsForBounds), {
             paddingTopLeft: [leftOffsetPx, 80],
-            paddingBottomRight: [80, 90],
+            paddingBottomRight: [rightOffsetPx, 90],
           });
         }
       });
     }
-  }, [devices, selectedDeviceId, showLabels, speedUnit, leftOffsetPx, onSelectDevice, onQuickToggleLock]);
+  }, [devices, selectedDeviceId, showLabels, speedUnit, leftOffsetPx, rightOffsetPx, onSelectDevice, onQuickToggleLock]);
 
   // Centrar al seleccionar dispositivo + dibujar geocerca y ruta histórica
   useEffect(() => {
@@ -388,7 +399,7 @@ export const MapView: React.FC<Props> = ({
         mapRef.current.invalidateSize();
         mapRef.current.fitBounds(routeBounds, {
           paddingTopLeft: [leftOffsetPx, 80],
-          paddingBottomRight: [80, 90],
+          paddingBottomRight: [rightOffsetPx, 90],
         });
       });
     } else if (autoFollow && selected?.lastPosition) {
@@ -407,10 +418,62 @@ export const MapView: React.FC<Props> = ({
     stopMinSeconds,
     speedUnit,
     leftOffsetPx,
+    rightOffsetPx,
     devices.length,
   ]);
 
-  const hasQuickToggles = Boolean(onToggleLabels || onToggleGeofences || onToggleStatusWidget);
+  // Dibujar estela / ruta en vivo mientras el simulador o GPS real mueve los vehículos
+  useEffect(() => {
+    const group = liveTrailGroupRef.current;
+    if (!group) return;
+    group.clearLayers();
+    if (!showLiveTrail || !liveTrails) return;
+
+    const hasFullHistory = Boolean(routePoints && routePoints.length > 1);
+
+    for (const dev of devices) {
+      if (hasFullHistory && dev.id === selectedDeviceId) continue;
+      const pts = liveTrails[dev.id];
+      if (!pts || pts.length < 2) continue;
+
+      const isSelected = dev.id === selectedDeviceId;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p1 = pts[i];
+        const p2 = pts[i + 1];
+        const segSpeed = Math.max(p1.speedKmh, p2.speedKmh);
+        L.polyline(
+          [
+            [p1.lat, p1.lng],
+            [p2.lat, p2.lng],
+          ],
+          {
+            color: segmentColorBySpeed(segSpeed),
+            weight: isSelected ? 5 : 3.5,
+            opacity: isSelected ? 0.94 : 0.78,
+          }
+        )
+          .bindTooltip(`${escapeHtml(dev.plate || dev.name)} · ${formatSpeed(segSpeed, speedUnit)}`, {
+            sticky: true,
+          })
+          .addTo(group);
+      }
+
+      const start = pts[0];
+      L.circleMarker([start.lat, start.lng], {
+        radius: 4.5,
+        color: '#ffffff',
+        weight: 2,
+        fillColor: '#38bdf8',
+        fillOpacity: 1,
+      })
+        .bindTooltip(`Inicio de recorrido en vivo (${escapeHtml(dev.plate || dev.name)})`)
+        .addTo(group);
+    }
+  }, [liveTrails, devices, selectedDeviceId, showLiveTrail, routePoints, speedUnit]);
+
+  const hasQuickToggles = Boolean(
+    onToggleLabels || onToggleGeofences || onToggleLiveTrail || onToggleStatusWidget
+  );
 
   return (
     <div className={`map-container-wrap ${activeConfig.darkFilter ? 'map-dark-tiles' : ''}`}>
@@ -516,6 +579,22 @@ export const MapView: React.FC<Props> = ({
                 aria-pressed={showGeofences}
               >
                 <CircleDot size={16} />
+              </button>
+            )}
+            {onToggleLiveTrail && (
+              <button
+                type="button"
+                className={`rmt-btn ${showLiveTrail ? 'active' : ''}`}
+                onClick={onToggleLiveTrail}
+                title={
+                  showLiveTrail
+                    ? 'Ocultar estela de ruta en vivo'
+                    : 'Mostrar estela de ruta en vivo'
+                }
+                aria-label="Alternar estela de ruta en vivo"
+                aria-pressed={showLiveTrail}
+              >
+                <Route size={16} />
               </button>
             )}
             {onToggleStatusWidget && (

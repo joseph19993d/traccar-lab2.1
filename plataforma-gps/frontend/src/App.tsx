@@ -18,6 +18,7 @@ import {
   MapPin,
   Moon,
   Navigation,
+  Palette,
   Plus,
   Power,
   Route,
@@ -61,7 +62,7 @@ import {
   playAlertBeep,
   saveSettings,
 } from './mapLayers';
-import { AppNotification, Company, Device, RouteResponse, User } from './types';
+import { AppNotification, Company, Device, RoutePoint, RouteResponse, User } from './types';
 
 type DockTab = 'devices' | 'events' | 'history';
 type ModalKey =
@@ -72,6 +73,7 @@ type ModalKey =
   | 'admin'
   | 'test'
   | 'settings'
+  | 'appearance'
   | 'profile'
   | 'newDevice'
   | 'deviceDetail';
@@ -104,6 +106,7 @@ const MODAL_META: Record<ModalKey, { title: string; size: 'modal-sm' | 'modal-md
   admin: { title: 'Panel Administrador — Empresas y Flota', size: 'modal-lg' },
   test: { title: 'Laboratorio de Pruebas / Simulador', size: 'modal-lg' },
   settings: { title: 'Configuración de Mapas, Alertas y Sistema', size: 'modal-lg' },
+  appearance: { title: 'Cambiar Apariencia', size: 'modal-lg' },
   profile: { title: 'Mi Perfil', size: 'modal-md' },
   newDevice: { title: 'Registrar Nueva Moto / Dispositivo', size: 'modal-sm' },
   deviceDetail: { title: 'Detalles del Vehículo', size: 'modal-md' },
@@ -154,6 +157,10 @@ export const App: React.FC = () => {
   const [historyRoute, setHistoryRoute] = useState<RouteResponse | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
 
+  // Estela / ruta en vivo acumulada por dispositivo desde WebSocket
+  const [liveTrails, setLiveTrails] = useState<Record<number, RoutePoint[]>>({});
+  const [clockStr, setClockStr] = useState('');
+
   // Registro rápido de vehículo (modal)
   const [newDevName, setNewDevName] = useState('');
   const [newDevImei, setNewDevImei] = useState('');
@@ -172,7 +179,61 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-ui-style', settings.uiStyle);
-  }, [settings.uiStyle]);
+    document.documentElement.setAttribute('data-layout', settings.layoutPreset);
+    document.documentElement.setAttribute('data-accent', settings.accentColor);
+    document.documentElement.setAttribute('data-glass', settings.glassPanels ? 'on' : 'off');
+  }, [settings.uiStyle, settings.layoutPreset, settings.accentColor, settings.glassPanels]);
+
+  // Reloj en vivo únicamente para los diseños Kiosco y Monitor
+  useEffect(() => {
+    if (settings.layoutPreset !== 'kiosk' && settings.layoutPreset !== 'monitor') {
+      setClockStr('');
+      return;
+    }
+    const updateClock = () => {
+      const now = new Date();
+      setClockStr(
+        now.toLocaleTimeString('es-CO', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: settings.clockFormat === '12h',
+        })
+      );
+    };
+    updateClock();
+    const timer = window.setInterval(updateClock, 1000);
+    return () => window.clearInterval(timer);
+  }, [settings.layoutPreset, settings.clockFormat]);
+
+  // Inicializar primer punto de estela en vivo al cargar dispositivos
+  useEffect(() => {
+    if (devices.length === 0) return;
+    setLiveTrails((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const d of devices) {
+        if (next[d.id] || !d.lastPosition) continue;
+        next[d.id] = [
+          {
+            id: -d.id,
+            deviceId: d.id,
+            lat: d.lastPosition.lat,
+            lng: d.lastPosition.lng,
+            altitude: 0,
+            speedKmh: d.lastPosition.speedKmh,
+            course: d.lastPosition.course,
+            battery: d.lastPosition.battery,
+            ignition: d.lastPosition.ignition,
+            address: d.lastPosition.address,
+            recordedAt: d.lastPosition.recordedAt || new Date().toISOString(),
+          },
+        ];
+        changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [devices]);
 
   // Mantener un dispositivo seleccionado por defecto en el tab de Historial
   useEffect(() => {
@@ -274,8 +335,50 @@ export const App: React.FC = () => {
       try {
         const msg = JSON.parse(evt.data) as { event: string; data: unknown };
         if (msg.event === 'position_update') {
-          const payload = msg.data as { device: Device };
+          const payload = msg.data as { device: Device; position?: RoutePoint };
           setDevices((prev) => prev.map((d) => (d.id === payload.device.id ? payload.device : d)));
+
+          const pt: RoutePoint | null =
+            payload.position && Number.isFinite(payload.position.lat) && Number.isFinite(payload.position.lng)
+              ? payload.position
+              : payload.device.lastPosition
+              ? {
+                  id: Date.now(),
+                  deviceId: payload.device.id,
+                  lat: payload.device.lastPosition.lat,
+                  lng: payload.device.lastPosition.lng,
+                  altitude: 0,
+                  speedKmh: payload.device.lastPosition.speedKmh,
+                  course: payload.device.lastPosition.course,
+                  battery: payload.device.lastPosition.battery,
+                  ignition: payload.device.lastPosition.ignition,
+                  address: payload.device.lastPosition.address,
+                  recordedAt: payload.device.lastPosition.recordedAt || new Date().toISOString(),
+                }
+              : null;
+
+          if (pt) {
+            setLiveTrails((prev) => {
+              const existing = prev[payload.device.id] || [];
+              const last = existing[existing.length - 1];
+              if (last && last.lat === pt.lat && last.lng === pt.lng) {
+                return prev;
+              }
+              const nextArr = [...existing, pt].slice(-150);
+              return { ...prev, [payload.device.id]: nextArr };
+            });
+
+            setHistoryRoute((prev) => {
+              if (!prev || prev.device.id !== payload.device.id) return prev;
+              const last = prev.positions[prev.positions.length - 1];
+              if (last && last.lat === pt.lat && last.lng === pt.lng) return prev;
+              return {
+                ...prev,
+                device: payload.device,
+                positions: [...prev.positions, pt],
+              };
+            });
+          }
         } else if (msg.event === 'device_update') {
           const updated = msg.data as Device;
           setDevices((prev) => {
@@ -312,6 +415,7 @@ export const App: React.FC = () => {
     setNotifications([]);
     setSelectedDeviceId(null);
     setHistoryRoute(null);
+    setLiveTrails({});
     setHistoryDeviceId(0);
     setHiddenDeviceIds(new Set());
     setCollapsedGroups(new Set());
@@ -565,7 +669,19 @@ export const App: React.FC = () => {
   const unreadCount = notifications.filter((n) => !n.isRead).length;
   const onlineCount = devices.filter((d) => d.status === 'online').length;
   const selectedDevice = devices.find((d) => d.id === selectedDeviceId) || null;
-  const leftOffsetPx = leftDockCollapsed ? 40 : 370;
+  const isMonitorLayout = settings.layoutPreset === 'monitor';
+  const isProLayout = settings.layoutPreset === 'pro';
+  const leftOffsetPx = isMonitorLayout
+    ? 50
+    : isProLayout
+    ? leftDockCollapsed
+      ? 90
+      : 434
+    : leftDockCollapsed
+    ? 40
+    : 370;
+  const rightOffsetPx = isMonitorLayout ? (leftDockCollapsed ? 80 : 430) : 80;
+  const hasLiveTrailPoints = Object.values(liveTrails).some((pts) => pts.length > 1);
 
   const getLedClass = (d: Device) => {
     if (d.engineLocked) return 'locked';
@@ -609,18 +725,21 @@ export const App: React.FC = () => {
           devices={visibleMapDevices}
           selectedDeviceId={selectedDeviceId}
           routePoints={historyRoute?.positions}
+          liveTrails={liveTrails}
           mapLayer={settings.mapLayer}
           onChangeMapLayer={(next: MapLayerKey) =>
             setSettings((prev) => ({ ...prev, mapLayer: next }))
           }
           showLabels={settings.showLabelsOnMap}
           showGeofences={settings.showGeofences}
+          showLiveTrail={settings.showLiveTrail}
           showStatusWidget={settings.showStatusWidget}
           autoFollow={settings.autoFollowSelected}
           speedUnit={settings.speedUnit}
           colorBySpeed={historyColorBySpeed}
           stopMinSeconds={historyStopMinSec}
           leftOffsetPx={leftOffsetPx}
+          rightOffsetPx={rightOffsetPx}
           onSelectDevice={(id) => setSelectedDeviceId(id)}
           onToggleLabels={() =>
             setSettings((prev) => ({ ...prev, showLabelsOnMap: !prev.showLabelsOnMap }))
@@ -628,11 +747,89 @@ export const App: React.FC = () => {
           onToggleGeofences={() =>
             setSettings((prev) => ({ ...prev, showGeofences: !prev.showGeofences }))
           }
+          onToggleLiveTrail={() =>
+            setSettings((prev) => ({ ...prev, showLiveTrail: !prev.showLiveTrail }))
+          }
           onToggleStatusWidget={() =>
             setSettings((prev) => ({ ...prev, showStatusWidget: !prev.showStatusWidget }))
           }
         />
       </div>
+
+      {/* Fondo de barra superior completa para el diseño Clásico */}
+      {settings.layoutPreset === 'classic' && <div className="classic-topbar-bg" aria-hidden="true" />}
+
+      {/* Riel vertical de accesos rápidos para el diseño Barra Pro */}
+      {isProLayout && (
+        <nav className="pro-icon-rail" aria-label="Accesos rápidos Pro">
+          <button
+            type="button"
+            className={`pir-btn ${dockTab === 'devices' && !leftDockCollapsed ? 'active' : ''}`}
+            onClick={() => {
+              setDockTab('devices');
+              setLeftDockCollapsed(false);
+            }}
+            title="Dispositivos"
+          >
+            <MapPin size={18} />
+          </button>
+          <button
+            type="button"
+            className={`pir-btn ${dockTab === 'events' && !leftDockCollapsed ? 'active' : ''}`}
+            onClick={() => {
+              setDockTab('events');
+              setLeftDockCollapsed(false);
+            }}
+            title="Eventos"
+          >
+            <Bell size={18} />
+          </button>
+          <button
+            type="button"
+            className={`pir-btn ${dockTab === 'history' && !leftDockCollapsed ? 'active' : ''}`}
+            onClick={() => {
+              setDockTab('history');
+              setLeftDockCollapsed(false);
+            }}
+            title="Historial de rutas"
+          >
+            <Route size={18} />
+          </button>
+          <div className="pir-divider" />
+          <button type="button" className="pir-btn" onClick={() => openModal('alerts')} title="Alertas">
+            <ShieldAlert size={18} />
+          </button>
+          <button type="button" className="pir-btn" onClick={() => openModal('schedules')} title="Bloqueo por hora">
+            <Clock size={18} />
+          </button>
+          <button type="button" className="pir-btn" onClick={() => openModal('commands')} title="Enviar Comando">
+            <Terminal size={18} />
+          </button>
+          {user.role === 'admin' && (
+            <button type="button" className="pir-btn" onClick={() => openModal('admin')} title="Administración">
+              <ShieldCheck size={18} />
+            </button>
+          )}
+          <button type="button" className="pir-btn" onClick={() => openModal('test')} title="Pruebas / Simulador">
+            <FlaskConical size={18} />
+          </button>
+          <div className="pir-spacer" />
+          <button type="button" className="pir-btn" onClick={() => openModal('appearance')} title="Cambiar apariencia">
+            <Palette size={18} />
+          </button>
+          <button type="button" className="pir-btn" onClick={() => openModal('settings')} title="Configuración">
+            <Settings size={18} />
+          </button>
+        </nav>
+      )}
+
+      {/* Reloj flotante en vivo para diseños Kiosco y Monitor */}
+      {clockStr && (
+        <div className="kiosk-clock-pill" aria-label="Hora actual">
+          <Clock size={14} />
+          <strong>{clockStr}</strong>
+        </div>
+      )}
 
       {/* 2. Píldora flotante de marca (arriba izquierda) */}
       <div className={`brand-float-pill ${leftDockCollapsed ? 'compact' : ''}`}>
@@ -673,7 +870,7 @@ export const App: React.FC = () => {
           title="Contraer panel lateral"
           aria-label="Contraer panel lateral"
         >
-          <ChevronLeft size={16} />
+          {isMonitorLayout ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
         </button>
 
         <div className="dock-tabs" role="tablist">
@@ -1123,6 +1320,24 @@ export const App: React.FC = () => {
                 </div>
               </div>
 
+              {hasLiveTrailPoints && (
+                <div className="live-trail-info-bar">
+                  <span>
+                    <i className="status-dot" style={{ background: 'var(--primary)' }} /> Estela en vivo activa
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-xs"
+                    onClick={() => {
+                      setLiveTrails({});
+                      pushToast('Estela en vivo limpiada', 'info');
+                    }}
+                  >
+                    <Trash2 size={12} /> Limpiar estela
+                  </button>
+                </div>
+              )}
+
               {historyRoute && (
                 <div className="history-summary-box">
                   <div className="mini-kpi-grid">
@@ -1172,8 +1387,17 @@ export const App: React.FC = () => {
           title="Abrir panel de flota"
           aria-label="Abrir panel de flota"
         >
-          <ChevronRight size={16} />
-          <span>Panel</span>
+          {isMonitorLayout ? (
+            <>
+              <ChevronLeft size={16} />
+              <span>Panel</span>
+            </>
+          ) : (
+            <>
+              <ChevronRight size={16} />
+              <span>Panel</span>
+            </>
+          )}
         </button>
       )}
 
@@ -1237,6 +1461,16 @@ export const App: React.FC = () => {
           aria-label="Configuración"
         >
           <Settings size={17} />
+        </button>
+
+        <button
+          type="button"
+          className="float-icon-btn"
+          onClick={() => openModal('appearance')}
+          title="Cambiar apariencia y diseño"
+          aria-label="Cambiar apariencia"
+        >
+          <Palette size={17} />
         </button>
 
         <button
@@ -1545,8 +1779,9 @@ export const App: React.FC = () => {
                 />
               )}
 
-              {activeModal === 'settings' && (
+              {(activeModal === 'settings' || activeModal === 'appearance') && (
                 <SettingsPanel
+                  initialSubTab={activeModal === 'appearance' ? 'appearance' : 'main'}
                   user={user}
                   theme={theme}
                   settings={settings}

@@ -125,15 +125,25 @@ export const MAP_LAYERS: Record<MapLayerKey, MapLayerConfig> = {
 
 export const MAP_LAYER_LIST: MapLayerConfig[] = Object.values(MAP_LAYERS);
 
+export type LayoutPresetKey = 'basic' | 'pro' | 'classic' | 'kiosk' | 'monitor';
+export type AccentColorKey = 'blue' | 'emerald' | 'cyan' | 'indigo' | 'amber';
+
+const VALID_LAYOUT_PRESETS: LayoutPresetKey[] = ['basic', 'pro', 'classic', 'kiosk', 'monitor'];
+const VALID_ACCENT_COLORS: AccentColorKey[] = ['blue', 'emerald', 'cyan', 'indigo', 'amber'];
+
 export interface AppSettings {
   mapLayer: MapLayerKey;
   showLabelsOnMap: boolean;
   showGeofences: boolean;
+  showLiveTrail: boolean;
   autoFollowSelected: boolean;
   showStatusWidget: boolean;
   showMapHud: boolean;
   showQuickCardActions: boolean;
   uiStyle: 'modern' | 'classic' | 'compact';
+  layoutPreset: LayoutPresetKey;
+  accentColor: AccentColorKey;
+  glassPanels: boolean;
   speedUnit: 'kmh' | 'mph';
   altitudeUnit: 'm' | 'ft';
   volumeUnit: 'l' | 'gal';
@@ -150,11 +160,15 @@ export const DEFAULT_SETTINGS: AppSettings = {
   mapLayer: 'google_hybrid',
   showLabelsOnMap: true,
   showGeofences: true,
+  showLiveTrail: true,
   autoFollowSelected: true,
   showStatusWidget: true,
   showMapHud: true,
   showQuickCardActions: true,
   uiStyle: 'modern',
+  layoutPreset: 'basic',
+  accentColor: 'blue',
+  glassPanels: true,
   speedUnit: 'kmh',
   altitudeUnit: 'm',
   volumeUnit: 'l',
@@ -174,10 +188,20 @@ export function loadSettings(): AppSettings {
       parsed.mapLayer && parsed.mapLayer in MAP_LAYERS
         ? parsed.mapLayer
         : DEFAULT_SETTINGS.mapLayer;
+    const layoutPreset =
+      parsed.layoutPreset && VALID_LAYOUT_PRESETS.includes(parsed.layoutPreset)
+        ? parsed.layoutPreset
+        : DEFAULT_SETTINGS.layoutPreset;
+    const accentColor =
+      parsed.accentColor && VALID_ACCENT_COLORS.includes(parsed.accentColor)
+        ? parsed.accentColor
+        : DEFAULT_SETTINGS.accentColor;
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
       mapLayer: layer,
+      layoutPreset,
+      accentColor,
       speedUnit: parsed.speedUnit === 'mph' ? 'mph' : 'kmh',
     };
   } catch {

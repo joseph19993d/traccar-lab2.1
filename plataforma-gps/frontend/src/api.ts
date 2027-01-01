@@ -204,6 +204,15 @@ export const api = {
       }
     ),
   commands: (deviceId: number) => request<CommandLog[]>(`/devices/${deviceId}/commands`),
+  sendCommand: (
+    deviceId: number,
+    type: 'engineStop' | 'engineResume' | 'engineStart' | 'custom',
+    data?: string
+  ) =>
+    request<CommandLog>(`/devices/${deviceId}/commands`, {
+      method: 'POST',
+      body: JSON.stringify(data ? { type, data } : { type }),
+    }),
 
   // Routes
   route: (deviceId: number, from?: string, to?: string) => {
@@ -266,12 +275,43 @@ export const api = {
     request<void>(`/devices/${deviceId}/lock-schedules/${scheduleId}`, { method: 'DELETE' }),
 
   // Alarms & Notifications
+  allAlarms: () => request<AlarmRule[]>('/alarms'),
+  createAlarmsBulk: (payload: {
+    deviceIds: number[];
+    name: string;
+    type: AlarmType;
+    thresholdValue?: number | null;
+    enabled?: boolean;
+    notifyWeb?: boolean;
+    notifyPush?: boolean;
+  }) =>
+    request<AlarmRule[]>('/alarms/bulk', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   alarms: (deviceId: number) => request<AlarmRule[]>(`/devices/${deviceId}/alarms`),
+  createAlarm: (
+    deviceId: number,
+    payload: {
+      name?: string | null;
+      type: AlarmType;
+      thresholdValue?: number | null;
+      enabled?: boolean;
+      notifyWeb?: boolean;
+      notifyPush?: boolean;
+    }
+  ) =>
+    request<AlarmRule>(`/devices/${deviceId}/alarms`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   updateAlarm: (deviceId: number, alarmId: number, payload: Partial<AlarmRule>) =>
     request<AlarmRule>(`/devices/${deviceId}/alarms/${alarmId}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
+  deleteAlarm: (deviceId: number, alarmId: number) =>
+    request<void>(`/devices/${deviceId}/alarms/${alarmId}`, { method: 'DELETE' }),
   notifications: (unreadOnly = false) =>
     request<AppNotification[]>(`/notifications${unreadOnly ? '?unread=true' : ''}`),
   markNotificationRead: (id: number) =>

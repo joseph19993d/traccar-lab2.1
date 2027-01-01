@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
 import {
   Bell,
+  Building2,
   Check,
   Globe,
+  LayoutGrid,
   Layers,
-  Moon,
+  Palette,
   RotateCcw,
   Save,
   Settings,
-  Shield,
-  Sun,
+  Sliders,
+  UserCircle,
   Volume2,
 } from 'lucide-react';
 import { api } from '../api';
@@ -20,6 +22,8 @@ import {
   playAlertBeep,
 } from '../mapLayers';
 import { User } from '../types';
+
+type SettingsTab = 'main' | 'maps' | 'alerts' | 'appearance' | 'widgets' | 'account';
 
 interface Props {
   user: User;
@@ -44,6 +48,24 @@ const TIMEZONES = [
   'UTC',
 ];
 
+const SwitchRow: React.FC<{
+  title: string;
+  description: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}> = ({ title, description, checked, onChange }) => (
+  <label className="toggle-row">
+    <span>
+      <strong>{title}</strong>
+      <small className="text-muted">{description}</small>
+    </span>
+    <span className="switch">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span className="switch-slider" />
+    </span>
+  </label>
+);
+
 export const SettingsPanel: React.FC<Props> = ({
   user,
   theme,
@@ -53,6 +75,7 @@ export const SettingsPanel: React.FC<Props> = ({
   onUserUpdated,
   onFeedback,
 }) => {
+  const [subTab, setSubTab] = useState<SettingsTab>('main');
   const [timezone, setTimezone] = useState(user.timezone || 'America/Bogota');
   const [savingTz, setSavingTz] = useState(false);
 
@@ -84,9 +107,9 @@ export const SettingsPanel: React.FC<Props> = ({
         <div className="flex-row">
           <Settings size={22} color="#3b82f6" />
           <div>
-            <h2>Configuración de la Plataforma</h2>
+            <h2>Configuración</h2>
             <span className="text-muted">
-              Personaliza el tipo de mapa, unidades, alertas y seguridad de motor
+              Unidades, mapas, alertas, apariencia y widgets de tu plataforma
             </span>
           </div>
         </div>
@@ -95,223 +118,353 @@ export const SettingsPanel: React.FC<Props> = ({
         </button>
       </div>
 
-      {/* 1. Selector completo de mapas */}
-      <div className="card mb-12">
-        <div className="flex-between mb-12">
-          <div className="flex-row">
-            <Layers size={18} color="#3b82f6" />
-            <h3>Tipo de Mapa por Defecto</h3>
-          </div>
-          <span className="badge badge-blue">
-            Activo: {MAP_LAYER_LIST.find((m) => m.key === settings.mapLayer)?.label}
-          </span>
-        </div>
+      <div className="settings-shell">
+        {/* Sub-navegación vertical estilo TrackeraX */}
+        <aside className="settings-nav">
+          <button
+            type="button"
+            className={`settings-nav-item ${subTab === 'main' ? 'active' : ''}`}
+            onClick={() => setSubTab('main')}
+          >
+            <Sliders size={16} /> Principal
+          </button>
+          <button
+            type="button"
+            className={`settings-nav-item ${subTab === 'maps' ? 'active' : ''}`}
+            onClick={() => setSubTab('maps')}
+          >
+            <Layers size={16} /> Mapas
+          </button>
+          <button
+            type="button"
+            className={`settings-nav-item ${subTab === 'alerts' ? 'active' : ''}`}
+            onClick={() => setSubTab('alerts')}
+          >
+            <Bell size={16} /> Alertas y Sonido
+          </button>
+          <button
+            type="button"
+            className={`settings-nav-item ${subTab === 'appearance' ? 'active' : ''}`}
+            onClick={() => setSubTab('appearance')}
+          >
+            <Palette size={16} /> Apariencia
+          </button>
+          <button
+            type="button"
+            className={`settings-nav-item ${subTab === 'widgets' ? 'active' : ''}`}
+            onClick={() => setSubTab('widgets')}
+          >
+            <LayoutGrid size={16} /> Widgets / Panel
+          </button>
+          <button
+            type="button"
+            className={`settings-nav-item ${subTab === 'account' ? 'active' : ''}`}
+            onClick={() => setSubTab('account')}
+          >
+            <UserCircle size={16} /> Cuenta / Empresa
+          </button>
+        </aside>
 
-        <div className="map-choice-grid">
-          {MAP_LAYER_LIST.map((layer) => {
-            const active = settings.mapLayer === layer.key;
-            return (
-              <button
-                key={layer.key}
-                type="button"
-                className={`map-choice-card ${active ? 'active' : ''}`}
-                onClick={() => {
-                  update('mapLayer', layer.key);
-                  onFeedback(`Mapa cambiado a ${layer.label}`, 'info');
-                }}
-              >
-                <div className="flex-between" style={{ width: '100%' }}>
-                  <strong>{layer.label}</strong>
-                  {active && <Check size={15} color="var(--primary)" />}
+        {/* Contenido de la sub-pestaña */}
+        <div className="settings-content">
+          {subTab === 'main' && (
+            <div className="card">
+              <h3 className="mb-12">Preferencias Principales</h3>
+              <div className="form-grid">
+                <div>
+                  <label className="field-label">Unidad de distancia / velocidad</label>
+                  <select
+                    value={settings.speedUnit}
+                    onChange={(e) => update('speedUnit', e.target.value as 'kmh' | 'mph')}
+                  >
+                    <option value="kmh">Kilómetros (km / km/h)</option>
+                    <option value="mph">Millas (mi / mph)</option>
+                  </select>
                 </div>
-                <span className="text-muted" style={{ fontSize: '0.78rem', textAlign: 'left' }}>
-                  {layer.description}
+                <div>
+                  <label className="field-label">Unidad de capacidad</label>
+                  <select
+                    value={settings.volumeUnit}
+                    onChange={(e) => update('volumeUnit', e.target.value as 'l' | 'gal')}
+                  >
+                    <option value="l">Litros (L)</option>
+                    <option value="gal">Galones (gal)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="field-label">Unidad de altitud</label>
+                  <select
+                    value={settings.altitudeUnit}
+                    onChange={(e) => update('altitudeUnit', e.target.value as 'm' | 'ft')}
+                  >
+                    <option value="m">Metros (m)</option>
+                    <option value="ft">Pies (ft)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="field-label">Formato de fecha</label>
+                  <select
+                    value={settings.dateFormat}
+                    onChange={(e) =>
+                      update('dateFormat', e.target.value as 'dd-mm-yyyy' | 'yyyy-mm-dd')
+                    }
+                  >
+                    <option value="dd-mm-yyyy">dd-mm-yyyy (31-12-2026)</option>
+                    <option value="yyyy-mm-dd">yyyy-mm-dd (2026-12-31)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="field-label">Formato de reloj</label>
+                  <select
+                    value={settings.clockFormat}
+                    onChange={(e) => update('clockFormat', e.target.value as '24h' | '12h')}
+                  >
+                    <option value="24h">Reloj de 24 horas</option>
+                    <option value="12h">Reloj de 12 horas (AM/PM)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 14, marginTop: 16 }}>
+                <label className="field-label flex-row" style={{ gap: 6 }}>
+                  <Globe size={14} /> Zona horaria de tu cuenta (guardada en servidor PostgreSQL)
+                </label>
+                <div className="flex-row">
+                  <select
+                    value={timezone}
+                    onChange={(e) => setTimezone(e.target.value)}
+                    style={{ maxWidth: 320 }}
+                  >
+                    {TIMEZONES.map((tz) => (
+                      <option key={tz} value={tz}>
+                        {tz}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={savingTz}
+                    className="btn btn-primary btn-sm"
+                    onClick={() => void handleSaveTimezone()}
+                  >
+                    <Save size={14} /> Guardar zona horaria
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {subTab === 'maps' && (
+            <div className="card">
+              <div className="flex-between mb-12">
+                <h3>Tipo de Mapa por Defecto</h3>
+                <span className="badge badge-blue">
+                  Activo: {MAP_LAYER_LIST.find((m) => m.key === settings.mapLayer)?.label}
                 </span>
-                <div className="flex-row" style={{ gap: 6, marginTop: 4 }}>
-                  <span className="badge badge-company">{layer.provider}</span>
-                  {layer.isDefault && <span className="badge badge-green">Por defecto</span>}
+              </div>
+
+              <div className="map-choice-grid">
+                {MAP_LAYER_LIST.map((layer) => {
+                  const active = settings.mapLayer === layer.key;
+                  return (
+                    <button
+                      key={layer.key}
+                      type="button"
+                      className={`map-choice-card ${active ? 'active' : ''}`}
+                      onClick={() => {
+                        update('mapLayer', layer.key);
+                        onFeedback(`Mapa cambiado a ${layer.label}`, 'info');
+                      }}
+                    >
+                      <div className="flex-between" style={{ width: '100%' }}>
+                        <strong>{layer.label}</strong>
+                        {active && <Check size={15} color="var(--primary)" />}
+                      </div>
+                      <span className="text-muted" style={{ fontSize: '0.78rem', textAlign: 'left' }}>
+                        {layer.description}
+                      </span>
+                      <div className="flex-row" style={{ gap: 6, marginTop: 4 }}>
+                        <span className="badge badge-company">{layer.provider}</span>
+                        {layer.isDefault && <span className="badge badge-green">Por defecto</span>}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {subTab === 'alerts' && (
+            <div className="card">
+              <h3 className="mb-12">Alertas, Notificaciones y Seguridad de Motor</h3>
+              <div className="stack" style={{ gap: 10 }}>
+                <SwitchRow
+                  title="Notificaciones emergentes (Toast)"
+                  description="Muestra avisos en vivo en la esquina inferior al recibir alertas."
+                  checked={settings.showToasts}
+                  onChange={(v) => update('showToasts', v)}
+                />
+                <SwitchRow
+                  title="Sonido en alertas críticas"
+                  description="Reproduce un tono breve para SOS, corte de energía o robo."
+                  checked={settings.soundAlerts}
+                  onChange={(v) => update('soundAlerts', v)}
+                />
+                <div>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-xs"
+                    onClick={() => {
+                      playAlertBeep();
+                      onFeedback('Tono de prueba reproducido', 'info');
+                    }}
+                  >
+                    <Volume2 size={13} /> Probar sonido de alarma
+                  </button>
                 </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+                <SwitchRow
+                  title="Confirmar antes de bloquear / apagar motor"
+                  description="Pide confirmación para evitar cortes accidentales."
+                  checked={settings.confirmBeforeLock}
+                  onChange={(v) => update('confirmBeforeLock', v)}
+                />
+              </div>
+            </div>
+          )}
 
-      <div className="settings-grid">
-        {/* 2. Apariencia y Unidades */}
-        <div className="card">
-          <div className="flex-row mb-12">
-            {theme === 'dark' ? <Moon size={18} color="#38bdf8" /> : <Sun size={18} color="#f59e0b" />}
-            <h3>Apariencia y Unidades</h3>
-          </div>
+          {subTab === 'appearance' && (
+            <div className="card">
+              <h3 className="mb-12">Cambiar Apariencia</h3>
+              <p className="text-muted mb-12">
+                Elige el tema y la densidad visual de la plataforma. Se aplica al instante.
+              </p>
 
-          <div className="stack" style={{ gap: 12 }}>
-            <div>
-              <label className="field-label">Tema visual</label>
-              <div className="flex-row">
+              <div className="appearance-cards mb-12">
                 <button
                   type="button"
-                  className={`btn btn-sm ${theme === 'light' ? 'btn-primary' : 'btn-outline'}`}
+                  className={`appearance-card ${theme === 'light' ? 'active' : ''}`}
                   onClick={() => onChangeTheme('light')}
                 >
-                  <Sun size={14} /> Claro Clásico
+                  <div className="app-preview light-prev" />
+                  <strong>Claro Clásico (TrackeraX)</strong>
+                  <span className="text-muted">Ideal para uso diario con alta luz</span>
                 </button>
                 <button
                   type="button"
-                  className={`btn btn-sm ${theme === 'dark' ? 'btn-primary' : 'btn-outline'}`}
+                  className={`appearance-card ${theme === 'dark' ? 'active' : ''}`}
                   onClick={() => onChangeTheme('dark')}
                 >
-                  <Moon size={14} /> Oscuro OLED 2027
+                  <div className="app-preview dark-prev" />
+                  <strong>Oscuro OLED 2027</strong>
+                  <span className="text-muted">Centro de monitoreo nocturno</span>
                 </button>
               </div>
-            </div>
 
-            <div>
-              <label className="field-label">Unidad de velocidad</label>
-              <select
-                value={settings.speedUnit}
-                onChange={(e) => update('speedUnit', e.target.value as 'kmh' | 'mph')}
-              >
-                <option value="kmh">Kilómetros por hora (km/h)</option>
-                <option value="mph">Millas por hora (mph)</option>
-              </select>
-            </div>
-
-            <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }}>
-              <label className="field-label flex-row" style={{ gap: 6 }}>
-                <Globe size={13} /> Zona horaria de tu cuenta (guardada en servidor)
-              </label>
+              <label className="field-label">Densidad de interfaz</label>
               <div className="flex-row">
-                <select
-                  value={timezone}
-                  onChange={(e) => setTimezone(e.target.value)}
-                  style={{ flex: 1 }}
-                >
-                  {TIMEZONES.map((tz) => (
-                    <option key={tz} value={tz}>
-                      {tz}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  disabled={savingTz}
-                  className="btn btn-primary btn-sm"
-                  onClick={() => void handleSaveTimezone()}
-                >
-                  <Save size={14} /> Guardar
-                </button>
+                {(
+                  [
+                    ['modern', 'Moderno'],
+                    ['classic', 'Clásico'],
+                    ['compact', 'Compacto'],
+                  ] as const
+                ).map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    className={`btn btn-sm ${settings.uiStyle === val ? 'btn-primary' : 'btn-outline'}`}
+                    onClick={() => update('uiStyle', val)}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
             </div>
-          </div>
-        </div>
+          )}
 
-        {/* 3. Visualización del Mapa */}
-        <div className="card">
-          <div className="flex-row mb-12">
-            <Layers size={18} color="#10b981" />
-            <h3>Visualización en el Mapa</h3>
-          </div>
-
-          <div className="stack" style={{ gap: 10 }}>
-            <label className="toggle-row">
-              <span>
-                <strong>Mostrar placas en marcadores</strong>
-                <small className="text-muted">Muestra la placa o nombre debajo de cada moto.</small>
-              </span>
-              <input
-                type="checkbox"
-                checked={settings.showLabelsOnMap}
-                onChange={(e) => update('showLabelsOnMap', e.target.checked)}
-              />
-            </label>
-
-            <label className="toggle-row">
-              <span>
-                <strong>Mostrar geocercas</strong>
-                <small className="text-muted">Dibuja el perímetro circular de seguridad en el mapa.</small>
-              </span>
-              <input
-                type="checkbox"
-                checked={settings.showGeofences}
-                onChange={(e) => update('showGeofences', e.target.checked)}
-              />
-            </label>
-
-            <label className="toggle-row">
-              <span>
-                <strong>Auto-seguir vehículo seleccionado</strong>
-                <small className="text-muted">Centra la cámara automáticamente al cambiar de moto.</small>
-              </span>
-              <input
-                type="checkbox"
-                checked={settings.autoFollowSelected}
-                onChange={(e) => update('autoFollowSelected', e.target.checked)}
-              />
-            </label>
-          </div>
-        </div>
-
-        {/* 4. Alertas y Seguridad de Motor */}
-        <div className="card">
-          <div className="flex-row mb-12">
-            <Shield size={18} color="#ef4444" />
-            <h3>Alertas y Seguridad</h3>
-          </div>
-
-          <div className="stack" style={{ gap: 10 }}>
-            <label className="toggle-row">
-              <span>
-                <strong>Notificaciones emergentes (Toast)</strong>
-                <small className="text-muted">Muestra avisos en pantalla al llegar eventos en vivo.</small>
-              </span>
-              <input
-                type="checkbox"
-                checked={settings.showToasts}
-                onChange={(e) => update('showToasts', e.target.checked)}
-              />
-            </label>
-
-            <label className="toggle-row">
-              <span>
-                <strong>Sonido en alertas críticas</strong>
-                <small className="text-muted">Reproduce un tono breve para SOS, corte o robo.</small>
-              </span>
-              <input
-                type="checkbox"
-                checked={settings.soundAlerts}
-                onChange={(e) => update('soundAlerts', e.target.checked)}
-              />
-            </label>
-
-            <div className="flex-row">
-              <button
-                type="button"
-                className="btn btn-outline btn-xs"
-                onClick={() => {
-                  playAlertBeep();
-                  onFeedback('Tono de prueba reproducido', 'info');
-                }}
-              >
-                <Volume2 size={13} /> Probar sonido
-              </button>
-              <span className="text-muted" style={{ fontSize: '0.76rem' }}>
-                <Bell size={12} style={{ verticalAlign: 'middle' }} /> Usado en alarmas críticas
-              </span>
+          {subTab === 'widgets' && (
+            <div className="card">
+              <h3 className="mb-12">Widgets Visibles en el Mapa y Panel</h3>
+              <div className="stack" style={{ gap: 10 }}>
+                <SwitchRow
+                  title="Widget de estados de flota en el mapa"
+                  description="Muestra el recuadro flotante con Total, En Movimiento, Detenido, Bloqueado y Desconectado."
+                  checked={settings.showStatusWidget}
+                  onChange={(v) => update('showStatusWidget', v)}
+                />
+                <SwitchRow
+                  title="Barra HUD inferior sobre el mapa"
+                  description="Telemetría rápida y botones de Bloquear / Encender al seleccionar un vehículo."
+                  checked={settings.showMapHud}
+                  onChange={(v) => update('showMapHud', v)}
+                />
+                <SwitchRow
+                  title="Botones rápidos en tarjetas de vehículos"
+                  description="Muestra Bloquear y Encender directamente en la lista lateral."
+                  checked={settings.showQuickCardActions}
+                  onChange={(v) => update('showQuickCardActions', v)}
+                />
+                <SwitchRow
+                  title="Mostrar placas en marcadores del mapa"
+                  description="Etiqueta flotante con la placa o nombre debajo de cada vehículo."
+                  checked={settings.showLabelsOnMap}
+                  onChange={(v) => update('showLabelsOnMap', v)}
+                />
+                <SwitchRow
+                  title="Mostrar geocercas"
+                  description="Dibuja el círculo de zona segura del vehículo seleccionado."
+                  checked={settings.showGeofences}
+                  onChange={(v) => update('showGeofences', v)}
+                />
+                <SwitchRow
+                  title="Auto-seguir vehículo seleccionado"
+                  description="Centra la cámara automáticamente al elegir un vehículo."
+                  checked={settings.autoFollowSelected}
+                  onChange={(v) => update('autoFollowSelected', v)}
+                />
+              </div>
             </div>
+          )}
 
-            <label className="toggle-row">
-              <span>
-                <strong>Confirmar antes de bloquear / apagar motor</strong>
-                <small className="text-muted">Pide confirmación para evitar cortes accidentales.</small>
-              </span>
-              <input
-                type="checkbox"
-                checked={settings.confirmBeforeLock}
-                onChange={(e) => update('confirmBeforeLock', e.target.checked)}
-              />
-            </label>
-          </div>
+          {subTab === 'account' && (
+            <div className="card">
+              <h3 className="mb-12">Resumen de Cliente y Empresa</h3>
+              <div className="form-grid">
+                <div>
+                  <label className="field-label">Nombre</label>
+                  <input value={user.name} disabled />
+                </div>
+                <div>
+                  <label className="field-label">Correo</label>
+                  <input value={user.email} disabled />
+                </div>
+                <div>
+                  <label className="field-label">Teléfono</label>
+                  <input value={user.phone || 'Sin registrar'} disabled />
+                </div>
+                <div>
+                  <label className="field-label">Rol</label>
+                  <input
+                    value={user.role === 'admin' ? 'Administrador Global' : 'Cliente / Dueño'}
+                    disabled
+                  />
+                </div>
+                <div>
+                  <label className="field-label flex-row" style={{ gap: 5 }}>
+                    <Building2 size={13} /> Empresa asignada
+                  </label>
+                  <input value={user.companyName || 'Flota Personal / Global'} disabled />
+                </div>
+                <div>
+                  <label className="field-label">Zona horaria activa</label>
+                  <input value={user.timezone} disabled />
+                </div>
+              </div>
+              <p className="text-muted mt-12">
+                Para editar tu nombre, teléfono o contraseña usa la sección <strong>Mi perfil</strong> en el menú lateral.
+              </p>
+            </div>
+          )}
         </div>
       </div>
     </div>

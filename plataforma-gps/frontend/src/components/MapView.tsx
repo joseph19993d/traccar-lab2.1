@@ -25,8 +25,25 @@ interface Props {
   showGeofences?: boolean;
   autoFollow?: boolean;
   speedUnit?: 'kmh' | 'mph';
+  colorBySpeed?: boolean;
+  stopMinSeconds?: number;
   onSelectDevice: (id: number) => void;
   onQuickToggleLock?: (device: Device) => void;
+}
+
+function segmentColorBySpeed(speedKmh: number): string {
+  if (speedKmh > 70) return '#ef4444';
+  if (speedKmh >= 40) return '#f59e0b';
+  return '#10b981';
+}
+
+function formatStopDuration(sec: number): string {
+  if (sec < 60) return `${Math.round(sec)} s`;
+  const mins = Math.floor(sec / 60);
+  if (mins < 60) return `${mins} min`;
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return `${hrs}h ${rem}m`;
 }
 
 export const MapView: React.FC<Props> = ({
@@ -39,6 +56,8 @@ export const MapView: React.FC<Props> = ({
   showGeofences = true,
   autoFollow = true,
   speedUnit = 'kmh',
+  colorBySpeed = true,
+  stopMinSeconds = 180,
   onSelectDevice,
   onQuickToggleLock,
 }) => {
@@ -237,18 +256,77 @@ export const MapView: React.FC<Props> = ({
 
     if (routePoints && routePoints.length > 1) {
       const latLngs: L.LatLngExpression[] = routePoints.map((p) => [p.lat, p.lng]);
-      const line = L.polyline(latLngs, { color: '#38bdf8', weight: 4, opacity: 0.9 }).addTo(group);
+      let boundsLayer: L.Layer;
+
+      if (colorBySpeed) {
+        const segGroup = L.layerGroup().addTo(group);
+        for (let i = 0; i < routePoints.length - 1; i++) {
+          const p1 = routePoints[i];
+          const p2 = routePoints[i + 1];
+          const segSpeed = Math.max(p1.speedKmh, p2.speedKmh);
+          L.polyline(
+            [
+              [p1.lat, p1.lng],
+              [p2.lat, p2.lng],
+            ],
+            { color: segmentColorBySpeed(segSpeed), weight: 5, opacity: 0.92 }
+          )
+            .bindTooltip(`${formatSpeed(segSpeed, speedUnit)}`, { sticky: true })
+            .addTo(segGroup);
+        }
+        boundsLayer = L.polyline(latLngs);
+      } else {
+        boundsLayer = L.polyline(latLngs, { color: '#38bdf8', weight: 4, opacity: 0.9 }).addTo(group);
+      }
+
+      // Detección de paradas (speedKmh <= 2 durante >= stopMinSeconds)
+      if (stopMinSeconds > 0) {
+        let stopStartIdx: number | null = null;
+        for (let i = 0; i < routePoints.length; i++) {
+          const isStopped = routePoints[i].speedKmh <= 2;
+          const isLast = i === routePoints.length - 1;
+          if (isStopped && stopStartIdx === null) {
+            stopStartIdx = i;
+          }
+          if ((!isStopped || isLast) && stopStartIdx !== null) {
+            const endIdx = isStopped ? i : i - 1;
+            const startMs = Date.parse(routePoints[stopStartIdx].recordedAt);
+            const endMs = Date.parse(routePoints[endIdx].recordedAt);
+            const durSec = Number.isFinite(startMs) && Number.isFinite(endMs) ? (endMs - startMs) / 1000 : 0;
+            if (durSec >= stopMinSeconds || (endIdx === stopStartIdx && stopMinSeconds <= 10)) {
+              const sp = routePoints[stopStartIdx];
+              const stopIcon = L.divIcon({
+                className: 'stop-marker-wrap',
+                html: `<div class="stop-marker">P</div>`,
+                iconSize: [24, 24],
+                iconAnchor: [12, 12],
+              });
+              L.marker([sp.lat, sp.lng], { icon: stopIcon })
+                .bindPopup(
+                  `<div style="color:#0f172a;font-family:sans-serif;font-size:0.82rem">
+                    <strong>Parada detectada</strong><br/>
+                    Duración: <b>${formatStopDuration(durSec)}</b><br/>
+                    ${sp.address ? escapeHtml(sp.address) : `${sp.lat.toFixed(5)}, ${sp.lng.toFixed(5)}`}
+                  </div>`
+                )
+                .addTo(group);
+            }
+            stopStartIdx = null;
+          }
+        }
+      }
+
       L.circleMarker(latLngs[0], { radius: 7, color: '#fff', fillColor: '#10b981', fillOpacity: 1 })
         .bindTooltip('Inicio de ruta')
         .addTo(group);
       L.circleMarker(latLngs[latLngs.length - 1], { radius: 7, color: '#fff', fillColor: '#ef4444', fillOpacity: 1 })
         .bindTooltip('Fin de ruta')
         .addTo(group);
-      map.fitBounds(line.getBounds(), { padding: [45, 45] });
+      map.fitBounds((boundsLayer as L.Polyline).getBounds(), { padding: [45, 45] });
     } else if (autoFollow && selected?.lastPosition) {
       map.panTo([selected.lastPosition.lat, selected.lastPosition.lng], { animate: true });
     }
-  }, [selectedDeviceId, routePoints, showGeofences, autoFollow, devices.length]);
+  }, [selectedDeviceId, routePoints, showGeofences, autoFollow, colorBySpeed, stopMinSeconds, speedUnit, devices.length]);
 
   return (
     <div className={`map-container-wrap ${activeConfig.darkFilter ? 'map-dark-tiles' : ''}`}>

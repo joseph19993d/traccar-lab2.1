@@ -20,6 +20,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sun,
+  Terminal,
   Unlock,
   UserCircle,
   Zap,
@@ -34,6 +35,7 @@ import {
 } from './api';
 import { AdminPanel } from './components/AdminPanel';
 import { AlarmsPanel } from './components/AlarmsPanel';
+import { CommandsPanel } from './components/CommandsPanel';
 import { DeviceDetailDrawer } from './components/DeviceDetailDrawer';
 import { LockSchedulePanel } from './components/LockSchedulePanel';
 import { LoginPage } from './components/LoginPage';
@@ -52,8 +54,17 @@ import {
 } from './mapLayers';
 import { AppNotification, Company, Device, User } from './types';
 
-type TabKey = 'map' | 'routes' | 'schedules' | 'alarms' | 'admin' | 'test' | 'settings' | 'profile';
-type StatusFilter = 'all' | 'active' | 'locked';
+type TabKey =
+  | 'map'
+  | 'routes'
+  | 'schedules'
+  | 'alarms'
+  | 'commands'
+  | 'admin'
+  | 'test'
+  | 'settings'
+  | 'profile';
+type StatusFilter = 'all' | 'active' | 'moving' | 'stopped' | 'locked' | 'pending' | 'offline';
 type ThemeMode = 'dark' | 'light';
 
 interface ToastItem {
@@ -91,6 +102,7 @@ export const App: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [companyFilter, setCompanyFilter] = useState<string>('');
+  const [statusWidgetCollapsed, setStatusWidgetCollapsed] = useState(false);
 
   // Registro rápido de vehículo
   const [showNewDevice, setShowNewDevice] = useState(false);
@@ -100,11 +112,15 @@ export const App: React.FC = () => {
   const [newDevCompanyId, setNewDevCompanyId] = useState('');
   const toastSeq = useRef(0);
 
-  // Aplicar tema Dual 2027 (Oscuro OLED / Claro Familiar)
+  // Aplicar tema Dual 2027 (Oscuro OLED / Claro Familiar) y densidad UI
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem(THEME_KEY, theme);
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-ui-style', settings.uiStyle);
+  }, [settings.uiStyle]);
 
   const pushToast = useCallback(
     (message: string, severity: 'info' | 'warning' | 'critical' = 'info') => {
@@ -285,14 +301,39 @@ export const App: React.FC = () => {
     const q = searchQuery.trim().toLowerCase();
     return devices.filter((d) => {
       if (companyFilter && String(d.companyId ?? '') !== companyFilter) return false;
+      const spd = d.lastPosition?.speedKmh ?? 0;
       if (statusFilter === 'active' && d.engineLocked) return false;
+      if (statusFilter === 'moving' && (d.engineLocked || d.status !== 'online' || spd <= 0)) return false;
+      if (statusFilter === 'stopped' && (d.engineLocked || d.status !== 'online' || spd > 0)) return false;
       if (statusFilter === 'locked' && !d.engineLocked && !d.pendingLock) return false;
+      if (statusFilter === 'pending' && !d.pendingLock) return false;
+      if (statusFilter === 'offline' && d.status === 'online') return false;
       if (!q) return true;
       return [d.name, d.plate, d.uniqueId, d.ownerName, d.companyName]
         .filter(Boolean)
         .some((field) => String(field).toLowerCase().includes(q));
     });
   }, [devices, searchQuery, statusFilter, companyFilter]);
+
+  const fleetCounts = useMemo(() => {
+    let moving = 0;
+    let stopped = 0;
+    let locked = 0;
+    let pending = 0;
+    let offline = 0;
+    for (const d of devices) {
+      if (d.engineLocked) locked += 1;
+      if (d.pendingLock) pending += 1;
+      if (d.status !== 'online') {
+        offline += 1;
+      } else if (!d.engineLocked && (d.lastPosition?.speedKmh ?? 0) > 0) {
+        moving += 1;
+      } else if (!d.engineLocked) {
+        stopped += 1;
+      }
+    }
+    return { total: devices.length, moving, stopped, locked, pending, offline };
+  }, [devices]);
 
   if (!user || !token) {
     return (
@@ -363,8 +404,15 @@ export const App: React.FC = () => {
             className={`nav-item ${tab === 'alarms' ? 'active' : ''}`}
             onClick={() => setTab('alarms')}
           >
-            <span className="nav-item-left"><Bell size={17} /> Alarmas y alertas</span>
+            <span className="nav-item-left"><Bell size={17} /> Alertas y eventos</span>
             {unreadCount > 0 && <span className="badge badge-red">{unreadCount}</span>}
+          </button>
+          <button
+            type="button"
+            className={`nav-item ${tab === 'commands' ? 'active' : ''}`}
+            onClick={() => setTab('commands')}
+          >
+            <span className="nav-item-left"><Terminal size={17} /> Enviar Comando</span>
           </button>
           {user.role === 'admin' && (
             <button
@@ -427,7 +475,8 @@ export const App: React.FC = () => {
               {tab === 'map' && 'Monitoreo GPS en Tiempo Real'}
               {tab === 'routes' && 'Historial de Rutas y Exportación'}
               {tab === 'schedules' && 'Bloqueo Automático Programado por Hora'}
-              {tab === 'alarms' && 'Alarmas y Centro de Notificaciones'}
+              {tab === 'alarms' && 'Centro de Alertas y Eventos'}
+              {tab === 'commands' && 'Enviar Comando GPRS y Plantillas'}
               {tab === 'admin' && 'Panel Administrador — Empresas y Flota'}
               {tab === 'test' && 'Sandbox de Pruebas API y Simulador'}
               {tab === 'settings' && 'Configuración de Mapas, Alertas y Sistema'}
@@ -651,32 +700,34 @@ export const App: React.FC = () => {
                         </div>
                       )}
 
-                      <div className="device-quick-actions">
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          className={`btn btn-xs ${d.engineLocked ? 'btn-control-unlock' : 'btn-control-lock'}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleQuickLockToggle(d);
-                          }}
-                        >
-                          {d.engineLocked ? <Unlock size={13} /> : <Lock size={13} />}
-                          {d.engineLocked ? 'Desbloquear' : 'Bloquear'}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          className={`btn btn-xs ${isIgnitionOn ? 'btn-control-lock' : 'btn-control-start'}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleQuickIgnition(d, isIgnitionOn ? 'stop' : 'start');
-                          }}
-                        >
-                          {isIgnitionOn ? <Power size={13} /> : <Zap size={13} />}
-                          {isIgnitionOn ? 'Apagar moto' : 'Encender moto'}
-                        </button>
-                      </div>
+                      {settings.showQuickCardActions && (
+                        <div className="device-quick-actions">
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            className={`btn btn-xs ${d.engineLocked ? 'btn-control-unlock' : 'btn-control-lock'}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleQuickLockToggle(d);
+                            }}
+                          >
+                            {d.engineLocked ? <Unlock size={13} /> : <Lock size={13} />}
+                            {d.engineLocked ? 'Desbloquear' : 'Bloquear'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            className={`btn btn-xs ${isIgnitionOn ? 'btn-control-lock' : 'btn-control-start'}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleQuickIgnition(d, isIgnitionOn ? 'stop' : 'start');
+                            }}
+                          >
+                            {isIgnitionOn ? <Power size={13} /> : <Zap size={13} />}
+                            {isIgnitionOn ? 'Apagar moto' : 'Encender moto'}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })
@@ -702,7 +753,49 @@ export const App: React.FC = () => {
                 }}
               />
 
-              {selectedDevice && (
+              {/* Widget flotante de estados de flota estilo TrackeraX */}
+              {settings.showStatusWidget && (
+                <div className={`fleet-status-widget ${statusWidgetCollapsed ? 'collapsed' : ''}`}>
+                  <button
+                    type="button"
+                    className="fsw-header"
+                    onClick={() => setStatusWidgetCollapsed((v) => !v)}
+                    title="Mostrar u ocultar resumen de estados"
+                  >
+                    <span>Estados de flota</span>
+                    <strong>{statusWidgetCollapsed ? '+' : '–'}</strong>
+                  </button>
+                  {!statusWidgetCollapsed && (
+                    <div className="fsw-list">
+                      {(
+                        [
+                          ['all', 'Total', '#64748b', fleetCounts.total],
+                          ['moving', 'En Movimiento', '#10b981', fleetCounts.moving],
+                          ['stopped', 'Detenido', '#eab308', fleetCounts.stopped],
+                          ['locked', 'Bloqueado', '#ef4444', fleetCounts.locked],
+                          ['pending', 'En espera', '#f97316', fleetCounts.pending],
+                          ['offline', 'Desconectado', '#94a3b8', fleetCounts.offline],
+                        ] as Array<[StatusFilter, string, string, number]>
+                      ).map(([key, label, color, count]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          className={`fsw-row ${statusFilter === key ? 'active' : ''}`}
+                          onClick={() => setStatusFilter(key)}
+                        >
+                          <span className="fsw-label">
+                            <span className="status-dot" style={{ background: color }} />
+                            {label}
+                          </span>
+                          <strong>{count}</strong>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {selectedDevice && settings.showMapHud && (
                 <div className="map-hud">
                   <div className="hud-vehicle">
                     <span className={`status-led ${getLedClass(selectedDevice)}`} />
@@ -825,7 +918,25 @@ export const App: React.FC = () => {
           <AlarmsPanel
             devices={devices}
             notifications={notifications}
+            dateFormat={settings.dateFormat}
+            clockFormat={settings.clockFormat}
+            onLocateDevice={(deviceId) => {
+              setSelectedDeviceId(deviceId);
+              setDrawerOpen(true);
+              setTab('map');
+            }}
             onRefreshNotifications={() => void refreshAll()}
+            onFeedback={pushToast}
+          />
+        )}
+        {tab === 'commands' && (
+          <CommandsPanel
+            devices={devices}
+            dateFormat={settings.dateFormat}
+            clockFormat={settings.clockFormat}
+            onDeviceUpdated={(updated) =>
+              setDevices((prev) => prev.map((d) => (d.id === updated.id ? updated : d)))
+            }
             onFeedback={pushToast}
           />
         )}

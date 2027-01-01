@@ -2,11 +2,16 @@ export type UserRole = 'admin' | 'client';
 export type AlarmType =
   | 'overspeed'
   | 'geofence_exit'
+  | 'geofence_enter'
   | 'unauthorized_movement'
   | 'low_battery'
   | 'power_cut'
   | 'sos'
-  | 'ignition_on';
+  | 'ignition_on'
+  | 'ignition_off'
+  | 'movement_start'
+  | 'idle_time'
+  | 'offline';
 export type DayOfWeek = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
 
 export interface Company {
@@ -125,12 +130,15 @@ export interface LockSchedule {
 export interface AlarmRule {
   id: number;
   deviceId: number;
+  name: string | null;
   type: AlarmType;
   enabled: boolean;
   thresholdValue: number | null;
   notifyWeb: boolean;
   notifyPush: boolean;
   createdAt: string;
+  deviceName?: string;
+  devicePlate?: string | null;
 }
 
 export interface AppNotification {

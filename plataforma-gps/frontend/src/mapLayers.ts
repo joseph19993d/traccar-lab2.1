@@ -130,20 +130,36 @@ export interface AppSettings {
   showLabelsOnMap: boolean;
   showGeofences: boolean;
   autoFollowSelected: boolean;
+  showStatusWidget: boolean;
+  showMapHud: boolean;
+  showQuickCardActions: boolean;
+  uiStyle: 'modern' | 'classic' | 'compact';
   speedUnit: 'kmh' | 'mph';
+  altitudeUnit: 'm' | 'ft';
+  volumeUnit: 'l' | 'gal';
+  dateFormat: 'dd-mm-yyyy' | 'yyyy-mm-dd';
+  clockFormat: '24h' | '12h';
   showToasts: boolean;
   soundAlerts: boolean;
   confirmBeforeLock: boolean;
 }
 
-export const SETTINGS_STORAGE_KEY = 'mototrack_settings_v2';
+export const SETTINGS_STORAGE_KEY = 'mototrack_settings_v3';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   mapLayer: 'google_hybrid',
   showLabelsOnMap: true,
   showGeofences: true,
   autoFollowSelected: true,
+  showStatusWidget: true,
+  showMapHud: true,
+  showQuickCardActions: true,
+  uiStyle: 'modern',
   speedUnit: 'kmh',
+  altitudeUnit: 'm',
+  volumeUnit: 'l',
+  dateFormat: 'dd-mm-yyyy',
+  clockFormat: '24h',
   showToasts: true,
   soundAlerts: true,
   confirmBeforeLock: true,
@@ -183,6 +199,27 @@ export function formatSpeed(speedKmh: number, unit: 'kmh' | 'mph'): string {
     return `${Math.round(val * 0.621371)} mph`;
   }
   return `${Math.round(val)} km/h`;
+}
+
+export function formatDateTime(
+  iso: string | null | undefined,
+  dateFormat: 'dd-mm-yyyy' | 'yyyy-mm-dd' = 'dd-mm-yyyy',
+  clockFormat: '24h' | '12h' = '24h'
+): string {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  const datePart = dateFormat === 'yyyy-mm-dd' ? `${yyyy}-${mm}-${dd}` : `${dd}-${mm}-${yyyy}`;
+  const timePart = d.toLocaleTimeString('es-CO', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: clockFormat === '12h',
+  });
+  return `${datePart} ${timePart}`;
 }
 
 export function playAlertBeep(): void {

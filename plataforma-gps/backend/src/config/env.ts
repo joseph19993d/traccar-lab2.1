@@ -14,6 +14,7 @@ export const env = {
   PORT: Number(process.env.PORT || 4000),
   NODE_ENV: process.env.NODE_ENV || 'development',
   CORS_ORIGIN: process.env.CORS_ORIGIN || '*',
+  PUBLIC_URL: (process.env.PUBLIC_URL || '').replace(/\/+$/, ''),
 
   JWT_SECRET: process.env.JWT_SECRET || 'mototrack_dev_access_secret_2026',
   JWT_REFRESH_SECRET: process.env.JWT_REFRESH_SECRET || 'mototrack_dev_refresh_secret_2026',

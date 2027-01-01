@@ -11,12 +11,40 @@ export type AlarmType =
   | 'ignition_on';
 export type NotificationSeverity = 'info' | 'warning' | 'critical';
 export type DayOfWeek = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
-export type CommandType = 'engineStop' | 'engineResume' | 'custom';
+export type CommandType = 'engineStop' | 'engineResume' | 'engineStart' | 'custom';
 export type CommandSource = 'manual' | 'schedule' | 'alarm' | 'test';
 export type CommandStatus = 'sent' | 'queued' | 'pending_stop' | 'failed';
 
+export interface CompanyRow {
+  id: number;
+  name: string;
+  tax_id: string | null;
+  max_vehicles: number;
+  contact_email: string | null;
+  phone: string | null;
+  active: number; // 1 | 0
+  created_at: string;
+  vehicle_count?: number;
+  user_count?: number;
+}
+
+export interface CompanyDTO {
+  id: number;
+  name: string;
+  taxId: string | null;
+  maxVehicles: number;
+  contactEmail: string | null;
+  phone: string | null;
+  active: boolean;
+  vehicleCount?: number;
+  userCount?: number;
+  createdAt: string;
+}
+
 export interface User {
   id: number;
+  company_id: number | null;
+  company_name?: string | null;
   name: string;
   email: string;
   password_hash: string;
@@ -30,6 +58,8 @@ export interface User {
 
 export interface PublicUser {
   id: number;
+  companyId: number | null;
+  companyName?: string | null;
   name: string;
   email: string;
   role: UserRole;
@@ -43,6 +73,7 @@ export interface PublicUser {
 export interface DeviceRow {
   id: number;
   owner_id: number;
+  company_id: number | null;
   traccar_device_id: number | null;
   unique_id: string;
   name: string;
@@ -68,6 +99,7 @@ export interface DeviceRow {
   created_at: string;
   owner_name?: string;
   owner_email?: string;
+  company_name?: string | null;
 }
 
 export interface DeviceDTO {
@@ -75,6 +107,8 @@ export interface DeviceDTO {
   ownerId: number;
   ownerName?: string;
   ownerEmail?: string;
+  companyId: number | null;
+  companyName?: string | null;
   traccarDeviceId: number | null;
   uniqueId: string;
   name: string;
@@ -237,9 +271,26 @@ export interface CommandLogDTO {
 }
 
 // Helpers de mapeo DB -> DTO JSON (camelCase limpio para Web y Android)
+export function toCompanyDTO(row: CompanyRow): CompanyDTO {
+  return {
+    id: row.id,
+    name: row.name,
+    taxId: row.tax_id,
+    maxVehicles: row.max_vehicles,
+    contactEmail: row.contact_email,
+    phone: row.phone,
+    active: row.active === 1,
+    vehicleCount: row.vehicle_count !== undefined ? Number(row.vehicle_count) : undefined,
+    userCount: row.user_count !== undefined ? Number(row.user_count) : undefined,
+    createdAt: row.created_at,
+  };
+}
+
 export function toPublicUser(row: User): PublicUser {
   return {
     id: row.id,
+    companyId: row.company_id ?? null,
+    companyName: row.company_name ?? null,
     name: row.name,
     email: row.email,
     role: row.role,
@@ -257,6 +308,8 @@ export function toDeviceDTO(row: DeviceRow): DeviceDTO {
     ownerId: row.owner_id,
     ownerName: row.owner_name,
     ownerEmail: row.owner_email,
+    companyId: row.company_id ?? null,
+    companyName: row.company_name ?? null,
     traccarDeviceId: row.traccar_device_id,
     uniqueId: row.unique_id,
     name: row.name,

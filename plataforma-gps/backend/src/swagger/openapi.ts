@@ -49,10 +49,27 @@ export function buildOpenApiSpec(serverUrl = 'http://localhost:4000') {
             error: { type: 'string', example: 'Acceso denegado.' },
           },
         },
+        Company: {
+          type: 'object',
+          properties: {
+            id: { type: 'integer', example: 1 },
+            name: { type: 'string', example: 'Domicilios Rápidos S.A.S.' },
+            taxId: { type: 'string', nullable: true, example: '901.234.567-8' },
+            maxVehicles: { type: 'integer', example: 25 },
+            contactEmail: { type: 'string', nullable: true },
+            phone: { type: 'string', nullable: true },
+            active: { type: 'boolean', example: true },
+            vehicleCount: { type: 'integer', example: 2 },
+            userCount: { type: 'integer', example: 1 },
+            createdAt: { type: 'string', format: 'date-time' },
+          },
+        },
         User: {
           type: 'object',
           properties: {
             id: { type: 'integer', example: 2 },
+            companyId: { type: 'integer', nullable: true, example: 1 },
+            companyName: { type: 'string', nullable: true, example: 'Domicilios Rápidos S.A.S.' },
             name: { type: 'string', example: 'Carlos Méndez' },
             email: { type: 'string', example: 'carlos@cliente.gps' },
             role: { type: 'string', enum: ['admin', 'client'] },
@@ -85,6 +102,8 @@ export function buildOpenApiSpec(serverUrl = 'http://localhost:4000') {
             id: { type: 'integer', example: 1 },
             ownerId: { type: 'integer', example: 2 },
             ownerName: { type: 'string', example: 'Carlos Méndez' },
+            companyId: { type: 'integer', nullable: true, example: 1 },
+            companyName: { type: 'string', nullable: true, example: 'Domicilios Rápidos S.A.S.' },
             traccarDeviceId: { type: 'integer', nullable: true },
             uniqueId: { type: 'string', example: '356938035643809' },
             name: { type: 'string', example: 'Yamaha MT-03' },
@@ -348,10 +367,63 @@ export function buildOpenApiSpec(serverUrl = 'http://localhost:4000') {
           responses: { '204': { description: 'Eliminado' } },
         },
       },
+      '/api/v1/admin/companies': {
+        get: {
+          tags: ['Admin'],
+          summary: 'Listar todas las empresas con conteo de vehículos y dueños',
+          security: [{ BearerAuth: [] }],
+          responses: {
+            '200': {
+              description: 'Lista de empresas',
+              content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/Company' } } } },
+            },
+          },
+        },
+        post: {
+          tags: ['Admin'],
+          summary: 'Crear empresa con cupo máximo de vehículos',
+          security: [{ BearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['name'],
+                  properties: {
+                    name: { type: 'string', example: 'Envíos Express Ltda' },
+                    taxId: { type: 'string', example: '901.555.444-1' },
+                    maxVehicles: { type: 'integer', example: 20 },
+                    contactEmail: { type: 'string', example: 'contacto@envios.co' },
+                    phone: { type: 'string', example: '+57 300 123 4567' },
+                  },
+                },
+              },
+            },
+          },
+          responses: { '201': { description: 'Empresa creada' } },
+        },
+      },
+      '/api/v1/admin/companies/{id}': {
+        put: {
+          tags: ['Admin'],
+          summary: 'Editar empresa o cambiar su cupo máximo de vehículos',
+          security: [{ BearerAuth: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
+          responses: { '200': { description: 'Empresa actualizada' } },
+        },
+        delete: {
+          tags: ['Admin'],
+          summary: 'Eliminar empresa',
+          security: [{ BearerAuth: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
+          responses: { '204': { description: 'Eliminada' } },
+        },
+      },
       '/api/v1/admin/devices/{deviceId}/assign': {
         post: {
           tags: ['Admin'],
-          summary: 'Asignar o reasignar un dispositivo GPS a un cliente',
+          summary: 'Asignar o reasignar un dispositivo GPS a un cliente y/o empresa (valida cupo)',
           security: [{ BearerAuth: [] }],
           parameters: [{ name: 'deviceId', in: 'path', required: true, schema: { type: 'integer' } }],
           requestBody: {
@@ -361,12 +433,18 @@ export function buildOpenApiSpec(serverUrl = 'http://localhost:4000') {
                 schema: {
                   type: 'object',
                   required: ['ownerId'],
-                  properties: { ownerId: { type: 'integer', example: 2 } },
+                  properties: {
+                    ownerId: { type: 'integer', example: 2 },
+                    companyId: { type: 'integer', nullable: true, example: 1 },
+                  },
                 },
               },
             },
           },
-          responses: { '200': { description: 'Dispositivo reasignado' } },
+          responses: {
+            '200': { description: 'Dispositivo reasignado' },
+            '409': { description: 'La empresa alcanzó su límite máximo de vehículos' },
+          },
         },
       },
       '/api/v1/devices': {
@@ -492,6 +570,33 @@ export function buildOpenApiSpec(serverUrl = 'http://localhost:4000') {
           security: [{ BearerAuth: [] }],
           parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
           responses: { '200': { description: 'Motor desbloqueado' } },
+        },
+      },
+      '/api/v1/devices/{id}/ignition': {
+        post: {
+          tags: ['Devices'],
+          summary: 'Encender o apagar moto remotamente (con protección de velocidad segura)',
+          security: [{ BearerAuth: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['action'],
+                  properties: {
+                    action: { type: 'string', enum: ['start', 'stop'], example: 'start' },
+                    forceImmediate: { type: 'boolean', example: false },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '200': { description: 'Encendido/apagado ejecutado' },
+            '202': { description: 'Apagado puesto en espera de seguridad (velocidad > 20 km/h)' },
+          },
         },
       },
       '/api/v1/devices/{id}/commands': {

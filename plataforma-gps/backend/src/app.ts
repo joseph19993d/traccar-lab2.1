@@ -69,7 +69,7 @@ export async function createApp(options?: {
   app.use(express.json({ limit: '2mb' }));
 
   // Swagger / OpenAPI 3.0.3
-  const openApiSpec = buildOpenApiSpec(`http://localhost:${env.PORT}`);
+  const openApiSpec = buildOpenApiSpec(env.PUBLIC_URL || '/');
   app.get('/docs/openapi.json', (_req, res) => {
     res.json(openApiSpec);
   });

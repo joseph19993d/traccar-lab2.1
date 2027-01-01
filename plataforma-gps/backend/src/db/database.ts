@@ -37,13 +37,26 @@ export class AppDatabase {
 
     this.db.run('PRAGMA foreign_keys = ON;');
     this.createSchema();
+    this.ensureMigrations();
     this.persist();
   }
 
   private createSchema(): void {
     this.db.run(`
+      CREATE TABLE IF NOT EXISTS companies (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        tax_id TEXT,
+        max_vehicles INTEGER NOT NULL DEFAULT 50,
+        contact_email TEXT,
+        phone TEXT,
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL
+      );
+
       CREATE TABLE IF NOT EXISTS users (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        company_id INTEGER,
         name TEXT NOT NULL,
         email TEXT NOT NULL UNIQUE,
         password_hash TEXT NOT NULL,
@@ -52,12 +65,14 @@ export class AppDatabase {
         timezone TEXT NOT NULL DEFAULT 'America/Bogota',
         active INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE SET NULL
       );
 
       CREATE TABLE IF NOT EXISTS devices (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         owner_id INTEGER NOT NULL,
+        company_id INTEGER,
         traccar_device_id INTEGER,
         unique_id TEXT NOT NULL UNIQUE,
         name TEXT NOT NULL,
@@ -81,7 +96,8 @@ export class AppDatabase {
         last_address TEXT,
         last_update TEXT,
         created_at TEXT NOT NULL,
-        FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+        FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE,
+        FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE SET NULL
       );
 
       CREATE INDEX IF NOT EXISTS idx_devices_owner ON devices(owner_id);
@@ -160,7 +176,7 @@ export class AppDatabase {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         device_id INTEGER NOT NULL,
         user_id INTEGER,
-        command_type TEXT NOT NULL CHECK (command_type IN ('engineStop', 'engineResume', 'custom')),
+        command_type TEXT NOT NULL CHECK (command_type IN ('engineStop', 'engineResume', 'engineStart', 'custom')),
         source TEXT NOT NULL CHECK (source IN ('manual', 'schedule', 'alarm', 'test')),
         status TEXT NOT NULL CHECK (status IN ('sent', 'queued', 'pending_stop', 'failed')),
         detail TEXT,
@@ -171,6 +187,47 @@ export class AppDatabase {
 
       CREATE INDEX IF NOT EXISTS idx_commands_device ON command_logs(device_id, created_at);
     `);
+  }
+
+  /** Migraciones incrementales seguras para bases SQLite existentes en disco. */
+  private ensureMigrations(): void {
+    const userCols = this.all<{ name: string }>('PRAGMA table_info(users)').map((c) => c.name);
+    if (!userCols.includes('company_id')) {
+      this.db.run('ALTER TABLE users ADD COLUMN company_id INTEGER REFERENCES companies(id) ON DELETE SET NULL;');
+    }
+
+    const deviceCols = this.all<{ name: string }>('PRAGMA table_info(devices)').map((c) => c.name);
+    if (!deviceCols.includes('company_id')) {
+      this.db.run('ALTER TABLE devices ADD COLUMN company_id INTEGER REFERENCES companies(id) ON DELETE SET NULL;');
+    }
+
+    this.db.run('CREATE INDEX IF NOT EXISTS idx_devices_company ON devices(company_id);');
+
+    // Actualizar constraint CHECK de command_logs si viene de una versión anterior sin 'engineStart'
+    const cmdSql = this.get<{ sql: string }>(
+      `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'command_logs'`
+    )?.sql;
+    if (cmdSql && !cmdSql.includes('engineStart')) {
+      this.db.run(`
+        ALTER TABLE command_logs RENAME TO command_logs_old;
+        CREATE TABLE command_logs (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          device_id INTEGER NOT NULL,
+          user_id INTEGER,
+          command_type TEXT NOT NULL CHECK (command_type IN ('engineStop', 'engineResume', 'engineStart', 'custom')),
+          source TEXT NOT NULL CHECK (source IN ('manual', 'schedule', 'alarm', 'test')),
+          status TEXT NOT NULL CHECK (status IN ('sent', 'queued', 'pending_stop', 'failed')),
+          detail TEXT,
+          created_at TEXT NOT NULL,
+          FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE CASCADE,
+          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+        );
+        INSERT INTO command_logs (id, device_id, user_id, command_type, source, status, detail, created_at)
+        SELECT id, device_id, user_id, command_type, source, status, detail, created_at FROM command_logs_old;
+        DROP TABLE command_logs_old;
+        CREATE INDEX IF NOT EXISTS idx_commands_device ON command_logs(device_id, created_at);
+      `);
+    }
   }
 
   /** Ejecuta una consulta SELECT y devuelve todas las filas como objetos. */

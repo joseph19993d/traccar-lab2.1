@@ -61,23 +61,35 @@ export function seedDatabase(db: AppDatabase): void {
   const now = new Date();
   const isoNow = now.toISOString();
 
+  // 0. Empresas demo (Multi-Empresa: cada empresa tiene un cupo máximo de vehículos)
+  const emp1Res = db.run(
+    `INSERT INTO companies (name, tax_id, max_vehicles, contact_email, phone, active, created_at)
+     VALUES (?, ?, ?, ?, ?, 1, ?)`,
+    ['Domicilios Rápidos S.A.S.', '901.234.567-8', 25, 'flota@domiciliosrapidos.co', '+57 601 555 0100', isoNow]
+  );
+  const emp2Res = db.run(
+    `INSERT INTO companies (name, tax_id, max_vehicles, contact_email, phone, active, created_at)
+     VALUES (?, ?, ?, ?, ?, 1, ?)`,
+    ['MotoExpress Medellín', '900.987.654-3', 15, 'ops@motoexpress.co', '+57 604 555 0200', isoNow]
+  );
+
   // 1. Usuarios demo
   const adminRes = db.run(
-    `INSERT INTO users (name, email, password_hash, role, phone, timezone, active, created_at, updated_at)
-     VALUES (?, ?, ?, 'admin', ?, 'America/Bogota', 1, ?, ?)`,
+    `INSERT INTO users (company_id, name, email, password_hash, role, phone, timezone, active, created_at, updated_at)
+     VALUES (NULL, ?, ?, ?, 'admin', ?, 'America/Bogota', 1, ?, ?)`,
     ['Administrador MotoTrack', 'admin@mototrack.gps', hashPassword('Admin1234!'), '+57 300 000 0001', isoNow, isoNow]
   );
 
   const carlosRes = db.run(
-    `INSERT INTO users (name, email, password_hash, role, phone, timezone, active, created_at, updated_at)
-     VALUES (?, ?, ?, 'client', ?, 'America/Bogota', 1, ?, ?)`,
-    ['Carlos Méndez', 'carlos@cliente.gps', hashPassword('Cliente1234!'), '+57 310 555 1234', isoNow, isoNow]
+    `INSERT INTO users (company_id, name, email, password_hash, role, phone, timezone, active, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 'client', ?, 'America/Bogota', 1, ?, ?)`,
+    [emp1Res.lastInsertId, 'Carlos Méndez', 'carlos@cliente.gps', hashPassword('Cliente1234!'), '+57 310 555 1234', isoNow, isoNow]
   );
 
   const lauraRes = db.run(
-    `INSERT INTO users (name, email, password_hash, role, phone, timezone, active, created_at, updated_at)
-     VALUES (?, ?, ?, 'client', ?, 'America/Bogota', 1, ?, ?)`,
-    ['Laura Gómez', 'laura@cliente.gps', hashPassword('Cliente1234!'), '+57 320 444 9876', isoNow, isoNow]
+    `INSERT INTO users (company_id, name, email, password_hash, role, phone, timezone, active, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 'client', ?, 'America/Bogota', 1, ?, ?)`,
+    [emp2Res.lastInsertId, 'Laura Gómez', 'laura@cliente.gps', hashPassword('Cliente1234!'), '+57 320 444 9876', isoNow, isoNow]
   );
 
   // 2. Rutas históricas realistas
@@ -107,6 +119,7 @@ export function seedDatabase(db: AppDatabase): void {
 
   const insertDeviceWithRoute = (params: {
     ownerId: number;
+    companyId: number;
     uniqueId: string;
     name: string;
     plate: string;
@@ -123,14 +136,15 @@ export function seedDatabase(db: AppDatabase): void {
     const course = Math.round(computeBearingDegrees(prev.lat, prev.lng, last.lat, last.lng));
     const devRes = db.run(
       `INSERT INTO devices (
-        owner_id, traccar_device_id, unique_id, name, plate, brand, model, vehicle_type,
+        owner_id, company_id, traccar_device_id, unique_id, name, plate, brand, model, vehicle_type,
         status, engine_locked, pending_lock, speed_limit_kmh,
         geofence_lat, geofence_lng, geofence_radius_m,
         last_lat, last_lng, last_speed_kmh, last_course, last_battery, last_ignition,
         last_address, last_update, created_at
-      ) VALUES (?, NULL, ?, ?, ?, ?, ?, 'moto', ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, 'moto', ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         params.ownerId,
+        params.companyId,
         params.uniqueId,
         params.name,
         params.plate,
@@ -187,9 +201,10 @@ export function seedDatabase(db: AppDatabase): void {
     return deviceId;
   };
 
-  // Motos de Carlos (Cliente 1)
+  // Motos de Carlos (Cliente 1 — Domicilios Rápidos S.A.S.)
   const moto1Id = insertDeviceWithRoute({
     ownerId: carlosRes.lastInsertId,
+    companyId: emp1Res.lastInsertId,
     uniqueId: '356938035643809',
     name: 'Yamaha MT-03',
     plate: 'ABC-12F',
@@ -204,6 +219,7 @@ export function seedDatabase(db: AppDatabase): void {
 
   const moto2Id = insertDeviceWithRoute({
     ownerId: carlosRes.lastInsertId,
+    companyId: emp1Res.lastInsertId,
     uniqueId: '356938035643810',
     name: 'Honda CB190R',
     plate: 'XYZ-89G',
@@ -216,9 +232,10 @@ export function seedDatabase(db: AppDatabase): void {
     route: routeBogota2,
   });
 
-  // Moto de Laura (Cliente 2 — aislada de Carlos)
+  // Moto de Laura (Cliente 2 — MotoExpress Medellín, aislada de Carlos)
   const moto3Id = insertDeviceWithRoute({
     ownerId: lauraRes.lastInsertId,
+    companyId: emp2Res.lastInsertId,
     uniqueId: '356938035643820',
     name: 'Suzuki Gixxer 250',
     plate: 'KLM-45H',

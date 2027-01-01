@@ -36,6 +36,22 @@ export function createAuthRouter(db: AppDatabase): Router {
   const router = Router();
   const auth = requireAuth(db);
 
+  const getUserJoinedByEmail = (email: string) =>
+    db.get<User>(
+      `SELECT u.*, c.name AS company_name
+       FROM users u LEFT JOIN companies c ON c.id = u.company_id
+       WHERE lower(u.email) = ?`,
+      [email]
+    );
+
+  const getUserJoinedById = (id: number) =>
+    db.get<User>(
+      `SELECT u.*, c.name AS company_name
+       FROM users u LEFT JOIN companies c ON c.id = u.company_id
+       WHERE u.id = ?`,
+      [id]
+    );
+
   router.post('/login', (req, res) => {
     const parsed = loginSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -44,7 +60,7 @@ export function createAuthRouter(db: AppDatabase): Router {
     }
 
     const email = parsed.data.email.trim().toLowerCase();
-    const user = db.get<User>('SELECT * FROM users WHERE lower(email) = ?', [email]);
+    const user = getUserJoinedByEmail(email);
     if (!user || !verifyPassword(parsed.data.password, user.password_hash)) {
       res.status(401).json({ error: 'Credenciales incorrectas.' });
       return;
@@ -103,7 +119,7 @@ export function createAuthRouter(db: AppDatabase): Router {
     }
     try {
       const payload = verifyRefreshToken(token);
-      const user = db.get<User>('SELECT * FROM users WHERE id = ?', [payload.sub]);
+      const user = getUserJoinedById(payload.sub);
       if (!user || user.active !== 1) {
         res.status(401).json({ error: 'Usuario no válido o inactivo.' });
         return;
@@ -119,7 +135,7 @@ export function createAuthRouter(db: AppDatabase): Router {
   });
 
   router.get('/me', auth, (req, res) => {
-    const user = db.get<User>('SELECT * FROM users WHERE id = ?', [req.user!.id]);
+    const user = getUserJoinedById(req.user!.id);
     if (!user) {
       res.status(404).json({ error: 'Usuario no encontrado.' });
       return;
@@ -134,7 +150,7 @@ export function createAuthRouter(db: AppDatabase): Router {
       return;
     }
 
-    const user = db.get<User>('SELECT * FROM users WHERE id = ?', [req.user!.id]);
+    const user = getUserJoinedById(req.user!.id);
     if (!user) {
       res.status(404).json({ error: 'Usuario no encontrado.' });
       return;
@@ -162,7 +178,7 @@ export function createAuthRouter(db: AppDatabase): Router {
       ]
     );
 
-    const updated = db.get<User>('SELECT * FROM users WHERE id = ?', [user.id])!;
+    const updated = getUserJoinedById(user.id)!;
     res.json(toPublicUser(updated));
   });
 

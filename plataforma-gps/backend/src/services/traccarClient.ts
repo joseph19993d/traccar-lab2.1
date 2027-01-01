@@ -50,6 +50,8 @@ export class TraccarClient {
       const actionLabel =
         commandType === 'engineStop'
           ? 'Corte de motor (engineStop)'
+          : commandType === 'engineStart'
+          ? 'Encendido remoto / desbloqueo de moto (engineStart)'
           : commandType === 'engineResume'
           ? 'Reanudación de motor (engineResume)'
           : `Comando personalizado (${customData || 'custom'})`;
@@ -72,9 +74,10 @@ export class TraccarClient {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (authHeader) headers.Authorization = authHeader;
 
+    const traccarCommand = commandType === 'engineStart' ? 'engineResume' : commandType;
     const payload: Record<string, unknown> = {
       deviceId: traccarDeviceId,
-      type: commandType,
+      type: traccarCommand,
       textChannel: false,
     };
     if (commandType === 'custom' && customData) {

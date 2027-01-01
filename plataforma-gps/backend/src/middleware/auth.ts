@@ -85,9 +85,10 @@ export function requireDeviceAccess(db: AppDatabase, paramName = 'id') {
     }
 
     const device = db.get<DeviceRow>(
-      `SELECT d.*, u.name AS owner_name, u.email AS owner_email
+      `SELECT d.*, u.name AS owner_name, u.email AS owner_email, c.name AS company_name
        FROM devices d
        JOIN users u ON u.id = d.owner_id
+       LEFT JOIN companies c ON c.id = d.company_id
        WHERE d.id = ?`,
       [deviceId]
     );

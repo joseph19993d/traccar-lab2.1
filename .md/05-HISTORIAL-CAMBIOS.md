@@ -13,7 +13,7 @@ Resumen cronológico y ejecutivo de todas las funcionalidades, guías, configura
 | `2026-12-16` | Producción y Asistente Web | `Dockerfile` y `.dockerignore` multi-stage en la raíz para producción, guía VPS multi-instancia y asistente web interactivo HTML/CSS/JS para Dokploy. | `Dockerfile`, `.dockerignore`, `despliegues/03-dokploy/asistente-web/`, `guia-vps-y-segunda-instancia.md` | `master` (`e44b449e9`) |
 | `2026-12-20` | Nueva funcionalidad | Plataforma web + API REST **MotoTrack GPS** (Admin/Clientes con RBAC, mapas libres Leaflet, bloqueo remoto y programado por hora, alarmas, WebSocket, exportación GPX/KML/CSV/GeoJSON, Swagger 3.0.3, 25 tests Vitest y Docker). | `plataforma-gps/` | `feat/web-dashboard-and-api` |
 | `2026-12-29` | Mantenimiento y Docs | Exclusión de `plataforma-gps/` en `.dockerignore` raíz, creación de este historial resumido y separación limpia en 5 commits profesionales. | `.dockerignore`, `.md/05-HISTORIAL-CAMBIOS.md`, `.md/README.md` | `feat/web-dashboard-and-api` |
-| `2027-01-01` | Mejora funcional y UI 2027 | Sistema **Multi-Empresa** con cupo de vehículos (`maxVehicles`), multi-vehículo por dueño, endpoint `POST /api/v1/devices/:id/ignition` (encender/apagar moto), 30/30 tests Vitest, rediseño visual 2027 con tema Dual (Oscuro OLED / Claro Clásico), HUD flotante, `docker-compose.dokploy.yml` y soporte `PUBLIC_URL` en Swagger. | `plataforma-gps/backend/`, `plataforma-gps/frontend/`, `plataforma-gps/docker-compose.dokploy.yml`, `docs/openapi.*` | `master` |
+| `2027-01-01` | Mejora funcional, BD dual y UI 2027 | Sistema **Multi-Empresa** con cupos, encendido remoto, rediseño 2027, soporte dual **PostgreSQL externo (`DATABASE_URL`) + SQLite**, `dokploy-network`, `BACKEND_UPSTREAM` dinámico en Nginx y tests actualizados. | `plataforma-gps/backend/`, `plataforma-gps/frontend/`, `plataforma-gps/docker-compose.dokploy.yml`, `docs/openapi.*` | `master` |
 
 ---
 
@@ -70,7 +70,10 @@ Resumen cronológico y ejecutivo de todas las funcionalidades, guías, configura
   - **Estética 2027 familiar:** tema Dual alternable en 1 clic (**Oscuro OLED glassmorphism** / **Claro Clásico**) guardado en `localStorage`, KPIs Bento, LEDs de estado animados y navegación lateral clásica.
   - **HUD flotante y controles directos:** barra `.map-hud` inferior sobre el mapa, filtros en lista lateral (búsqueda, estado y empresa para Admin) y botones rápidos de **Bloquear/Desbloquear Motor** y **Encender/Apagar Moto** en tarjetas, HUD y panel lateral de detalles.
   - **Panel Admin Multi-Empresa:** tarjetas de empresas con barras de uso de cupo, edición rápida de `maxVehicles`, creación de usuarios con empresa y reasignación de empresa/dueño por vehículo. Build verificado con `tsc && vite build`.
-- **Producción Dokploy:** se agregó `plataforma-gps/docker-compose.dokploy.yml` (sin puertos host fijos, volumen persistente `mototrack_data` y healthcheck en `backend`) y cabeceras `X-Forwarded-*` en `location /docs` de `frontend/nginx.conf`.
+- **Producción Dokploy:** se agregó `plataforma-gps/docker-compose.dokploy.yml` (sin puertos host fijos, volumen persistente `mototrack_data`, healthcheck en `backend` y red externa `dokploy-network`) y cabeceras `X-Forwarded-*` en `location /docs`.
+- **Base de datos separada en Dokploy (`DATABASE_URL`) y servicios independientes:**
+  - `AppDatabase` migrado a motor dual **PostgreSQL (`pg`) + SQLite (`sql.js`)** completamente `async`/`await` con helper `asyncHandler` en Express 4 y traducción automática de placeholders `?` → `$1..$N` + `RETURNING id`. En tests unitarios (`:memory:`) mantiene SQLite aislado.
+  - `frontend/nginx.conf.template` + `NGINX_ENVSUBST_FILTER=^BACKEND_UPSTREAM$` permiten desplegar **PostgreSQL + Backend + Frontend** como servicios separados en Dokploy o juntos en Compose sin tocar código.
 
 ---
 

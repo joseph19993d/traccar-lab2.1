@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Building2, Pencil, Plus, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
+import { Building2, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
 import { api } from '../api';
 import { AdminDashboard, Company, Device, User } from '../types';
 
@@ -28,6 +28,7 @@ export const AdminPanel: React.FC<Props> = ({ devices, onRefreshAll, onFeedback 
   const [newPhone, setNewPhone] = useState('');
   const [newRole, setNewRole] = useState<'client' | 'admin'>('client');
   const [newCompanyId, setNewCompanyId] = useState<string>('');
+  const [syncingTraccar, setSyncingTraccar] = useState(false);
 
   const loadData = async () => {
     try {
@@ -162,11 +163,42 @@ export const AdminPanel: React.FC<Props> = ({ devices, onRefreshAll, onFeedback 
     }
   };
 
+  const handleSyncTraccar = async () => {
+    setSyncingTraccar(true);
+    try {
+      const res = await api.adminSyncTraccar();
+      if (res.skipped) {
+        onFeedback(`Sincronización omitida: ${res.reason || 'modo simulador'}`, 'warning');
+      } else {
+        onFeedback(
+          `Traccar sincronizado: ${res.traccarDevices} equipos revisados, ${res.linked} vinculados por IMEI y ${res.positionsIngested} posiciones nuevas.`,
+          'info'
+        );
+        onRefreshAll();
+        await loadData();
+      }
+    } catch (err) {
+      onFeedback((err as Error).message, 'critical');
+    } finally {
+      setSyncingTraccar(false);
+    }
+  };
+
   return (
     <div className="page-scroll">
-      <div className="flex-row mb-12">
-        <ShieldCheck size={22} color="#10b981" />
-        <h2>Panel de Administración Global</h2>
+      <div className="flex-between mb-12">
+        <div className="flex-row">
+          <ShieldCheck size={22} color="#10b981" />
+          <h2>Panel de Administración Global</h2>
+        </div>
+        <button
+          type="button"
+          className="btn btn-outline btn-sm"
+          disabled={syncingTraccar}
+          onClick={() => void handleSyncTraccar()}
+        >
+          <RefreshCw size={14} /> {syncingTraccar ? 'Sincronizando...' : 'Sincronizar Traccar'}
+        </button>
       </div>
 
       {dashboard && (

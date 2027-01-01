@@ -140,6 +140,14 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ ownerId, companyId }),
     }),
+  adminSyncTraccar: () =>
+    request<{
+      skipped: boolean;
+      reason?: string;
+      traccarDevices: number;
+      linked: number;
+      positionsIngested: number;
+    }>('/admin/traccar/sync', { method: 'POST' }),
 
   // Devices
   devices: (companyId?: number) =>

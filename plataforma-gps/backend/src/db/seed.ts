@@ -77,7 +77,7 @@ export async function seedDatabase(db: AppDatabase): Promise<void> {
   const adminRes = await db.run(
     `INSERT INTO users (company_id, name, email, password_hash, role, phone, timezone, active, created_at, updated_at)
      VALUES (NULL, ?, ?, ?, 'admin', ?, 'America/Bogota', 1, ?, ?)`,
-    ['Administrador MotoTrack', 'admin@mototrack.gps', hashPassword('Admin1234!'), '+57 300 000 0001', isoNow, isoNow]
+    ['Administrador trackergpsX', 'admin@mototrack.gps', hashPassword('Admin1234!'), '+57 300 000 0001', isoNow, isoNow]
   );
 
   const carlosRes = await db.run(
@@ -277,7 +277,7 @@ export async function seedDatabase(db: AppDatabase): Promise<void> {
   // Notificaciones de bienvenida / ejemplo
   await db.run(
     `INSERT INTO notifications (user_id, device_id, type, severity, title, message, lat, lng, is_read, created_at)
-     VALUES (?, ?, 'system', 'info', 'Plataforma MotoTrack lista', 'Tu moto Yamaha MT-03 está transmitiendo en línea. Puedes configurar geocercas y horarios de bloqueo.', 4.7110, -74.0721, 0, ?)`,
+     VALUES (?, ?, 'system', 'info', 'Plataforma trackergpsX lista', 'Tu moto Yamaha MT-03 está transmitiendo en línea. Puedes configurar geocercas y horarios de bloqueo.', 4.7110, -74.0721, 0, ?)`,
     [carlosRes.lastInsertId, moto1Id, isoNow]
   );
   await db.run(
@@ -287,7 +287,7 @@ export async function seedDatabase(db: AppDatabase): Promise<void> {
   );
   await db.run(
     `INSERT INTO notifications (user_id, device_id, type, severity, title, message, lat, lng, is_read, created_at)
-     VALUES (?, ?, 'system', 'info', 'Bienvenida a MotoTrack GPS', 'Tu Suzuki Gixxer 250 (KLM-45H) está vinculada de forma privada a tu cuenta.', 6.2088, -75.5669, 0, ?)`,
+     VALUES (?, ?, 'system', 'info', 'Bienvenida a trackergpsX', 'Tu Suzuki Gixxer 250 (KLM-45H) está vinculada de forma privada a tu cuenta.', 6.2088, -75.5669, 0, ?)`,
     [lauraRes.lastInsertId, moto3Id, isoNow]
   );
   await db.run(
@@ -305,7 +305,7 @@ export async function seedDatabase(db: AppDatabase): Promise<void> {
       [
         'Nequi',
         'nequi',
-        'MotoTrack GPS S.A.S.',
+        'trackergpsX S.A.S.',
         '300 000 0000',
         'Envía el comprobante por WhatsApp indicando tu placa.',
         null,
@@ -318,7 +318,7 @@ export async function seedDatabase(db: AppDatabase): Promise<void> {
       [
         'Bancolombia Ahorros',
         'bank',
-        'MotoTrack GPS S.A.S.',
+        'trackergpsX S.A.S.',
         '123-456789-00',
         'Transferencia PSE o corresponsal bancario. Envíamos confirmación al activar.',
         null,

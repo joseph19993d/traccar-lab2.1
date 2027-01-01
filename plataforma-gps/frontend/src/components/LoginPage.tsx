@@ -42,7 +42,7 @@ const COPY = {
       { key: 'route', label: 'Historial, paradas y velocidad' },
       { key: 'app', label: 'App instalable y multi-empresa' },
     ],
-    brandTitle: 'MotoTrack — Plataforma GPS',
+    brandTitle: 'trackergpsX — Plataforma GPS',
     brandSubLogin: 'Control inteligente de flotas y vehículos',
     brandSubRegister: 'Crea tu cuenta cliente en segundos',
     nameLabel: 'Nombre completo',
@@ -84,7 +84,7 @@ const COPY = {
       { key: 'route', label: 'History, stops & speed scale' },
       { key: 'app', label: 'Installable app & multi-company' },
     ],
-    brandTitle: 'MotoTrack — GPS Platform',
+    brandTitle: 'trackergpsX — GPS Platform',
     brandSubLogin: 'Smart fleet & vehicle control',
     brandSubRegister: 'Create your client account in seconds',
     nameLabel: 'Full name',
@@ -426,7 +426,7 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
   return (
     <div className="auth-v2-screen">
       {/* Lado izquierdo: Escenario de mapa urbano oscuro animado con ruta brillante */}
-      <aside className="auth-v2-hero" aria-label="Presentación MotoTrack GPS">
+      <aside className="auth-v2-hero" aria-label="Presentación trackergpsX">
         {/* Fondo vectorial nítido de calles, cuadrícula y ruta GPS animada */}
         <svg
           className="auth-v2-map-svg"
@@ -519,8 +519,8 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
               <Navigation size={22} />
             </div>
             <div className="auth-v2-brand-name">
-              <span>Moto</span>
-              <span className="auth-v2-accent-text">Track</span>
+              <span>trackergps</span>
+              <span className="auth-v2-accent-text">X</span>
             </div>
             <span className="auth-v2-live-chip">
               <i /> {t.liveBadge}
@@ -840,7 +840,7 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
               {infoModal === 'terms' && (
                 <>
                   <p>
-                    Al usar <strong>MotoTrack GPS</strong> aceptas utilizar el rastreo satelital,
+                    Al usar <strong>trackergpsX</strong> aceptas utilizar el rastreo satelital,
                     las alertas y el bloqueo remoto únicamente sobre vehículos propios o con
                     autorización expresa de su titular o empresa.
                   </p>
@@ -868,7 +868,7 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
                   <p>
                     Por seguridad de tu flota y del control de motor, el restablecimiento de
                     contraseña se realiza directamente a través del <strong>administrador de tu
-                    empresa</strong> o soporte de <strong>MotoTrack GPS</strong>.
+                    empresa</strong> o soporte de <strong>trackergpsX</strong>.
                   </p>
                   <p className="text-muted">
                     Una vez te asignen una contraseña temporal, podrás cambiarla al instante desde{' '}

@@ -1,12 +1,12 @@
 /**
- * Especificación OpenAPI 3.0.3 (Swagger) completa de MotoTrack GPS API.
+ * Especificación OpenAPI 3.0.3 (Swagger) completa de trackergpsX API.
  * Diseñada para consumo desde Web (React) y futura aplicación Android (Kotlin/Retrofit).
  */
 export function buildOpenApiSpec(serverUrl = 'http://localhost:4000') {
   return {
     openapi: '3.0.3',
     info: {
-      title: 'MotoTrack GPS — API REST',
+      title: 'trackergpsX — API REST',
       version: '1.0.0',
       description:
         'API REST y WebSocket para plataforma de rastreo GPS con roles **Administrador** y **Cliente**. ' +
@@ -16,7 +16,7 @@ export function buildOpenApiSpec(serverUrl = 'http://localhost:4000') {
         '**WebSocket en tiempo real:** `ws://localhost:4000/ws?token=<accessToken>` ' +
         '(eventos: `connected`, `position_update`, `device_update`, `notification_new`).',
       contact: {
-        name: 'Soporte MotoTrack GPS',
+        name: 'Soporte trackergpsX',
       },
     },
     servers: [
@@ -1007,7 +1007,7 @@ export function buildOpenApiSpec(serverUrl = 'http://localhost:4000') {
             'Acepta el formato oficial `forward.json` de Traccar (`{ position, device, event }`) convirtiendo velocidad de nudos a km/h, o un JSON plano por `uniqueId` (IMEI). Auto-vincula `traccarDeviceId` si coincide el IMEI. Si `TRACCAR_WEBHOOK_SECRET` está definido, exige `X-Webhook-Secret`, `Authorization: Bearer <secret>` o `?secret=<secret>`.',
           responses: {
             '200': { description: 'Posición/alarma procesada correctamente' },
-            '202': { description: 'Dispositivo ignorado (IMEI no registrado en MotoTrack)' },
+            '202': { description: 'Dispositivo ignorado (IMEI no registrado en trackergpsX)' },
             '400': { description: 'Payload inválido' },
             '401': { description: 'Webhook secret inválido o ausente' },
           },

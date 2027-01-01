@@ -66,7 +66,7 @@ const buildGt06Sms = (apn: string, host: string, port: string, relayExample: str
     step: '3',
     title: 'Zona horaria UTC (0)',
     command: 'GMT,E,0,0#',
-    note: 'Obligatorio en UTC+0 para que MotoTrack no muestre la hora desfasada 5 horas.',
+    note: 'Obligatorio en UTC+0 para que trackergpsX no muestre la hora desfasada 5 horas.',
   },
   {
     step: '4',
@@ -84,7 +84,7 @@ const buildGt06Sms = (apn: string, host: string, port: string, relayExample: str
     step: '6',
     title: 'Referencia corte / reactivación de motor',
     command: relayExample,
-    note: 'Solo para prueba manual con la moto detenida. MotoTrack/Traccar lo envía automático.',
+    note: 'Solo para prueba manual con la moto detenida. trackergpsX/Traccar lo envía automático.',
   },
 ];
 
@@ -145,7 +145,7 @@ const GPS_MODELS: Record<GpsModelKey, GpsModelSpec> = {
         step: '4',
         title: 'Zona horaria UTC (0)',
         command: '8960000 E00',
-        note: 'Mantiene la hora exacta en Traccar y MotoTrack.',
+        note: 'Mantiene la hora exacta en Traccar y trackergpsX.',
       },
       {
         step: '5',
@@ -342,9 +342,9 @@ export const GpsInstallManualModal: React.FC<Props> = ({
         <div>
           <strong>¿Por qué en &ldquo;+ Registrar Nueva Moto&rdquo; no pide IP ni puerto?</strong>
           <p>
-            Porque MotoTrack ya escucha a través de Traccar en <code>{serverHost}</code>.
+            Porque trackergpsX ya escucha a través de Traccar en <code>{serverHost}</code>.
             La IP y el puerto se programan <strong>fuera de la plataforma (por SMS en el GPS físico)</strong>;
-            dentro de MotoTrack y Traccar solo debes registrar el mismo <strong>IMEI de 15 dígitos</strong> y
+            dentro de trackergpsX y Traccar solo debes registrar el mismo <strong>IMEI de 15 dígitos</strong> y
             ambos sistemas se enlazan automáticamente.
           </p>
         </div>
@@ -619,7 +619,7 @@ export const GpsInstallManualModal: React.FC<Props> = ({
 
           <div className="manual-step-card">
             <div className="flex-between">
-              <h4>Paso 1 — Dar de alta el IMEI en MotoTrack</h4>
+              <h4>Paso 1 — Dar de alta el IMEI en trackergpsX</h4>
               <button type="button" className="btn btn-primary btn-xs" onClick={onOpenNewDevice}>
                 <Plus size={12} /> Abrir &ldquo;Registrar Nueva Moto&rdquo;
               </button>
@@ -703,7 +703,7 @@ export const GpsInstallManualModal: React.FC<Props> = ({
             </div>
             <ul className="manual-checklist mt-8">
               <li><CheckCircle2 size={13} color="var(--success)" style={{ verticalAlign: 'middle' }} /> Lleva la moto a cielo abierto (el primer fix GPS tarda de 2 a 5 min).</li>
-              <li><CheckCircle2 size={13} color="var(--success)" style={{ verticalAlign: 'middle' }} /> Enciende el switch y verifica que el punto aparezca en <strong>Traccar</strong> y luego en <strong>MotoTrack</strong>.</li>
+              <li><CheckCircle2 size={13} color="var(--success)" style={{ verticalAlign: 'middle' }} /> Enciende el switch y verifica que el punto aparezca en <strong>Traccar</strong> y luego en <strong>trackergpsX</strong>.</li>
               <li><CheckCircle2 size={13} color="var(--success)" style={{ verticalAlign: 'middle' }} /> Con la moto <strong>detenida</strong>, prueba el botón <strong>Bloquear / Desbloquear</strong> y confirma que el relé responde.</li>
             </ul>
           </div>
@@ -714,7 +714,7 @@ export const GpsInstallManualModal: React.FC<Props> = ({
       {tab === 'troubleshoot' && (
         <div className="manual-trouble-grid">
           <div className="manual-step-card">
-            <h4>No aparece en Traccar ni en MotoTrack</h4>
+            <h4>No aparece en Traccar ni en trackergpsX</h4>
             <p className="text-muted">
               Revisa saldo/datos de la SIM, confirma que no tenga PIN, que el puerto <code>5023/TCP</code> esté
               abierto en el firewall del VPS (<code>ufw allow 5023/tcp</code>) y envía <code>PARAM#</code> por SMS
@@ -722,7 +722,7 @@ export const GpsInstallManualModal: React.FC<Props> = ({
             </p>
           </div>
           <div className="manual-step-card">
-            <h4>Aparece en Traccar pero no en MotoTrack</h4>
+            <h4>Aparece en Traccar pero no en trackergpsX</h4>
             <p className="text-muted">
               Compara que el <strong>IMEI de 15 dígitos</strong> sea idéntico en ambos lados (sin espacios),
               confirma que <code>TRACCAR_MODE</code> sea <code>hybrid</code> o <code>live</code> y pulsa
@@ -733,7 +733,7 @@ export const GpsInstallManualModal: React.FC<Props> = ({
             <h4>La hora del recorrido sale adelantada o atrasada 5 h</h4>
             <p className="text-muted">
               Envía <code>GMT,E,0,0#</code> (GT06) o <code>8960000 E00</code> (Sinotrack) para dejar el GPS en
-              <strong> UTC+0</strong>. MotoTrack se encarga de convertir la hora a Colombia (<code>America/Bogota</code>).
+              <strong> UTC+0</strong>. trackergpsX se encarga de convertir la hora a Colombia (<code>America/Bogota</code>).
             </p>
           </div>
           <div className="manual-step-card">

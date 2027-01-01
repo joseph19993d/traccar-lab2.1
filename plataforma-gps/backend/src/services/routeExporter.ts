@@ -67,7 +67,7 @@ export function exportRouteToGpx(device: DeviceDTO, positions: PositionDTO[]): s
     .join('\n');
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="MotoTrack GPS" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="trackergpsX" xmlns="http://www.topografix.com/GPX/1/1">
   <metadata>
     <name>Ruta ${safeName}</name>
     <time>${new Date().toISOString()}</time>

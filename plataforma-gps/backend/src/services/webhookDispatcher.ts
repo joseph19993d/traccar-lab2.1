@@ -64,7 +64,7 @@ export class WebhookDispatcher {
     );
     if (!sub) return null;
     return this.deliverToSubscription(sub, 'webhook.test', {
-      message: 'Prueba de conexión exitosa desde MotoTrack GPS hacia n8n.',
+      message: 'Prueba de conexión exitosa desde trackergpsX hacia n8n.',
       subscriptionId: sub.id,
       subscriptionName: sub.name,
       inboundPaymentEndpoint: '/api/v1/webhooks/n8n/payment',

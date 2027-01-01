@@ -1,11 +1,11 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "MotoTrack GPS — API REST",
+    "title": "trackergpsX — API REST",
     "version": "1.0.0",
     "description": "API REST y WebSocket para plataforma de rastreo GPS con roles **Administrador** y **Cliente**. Incluye gestión de dispositivos, ubicación en vivo (OpenStreetMap/Nominatim), bloqueo y desbloqueo de motor, **bloqueo programado por hora con seguridad vial**, alarmas, notificaciones, exportación de rutas (GPX, KML, CSV, GeoJSON) y endpoints `/api/v1/test/*` para pruebas sin hardware físico.\n\n**WebSocket en tiempo real:** `ws://localhost:4000/ws?token=<accessToken>` (eventos: `connected`, `position_update`, `device_update`, `notification_new`).",
     "contact": {
-      "name": "Soporte MotoTrack GPS"
+      "name": "Soporte trackergpsX"
     }
   },
   "servers": [
@@ -2470,7 +2470,7 @@
             "description": "Posición/alarma procesada correctamente"
           },
           "202": {
-            "description": "Dispositivo ignorado (IMEI no registrado en MotoTrack)"
+            "description": "Dispositivo ignorado (IMEI no registrado en trackergpsX)"
           },
           "400": {
             "description": "Payload inválido"

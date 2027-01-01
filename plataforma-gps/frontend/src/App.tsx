@@ -150,7 +150,7 @@ const MODAL_META: Record<ModalKey, { title: string; size: 'modal-sm' | 'modal-md
   settings: { title: 'Configuración de Mapas, Alertas y Sistema', size: 'modal-lg' },
   appearance: { title: 'Cambiar Apariencia', size: 'modal-lg' },
   profile: { title: 'Mi Perfil', size: 'modal-md' },
-  installApp: { title: 'Instalar MotoTrack', size: 'modal-sm' },
+  installApp: { title: 'Instalar trackergpsX', size: 'modal-sm' },
   installManual: { title: 'Manual: Instalar y Configurar GPS Real', size: 'modal-lg' },
   newDevice: { title: 'Registrar Nueva Moto / Dispositivo', size: 'modal-sm' },
   deviceDetail: { title: 'Detalles del Vehículo', size: 'modal-md' },
@@ -1312,7 +1312,7 @@ export const App: React.FC = () => {
             <Navigation size={16} />
           </div>
           <div className="brand-float-text">
-            <strong>MotoTrack GPS</strong>
+            <strong>trackergpsX</strong>
             <span className="brand-float-status">
               <span className={`ws-dot ${wsOnline ? 'online' : 'offline'}`} />
               {wsOnline ? 'En vivo' : 'Reconectando'}
@@ -2859,7 +2859,7 @@ export const App: React.FC = () => {
                 <Bell size={22} />
               </span>
               <div className="notif-perm-title">
-                ¿Permitir que <strong>MotoTrack</strong> te envíe notificaciones?
+                ¿Permitir que <strong>trackergpsX</strong> te envíe notificaciones?
               </div>
             </div>
             <p className="notif-perm-sub">
@@ -2874,7 +2874,7 @@ export const App: React.FC = () => {
                   const perm = await requestSystemNotificationPermission();
                   if (perm === 'granted') {
                     await showSystemNotification(
-                      'MotoTrack GPS',
+                      'trackergpsX',
                       'Notificaciones activadas. Recibirás alertas en vivo de tus vehículos.',
                       'mototrack-welcome'
                     );

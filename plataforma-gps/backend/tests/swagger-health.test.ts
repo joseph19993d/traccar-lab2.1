@@ -35,6 +35,6 @@ describe('Healthcheck y especificación Swagger / OpenAPI 3.0', () => {
     const res = await request(s.ctx.app).get('/docs/openapi.yaml');
     expect(res.status).toBe(200);
     expect(res.text).toContain('openapi: 3.0.3');
-    expect(res.text).toContain('MotoTrack GPS');
+    expect(res.text).toContain('trackergpsX');
   });
 });

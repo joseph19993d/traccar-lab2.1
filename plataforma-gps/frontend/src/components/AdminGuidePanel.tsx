@@ -231,10 +231,10 @@ export const AdminGuidePanel: React.FC<Props> = ({
               <h4>Webhooks bidireccionales con n8n</h4>
               <ul className="admin-guide-list">
                 <li>
-                  <strong>Salientes (MotoTrack → n8n):</strong> envía eventos de cobranza, mora, pagos, alarmas, bloqueos, documentos por vencer y Pico y Placa firmados con <code>X-MotoTrack-Signature</code> (HMAC-SHA256).
+                  <strong>Salientes (trackergpsX → n8n):</strong> envía eventos de cobranza, mora, pagos, alarmas, bloqueos, documentos por vencer y Pico y Placa firmados con <code>X-MotoTrack-Signature</code> (HMAC-SHA256).
                 </li>
                 <li>
-                  <strong>Entrantes (n8n → MotoTrack):</strong> confirma pagos automáticamente con <code>POST /api/v1/webhooks/n8n/payment</code> usando el header <code>X-Webhook-Secret: &lt;N8N_WEBHOOK_SECRET&gt;</code>.
+                  <strong>Entrantes (n8n → trackergpsX):</strong> confirma pagos automáticamente con <code>POST /api/v1/webhooks/n8n/payment</code> usando el header <code>X-Webhook-Secret: &lt;N8N_WEBHOOK_SECRET&gt;</code>.
                 </li>
                 <li>
                   Puedes editar URL/eventos, enviar prueba y filtrar el historial de entregas desde la pestaña <strong>Webhooks &amp; n8n</strong>.

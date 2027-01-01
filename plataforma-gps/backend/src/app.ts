@@ -127,7 +127,7 @@ export async function createApp(options?: {
     res.setHeader('Content-Type', 'application/yaml; charset=utf-8');
     res.send(YAML.stringify(openApiSpec));
   });
-  app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec, { customSiteTitle: 'MotoTrack GPS — Swagger API' }));
+  app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec, { customSiteTitle: 'trackergpsX — Swagger API' }));
 
   // Salud del servidor
   app.get(
@@ -203,7 +203,7 @@ export async function createApp(options?: {
   // Redirección amigable en raíz hacia Swagger
   app.get('/', (_req, res) => {
     res.json({
-      name: 'MotoTrack GPS API',
+      name: 'trackergpsX API',
       version: '1.0.0',
       docs: '/docs',
       openApiYaml: '/docs/openapi.yaml',

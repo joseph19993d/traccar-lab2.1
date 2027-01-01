@@ -38,7 +38,7 @@ export const InstallAppView: React.FC<Props> = ({
   const handlePrimaryMobile = async () => {
     setFeedback('');
     if (pwa.isStandalone) {
-      setFeedback('MotoTrack ya está instalada en este dispositivo.');
+      setFeedback('trackergpsX ya está instalada en este dispositivo.');
       return;
     }
     if (pwa.isIos) {
@@ -48,7 +48,7 @@ export const InstallAppView: React.FC<Props> = ({
     if (pwa.canNativeInstall) {
       const outcome = await triggerNativeInstall();
       if (outcome === 'accepted') {
-        setFeedback('¡Listo! MotoTrack se está instalando en tu teléfono.');
+        setFeedback('¡Listo! trackergpsX se está instalando en tu teléfono.');
       } else {
         setFeedback('Instalación cancelada. Puedes intentarlo de nuevo cuando quieras.');
       }
@@ -67,7 +67,7 @@ export const InstallAppView: React.FC<Props> = ({
       setFeedback(
         pwa.isAndroid
           ? 'En Chrome Android abre el menú ⋮ → "Instalar aplicación".'
-          : 'Escanea el código QR con la cámara de tu teléfono para instalar MotoTrack.'
+          : 'Escanea el código QR con la cámara de tu teléfono para instalar trackergpsX.'
       );
     }
   };
@@ -75,29 +75,29 @@ export const InstallAppView: React.FC<Props> = ({
   const handleDesktopInstall = async () => {
     setFeedback('');
     if (pwa.isStandalone) {
-      setFeedback('MotoTrack ya está instalada en este equipo.');
+      setFeedback('trackergpsX ya está instalada en este equipo.');
       return;
     }
     if (pwa.canNativeInstall) {
       const outcome = await triggerNativeInstall();
       if (outcome === 'accepted') {
-        setFeedback('¡Excelente! MotoTrack se está instalando en este computador.');
+        setFeedback('¡Excelente! trackergpsX se está instalando en este computador.');
       }
       return;
     }
     setFeedback(
-      'En Chrome o Edge, haz clic en el ícono de instalar (⊕) al final de la barra de direcciones o en Menú → Guardar y compartir → Instalar MotoTrack GPS.'
+      'En Chrome o Edge, haz clic en el ícono de instalar (⊕) al final de la barra de direcciones o en Menú → Guardar y compartir → Instalar trackergpsX.'
     );
   };
 
   return (
     <div className={`install-app-view ${compact ? 'compact' : ''}`}>
-      <h1 className="install-title">MotoTrack en tu teléfono</h1>
+      <h1 className="install-title">trackergpsX en tu teléfono</h1>
       <p className="install-subtitle">Apunta la cámara del teléfono a este código:</p>
 
       <div className="install-qr-frame">
         {qrDataUrl ? (
-          <img src={qrDataUrl} alt="Código QR para instalar MotoTrack GPS" />
+          <img src={qrDataUrl} alt="Código QR para instalar trackergpsX" />
         ) : (
           <div className="install-qr-placeholder">Generando QR...</div>
         )}

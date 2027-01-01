@@ -28,7 +28,7 @@ async function main() {
 
   server.listen(env.PORT, () => {
     console.log(`========================================================`);
-    console.log(`  MotoTrack GPS Backend corriendo en puerto ${env.PORT}`);
+    console.log(`  trackergpsX Backend corriendo en puerto ${env.PORT}`);
     console.log(`  API REST:   http://localhost:${env.PORT}/api/v1`);
     console.log(`  Swagger UI: http://localhost:${env.PORT}/docs`);
     console.log(`  WebSocket:  ws://localhost:${env.PORT}/ws?token=<JWT>`);
@@ -38,7 +38,7 @@ async function main() {
   });
 
   const shutdown = () => {
-    console.log('Deteniendo MotoTrack GPS Backend...');
+    console.log('Deteniendo trackergpsX Backend...');
     ctx.simulator.stop();
     ctx.traccarSync.stop();
     ctx.lockScheduler.stop();

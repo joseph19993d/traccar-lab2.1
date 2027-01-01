@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: MotoTrack GPS — API REST
+  title: trackergpsX — API REST
   version: 1.0.0
   description: >-
     API REST y WebSocket para plataforma de rastreo GPS con roles
@@ -15,7 +15,7 @@ info:
     (eventos: `connected`, `position_update`, `device_update`,
     `notification_new`).
   contact:
-    name: Soporte MotoTrack GPS
+    name: Soporte trackergpsX
 servers:
   - url: http://localhost:4000
     description: Servidor actual
@@ -1594,7 +1594,7 @@ paths:
         "200":
           description: Posición/alarma procesada correctamente
         "202":
-          description: Dispositivo ignorado (IMEI no registrado en MotoTrack)
+          description: Dispositivo ignorado (IMEI no registrado en trackergpsX)
         "400":
           description: Payload inválido
         "401":

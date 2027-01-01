@@ -1750,7 +1750,7 @@ export const AdminProBillingPanel: React.FC<Props> = ({
             <div className="finance-split-grid">
               <div>
                 <div className="flex-between mb-8">
-                  <strong style={{ fontSize: '0.8rem' }}>Ejemplo Payload Saliente (MotoTrack → n8n)</strong>
+                  <strong style={{ fontSize: '0.8rem' }}>Ejemplo Payload Saliente (trackergpsX → n8n)</strong>
                   <button
                     type="button"
                     className="btn btn-outline btn-xs"

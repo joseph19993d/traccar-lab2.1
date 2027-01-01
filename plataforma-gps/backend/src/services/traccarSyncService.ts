@@ -43,7 +43,7 @@ const KNOTS_TO_KMH = 1.852;
 
 /**
  * Traduce códigos de alarma nativos de Traccar (VL03, WanWay, GL06 / GT06)
- * a los tipos de alarma soportados por MotoTrack GPS.
+ * a los tipos de alarma soportados por trackergpsX.
  */
 export function mapTraccarAlarm(rawAlarm?: unknown): AlarmType | null {
   if (typeof rawAlarm !== 'string' || !rawAlarm.trim()) return null;
@@ -210,7 +210,7 @@ export function parseTraccarWebhookPayload(body: unknown): ParsedTraccarPayload 
 }
 
 /**
- * Servicio de integración en tiempo real Traccar <-> MotoTrack GPS.
+ * Servicio de integración en tiempo real Traccar <-> trackergpsX.
  * Compatible con equipos físicos Concox VL03, Waygo/WanWay y GL06/Gnxys (protocolo GT06).
  */
 export class TraccarSyncService {
@@ -277,7 +277,7 @@ export class TraccarSyncService {
         valid: true,
         processed: false,
         ignored: true,
-        reason: 'Dispositivo no registrado en MotoTrack',
+        reason: 'Dispositivo no registrado en trackergpsX',
       };
     }
 

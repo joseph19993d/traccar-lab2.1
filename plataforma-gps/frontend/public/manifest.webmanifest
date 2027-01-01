@@ -1,6 +1,6 @@
 {
-  "name": "MotoTrack GPS",
-  "short_name": "MotoTrack",
+  "name": "trackergpsX",
+  "short_name": "trackergpsX",
   "description": "Rastreo satelital GPS, alertas en tiempo real y control remoto de vehículos.",
   "start_url": "/?source=pwa",
   "scope": "/",

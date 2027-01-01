@@ -52,7 +52,7 @@ const LAYOUT_PRESETS: Array<{ key: LayoutPresetKey; label: string; desc: string 
 ];
 
 const ACCENT_OPTIONS: Array<{ key: AccentColorKey; label: string; swatch: string }> = [
-  { key: 'blue', label: 'Azul MotoTrack', swatch: '#3b82f6' },
+  { key: 'blue', label: 'Azul trackergpsX', swatch: '#3b82f6' },
   { key: 'emerald', label: 'Esmeralda', swatch: '#10b981' },
   { key: 'cyan', label: 'Cian 2027', swatch: '#06b6d4' },
   { key: 'indigo', label: 'Índigo', swatch: '#6366f1' },
@@ -402,7 +402,7 @@ export const SettingsPanel: React.FC<Props> = ({
                     onClick={async () => {
                       if (notifPerm === 'granted') {
                         await showSystemNotification(
-                          'MotoTrack GPS — Prueba',
+                          'trackergpsX — Prueba',
                           'Así llegarán tus alertas de seguridad en vivo.'
                         );
                         onFeedback('Notificación de prueba enviada', 'info');
@@ -413,7 +413,7 @@ export const SettingsPanel: React.FC<Props> = ({
                       if (res === 'granted') {
                         localStorage.removeItem('mototrack_notif_prompt_dismissed');
                         await showSystemNotification(
-                          'MotoTrack GPS',
+                          'trackergpsX',
                           'Notificaciones activadas correctamente.'
                         );
                         onFeedback('Notificaciones del sistema activadas', 'info');

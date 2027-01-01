@@ -13,7 +13,7 @@ Resumen cronológico y ejecutivo de todas las funcionalidades, guías, configura
 | `2026-12-16` | Producción y Asistente Web | `Dockerfile` y `.dockerignore` multi-stage en la raíz para producción, guía VPS multi-instancia y asistente web interactivo HTML/CSS/JS para Dokploy. | `Dockerfile`, `.dockerignore`, `despliegues/03-dokploy/asistente-web/`, `guia-vps-y-segunda-instancia.md` | `master` (`e44b449e9`) |
 | `2026-12-20` | Nueva funcionalidad | Plataforma web + API REST **MotoTrack GPS** (Admin/Clientes con RBAC, mapas libres Leaflet, bloqueo remoto y programado por hora, alarmas, WebSocket, exportación GPX/KML/CSV/GeoJSON, Swagger 3.0.3, 25 tests Vitest y Docker). | `plataforma-gps/` | `feat/web-dashboard-and-api` |
 | `2026-12-29` | Mantenimiento y Docs | Exclusión de `plataforma-gps/` en `.dockerignore` raíz, creación de este historial resumido y separación limpia en 5 commits profesionales. | `.dockerignore`, `.md/05-HISTORIAL-CAMBIOS.md`, `.md/README.md` | `feat/web-dashboard-and-api` |
-| `2027-01-01` | Mejora funcional, BD dual y UI 2027 | Sistema **Multi-Empresa** con cupos, encendido remoto, rediseño 2027, soporte dual **PostgreSQL externo (`DATABASE_URL`) + SQLite**, `dokploy-network`, `BACKEND_UPSTREAM` dinámico en Nginx y tests actualizados. | `plataforma-gps/backend/`, `plataforma-gps/frontend/`, `plataforma-gps/docker-compose.dokploy.yml`, `docs/openapi.*` | `master` |
+| `2027-01-01` | Mejora funcional, BD dual y UI 2027 | Sistema **Multi-Empresa**, encendido remoto, rediseño 2027, soporte dual **PostgreSQL (`DATABASE_URL`) + SQLite**, despliegue **Opción A** en Dokploy (`mototrack.gpssegurity.com`), **Webhook + Sync por IMEI** para equipos físicos (`VL03`, `WanWay`, `GL06`) y asistente web actualizado. | `plataforma-gps/`, `despliegues/03-dokploy/`, `docs/openapi.*` | `master` |
 
 ---
 
@@ -74,6 +74,10 @@ Resumen cronológico y ejecutivo de todas las funcionalidades, guías, configura
 - **Base de datos separada en Dokploy (`DATABASE_URL`) y servicios independientes:**
   - `AppDatabase` migrado a motor dual **PostgreSQL (`pg`) + SQLite (`sql.js`)** completamente `async`/`await` con helper `asyncHandler` en Express 4 y traducción automática de placeholders `?` → `$1..$N` + `RETURNING id`. En tests unitarios (`:memory:`) mantiene SQLite aislado.
   - `frontend/nginx.conf.template` + `NGINX_ENVSUBST_FILTER=^BACKEND_UPSTREAM$` permiten desplegar **PostgreSQL + Backend + Frontend** como servicios separados en Dokploy o juntos en Compose sin tocar código.
+- **Integración en vivo Traccar ↔ MotoTrack (VL03, WanWay, GL06):**
+  - Nuevo `TraccarSyncService`, endpoint webhook `POST /api/v1/webhooks/traccar` (formato oficial `forward.json` con conversión de nudos a km/h, formato plano JSON, auto-vinculación de `traccarDeviceId` por IMEI y protección opcional `TRACCAR_WEBHOOK_SECRET`).
+  - Sincronización periódica y endpoint `POST /api/v1/admin/traccar/sync` con botón **Sincronizar Traccar** en el panel Admin.
+  - Guía SMS de equipos físicos en `despliegues/03-dokploy/guia-gps-fisicos-vl03-wanway-gl06.md` y documentación Swagger actualizada.
 
 ---
 

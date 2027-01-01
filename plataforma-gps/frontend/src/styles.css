@@ -1783,15 +1783,52 @@ label.field-label {
   font-size: 0.84rem;
 }
 
-/* HUD Flotante Inferior sobre el Mapa (Estilo 2027) */
-.map-hud {
+/* Pila inferior unificada: reproductor de rutas SIEMPRE encima del HUD del vehículo */
+.bottom-map-stack {
   position: absolute;
   left: 374px;
   right: 62px;
   bottom: 16px;
   max-width: 960px;
   margin: 0 auto;
-  z-index: 660;
+  z-index: 670;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+  transition: left 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), right 0.24s ease;
+}
+.bottom-map-stack > * {
+  pointer-events: auto;
+}
+.bottom-map-stack.dock-collapsed {
+  left: 16px;
+}
+[data-layout='pro'] .bottom-map-stack {
+  left: 438px;
+}
+[data-layout='pro'] .bottom-map-stack.dock-collapsed {
+  left: 78px;
+}
+[data-layout='classic'] .bottom-map-stack {
+  left: 362px;
+}
+[data-layout='classic'] .bottom-map-stack.dock-collapsed {
+  left: 16px;
+}
+[data-layout='monitor'] .bottom-map-stack {
+  left: 16px;
+  right: 424px;
+}
+[data-layout='monitor'] .bottom-map-stack.dock-collapsed {
+  left: 16px;
+  right: 62px;
+}
+
+/* HUD Flotante Inferior sobre el Mapa (Estilo 2027) */
+.map-hud {
+  width: 100%;
   background: var(--surface);
   backdrop-filter: blur(18px);
   border: 1px solid var(--border-strong);
@@ -1803,10 +1840,6 @@ label.field-label {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  transition: left 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.map-hud.dock-collapsed {
-  left: 16px;
 }
 .hud-close-btn {
   padding: 5px 7px;
@@ -3300,41 +3333,18 @@ label.field-label {
   accent-color: var(--success);
 }
 
-/* Reproductor animado de historial de rutas (Playback) */
+/* Reproductor animado de historial de rutas (dentro de .bottom-map-stack) */
 .playback-bar {
-  position: absolute;
-  left: 390px;
-  right: 68px;
-  bottom: 18px;
-  max-width: 680px;
-  margin: 0 auto;
-  z-index: 675;
+  width: min(680px, 100%);
   background: var(--surface);
   backdrop-filter: blur(16px);
   border: 1px solid var(--border-strong);
   border-radius: 999px;
-  padding: 8px 13px;
+  padding: 7px 12px;
   box-shadow: var(--shadow);
   display: flex;
   align-items: center;
   gap: 10px;
-  transition: left 0.24s ease;
-}
-.playback-bar.dock-collapsed {
-  left: 16px;
-}
-[data-layout='pro'] .playback-bar {
-  left: 446px;
-}
-[data-layout='pro'] .playback-bar.dock-collapsed {
-  left: 80px;
-}
-[data-layout='monitor'] .playback-bar {
-  left: 16px;
-  right: 430px;
-}
-[data-layout='monitor'] .playback-bar.dock-collapsed {
-  right: 68px;
 }
 .playback-scrubber {
   flex: 1;
@@ -3402,18 +3412,197 @@ label.field-label {
   padding: 5px 8px;
 }
 
+.history-quick-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.history-date-input {
+  flex: 1;
+  min-width: 0;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 0.78rem;
+}
+.history-gradient-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.hgl-bar {
+  height: 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+}
+.hgl-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.71rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+/* Resumen 2×3 estilo Trackify */
+.history-stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.hs-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.hs-item small {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.hs-item strong {
+  font-size: 0.96rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+/* Tarjetas cronológicas de Parada / Viaje */
+.timeline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+.timeline-card {
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--surface-2);
+  color: var(--text);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, transform 0.12s ease;
+}
+.timeline-card:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+.tc-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 2px;
+  font-size: 0.9rem;
+}
+.timeline-stop-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--text);
+  color: var(--surface-solid);
+  font-size: 0.76rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.timeline-trip-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: rgba(217, 101, 92, 0.18);
+  color: #e06c62;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.timeline-kv {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  padding-left: 33px;
+}
+.timeline-kv span {
+  color: var(--muted);
+}
+.timeline-address {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin-top: 3px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-size: 0.74rem;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.timeline-address svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* Leyenda flotante de nivel de velocidad por colores sobre el mapa */
+.speed-scale-legend {
+  position: absolute;
+  left: 374px;
+  bottom: 148px;
+  z-index: 650;
+  background: rgba(255, 255, 255, 0.94);
+  color: #1e293b;
+  border: 2.5px solid #262626;
+  border-top: none;
+  padding: 0 5px 4px;
+  min-width: 112px;
+  text-align: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+[data-theme='dark'] .speed-scale-legend {
+  background: rgba(15, 23, 42, 0.9);
+  color: #f1f5f9;
+  border-color: #cbd5e1;
+}
+.speed-scale-legend .ssl-bar {
+  height: 11px;
+  margin: 0 -5px 3px;
+  width: calc(100% + 10px);
+}
+.speed-scale-legend .ssl-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+[data-layout='pro'] .speed-scale-legend {
+  left: 438px;
+}
+[data-layout='monitor'] .speed-scale-legend {
+  left: 16px;
+}
+
 @media (max-width: 860px) {
+  .bottom-map-stack,
+  .bottom-map-stack.dock-collapsed,
+  [data-layout='pro'] .bottom-map-stack,
+  [data-layout='classic'] .bottom-map-stack,
+  [data-layout='monitor'] .bottom-map-stack,
   .geofence-picker-bar,
   .geofence-picker-bar.dock-collapsed,
-  .playback-bar,
-  .playback-bar.dock-collapsed,
   [data-layout='pro'] .geofence-picker-bar,
-  [data-layout='pro'] .playback-bar,
-  [data-layout='monitor'] .geofence-picker-bar,
-  [data-layout='monitor'] .playback-bar {
+  [data-layout='monitor'] .geofence-picker-bar {
     left: 12px;
     right: 12px;
     bottom: 12px;
+  }
+  .speed-scale-legend,
+  [data-layout='pro'] .speed-scale-legend {
+    left: 12px;
+    bottom: auto;
+    top: 74px;
   }
   .pro-icon-rail,
   .kiosk-clock-pill {

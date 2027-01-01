@@ -65,6 +65,12 @@ import {
   playAlertBeep,
   saveSettings,
 } from './mapLayers';
+import {
+  SPEED_GRADIENT_CSS,
+  analyzeRouteHistory,
+  formatDurationHm,
+  formatShortTime,
+} from './routeAnalytics';
 import { AppNotification, Company, Device, RoutePoint, RouteResponse, User, VehicleIconKey } from './types';
 import {
   VEHICLE_ICON_LIST,
@@ -164,6 +170,8 @@ export const App: React.FC = () => {
   >('all');
   const [historyFrom, setHistoryFrom] = useState('');
   const [historyTo, setHistoryTo] = useState('');
+  const [historySingleDate, setHistorySingleDate] = useState('');
+  const [showCustomRange, setShowCustomRange] = useState(false);
   const [historyStopMinSec, setHistoryStopMinSec] = useState(180);
   const [historyColorBySpeed, setHistoryColorBySpeed] = useState(true);
   const [historyRoute, setHistoryRoute] = useState<RouteResponse | null>(null);
@@ -679,6 +687,33 @@ export const App: React.FC = () => {
 
     setHistoryFrom(nextFrom);
     setHistoryTo(nextTo);
+    setHistorySingleDate(
+      preset === 'today' || preset === 'yesterday' ? nextFrom.slice(0, 10) : ''
+    );
+    void loadHistoryRoute(nextFrom, nextTo);
+  };
+
+  const applyHistorySingleDate = (dateStr: string) => {
+    setHistorySingleDate(dateStr);
+    if (!dateStr) {
+      applyHistoryPreset('all');
+      return;
+    }
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const picked = new Date(y, m - 1, d);
+    const today = new Date();
+    const yest = new Date();
+    yest.setDate(today.getDate() - 1);
+    const sameDay = (a: Date, b: Date) =>
+      a.getFullYear() === b.getFullYear() &&
+      a.getMonth() === b.getMonth() &&
+      a.getDate() === b.getDate();
+
+    setHistoryPreset(sameDay(picked, today) ? 'today' : sameDay(picked, yest) ? 'yesterday' : 'custom');
+    const nextFrom = `${dateStr}T00:00`;
+    const nextTo = `${dateStr}T23:59`;
+    setHistoryFrom(nextFrom);
+    setHistoryTo(nextTo);
     void loadHistoryRoute(nextFrom, nextTo);
   };
 
@@ -809,6 +844,11 @@ export const App: React.FC = () => {
       : notifications;
     return list.slice(0, 50);
   }, [notifications, eventDockSearch]);
+
+  const historyStats = useMemo(() => {
+    if (!historyRoute || historyRoute.positions.length === 0) return null;
+    return analyzeRouteHistory(historyRoute.positions, historyStopMinSec);
+  }, [historyRoute, historyStopMinSec]);
 
   if (!user || !token) {
     return (
@@ -1480,54 +1520,85 @@ export const App: React.FC = () => {
                   </select>
                 </div>
 
-                <div>
-                  <label className="field-label">Rango rápido</label>
-                  <div className="history-preset-chips">
-                    {(
-                      [
-                        ['today', 'Hoy'],
-                        ['yesterday', 'Ayer'],
-                        ['3d', '3 días'],
-                        ['7d', '7 días'],
-                        ['month', 'Este mes'],
-                        ['all', 'Todo'],
-                      ] as const
-                    ).map(([key, label]) => (
-                      <button
-                        key={key}
-                        type="button"
-                        className={`history-preset-chip ${historyPreset === key ? 'active' : ''}`}
-                        onClick={() => applyHistoryPreset(key)}
-                      >
-                        {label}
-                      </button>
-                    ))}
+                <div className="history-quick-row">
+                  <button
+                    type="button"
+                    className={`history-preset-chip ${historyPreset === 'today' ? 'active' : ''}`}
+                    onClick={() => applyHistoryPreset('today')}
+                  >
+                    Hoy
+                  </button>
+                  <button
+                    type="button"
+                    className={`history-preset-chip ${historyPreset === 'yesterday' ? 'active' : ''}`}
+                    onClick={() => applyHistoryPreset('yesterday')}
+                  >
+                    Ayer
+                  </button>
+                  <input
+                    type="date"
+                    className="history-date-input"
+                    value={historySingleDate}
+                    onChange={(e) => applyHistorySingleDate(e.target.value)}
+                    aria-label="Elegir un día"
+                  />
+                </div>
+
+                <div className="history-preset-chips">
+                  {(
+                    [
+                      ['3d', '3 días'],
+                      ['7d', '7 días'],
+                      ['month', 'Este mes'],
+                      ['all', 'Todo'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className={`history-preset-chip ${historyPreset === key ? 'active' : ''}`}
+                      onClick={() => applyHistoryPreset(key)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className={`history-preset-chip ${showCustomRange ? 'active' : ''}`}
+                    onClick={() => setShowCustomRange((v) => !v)}
+                  >
+                    Rango
+                  </button>
+                </div>
+
+                {showCustomRange && (
+                  <div className="stack" style={{ gap: 7 }}>
+                    <div>
+                      <label className="field-label">Desde (opcional)</label>
+                      <input
+                        type="datetime-local"
+                        value={historyFrom}
+                        onChange={(e) => {
+                          setHistoryPreset('custom');
+                          setHistorySingleDate('');
+                          setHistoryFrom(e.target.value);
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <label className="field-label">Hasta (opcional)</label>
+                      <input
+                        type="datetime-local"
+                        value={historyTo}
+                        onChange={(e) => {
+                          setHistoryPreset('custom');
+                          setHistorySingleDate('');
+                          setHistoryTo(e.target.value);
+                        }}
+                      />
+                    </div>
                   </div>
-                </div>
-
-                <div>
-                  <label className="field-label">Desde (opcional)</label>
-                  <input
-                    type="datetime-local"
-                    value={historyFrom}
-                    onChange={(e) => {
-                      setHistoryPreset('custom');
-                      setHistoryFrom(e.target.value);
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label className="field-label">Hasta (opcional)</label>
-                  <input
-                    type="datetime-local"
-                    value={historyTo}
-                    onChange={(e) => {
-                      setHistoryPreset('custom');
-                      setHistoryTo(e.target.value);
-                    }}
-                  />
-                </div>
+                )}
 
                 <div>
                   <label className="field-label">Paradas</label>
@@ -1554,16 +1625,17 @@ export const App: React.FC = () => {
                 </label>
 
                 {historyColorBySpeed && (
-                  <div className="speed-legend-row">
-                    <span>
-                      <i className="status-dot" style={{ background: '#10b981' }} /> &lt;40
-                    </span>
-                    <span>
-                      <i className="status-dot" style={{ background: '#f59e0b' }} /> 40–70
-                    </span>
-                    <span>
-                      <i className="status-dot" style={{ background: '#ef4444' }} /> &gt;70 km/h
-                    </span>
+                  <div className="history-gradient-legend">
+                    <div className="hgl-bar" style={{ background: SPEED_GRADIENT_CSS }} />
+                    <div className="hgl-labels">
+                      <span>0</span>
+                      <span>
+                        {formatSpeed(
+                          Math.max(Math.round(historyRoute?.summary.maxSpeedKmh ?? 0), 40),
+                          settings.speedUnit
+                        )}
+                      </span>
+                    </div>
                   </div>
                 )}
 
@@ -1629,31 +1701,42 @@ export const App: React.FC = () => {
                 </div>
               )}
 
-              {historyRoute && (
+              {historyRoute && historyStats && (
                 <div className="history-summary-box">
-                  <div className="mini-kpi-grid">
-                    <div className="mini-kpi">
-                      <small>Distancia</small>
-                      <strong>{historyRoute.summary.distanceKm} km</strong>
+                  <div className="history-stats-grid">
+                    <div className="hs-item">
+                      <small>Recorrido</small>
+                      <strong>{historyRoute.summary.distanceKm.toFixed(1).replace('.', ',')} km</strong>
                     </div>
-                    <div className="mini-kpi">
-                      <small>Vel. máx</small>
+                    <div className="hs-item">
+                      <small>Velocidad máxima</small>
                       <strong>
                         {formatSpeed(historyRoute.summary.maxSpeedKmh, settings.speedUnit)}
                       </strong>
                     </div>
-                    <div className="mini-kpi">
-                      <small>Promedio</small>
+                    <div className="hs-item">
+                      <small>En marcha</small>
+                      <strong>{formatDurationHm(historyStats.movingSeconds)}</strong>
+                    </div>
+                    <div className="hs-item">
+                      <small>Detenido</small>
+                      <strong>{formatDurationHm(historyStats.stoppedSeconds)}</strong>
+                    </div>
+                    <div className="hs-item">
+                      <small>Primer encendido</small>
                       <strong>
-                        {formatSpeed(historyRoute.summary.avgSpeedKmh, settings.speedUnit)}
+                        {formatShortTime(historyStats.firstIgnitionAt, settings.clockFormat)}
                       </strong>
                     </div>
-                    <div className="mini-kpi">
-                      <small>Duración</small>
-                      <strong>{historyRoute.summary.durationMinutes} min</strong>
+                    <div className="hs-item">
+                      <small>Último apagado</small>
+                      <strong>
+                        {formatShortTime(historyStats.lastIgnitionOffAt, settings.clockFormat)}
+                      </strong>
                     </div>
                   </div>
-                  <div className="flex-between" style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
+
+                  <div className="flex-between" style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
                     <span>{historyRoute.summary.pointsCount} puntos GPS</span>
                     <button
                       type="button"
@@ -1663,6 +1746,82 @@ export const App: React.FC = () => {
                       <Trash2 size={12} /> Limpiar ruta
                     </button>
                   </div>
+
+                  {historyStats.segments.length > 0 && (
+                    <div className="timeline-list">
+                      {historyStats.segments.map((seg, idx) =>
+                        seg.kind === 'stop' ? (
+                          <button
+                            key={`stop-${idx}`}
+                            type="button"
+                            className="timeline-card"
+                            onClick={() => {
+                              setPlaybackPlaying(false);
+                              setPlaybackIdx(seg.startIdx);
+                            }}
+                          >
+                            <div className="tc-head">
+                              <span className="timeline-stop-badge">{seg.stopNumber}</span>
+                              <strong>Parada</strong>
+                            </div>
+                            <div className="timeline-kv">
+                              <span>Llegó</span>
+                              <strong>{formatShortTime(seg.arrivedAt, settings.clockFormat)}</strong>
+                            </div>
+                            <div className="timeline-kv">
+                              <span>Salió</span>
+                              <strong>{formatShortTime(seg.departedAt, settings.clockFormat)}</strong>
+                            </div>
+                            <div className="timeline-kv">
+                              <span>Duración</span>
+                              <strong>{formatDurationHm(seg.durationSeconds)}</strong>
+                            </div>
+                            <div className="timeline-address">
+                              <MapPin size={12} />
+                              <span>
+                                {seg.address || `${seg.lat.toFixed(4)}, ${seg.lng.toFixed(4)}`}
+                              </span>
+                            </div>
+                          </button>
+                        ) : (
+                          <button
+                            key={`trip-${idx}`}
+                            type="button"
+                            className="timeline-card timeline-trip"
+                            onClick={() => {
+                              setPlaybackPlaying(false);
+                              setPlaybackIdx(seg.startIdx);
+                            }}
+                          >
+                            <div className="tc-head">
+                              <span className="timeline-trip-icon">
+                                <Route size={15} />
+                              </span>
+                              <strong>
+                                Viaje · {seg.distanceKm.toFixed(1).replace('.', ',')} km
+                              </strong>
+                            </div>
+                            <div className="timeline-kv">
+                              <span>Salida</span>
+                              <strong>{formatShortTime(seg.startedAt, settings.clockFormat)}</strong>
+                            </div>
+                            <div className="timeline-kv">
+                              <span>Llegada</span>
+                              <strong>{formatShortTime(seg.endedAt, settings.clockFormat)}</strong>
+                            </div>
+                            <div className="timeline-kv">
+                              <span>Duración</span>
+                              <strong>{formatDurationHm(seg.durationSeconds)}</strong>
+                            </div>
+                            <div className="timeline-kv">
+                              <span>Vel. máx</span>
+                              <strong>{formatSpeed(seg.maxSpeedKmh, settings.speedUnit)}</strong>
+                            </div>
+                          </button>
+                        )
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1905,183 +2064,192 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Reproductor animado de historial de rutas (Playback) */}
-      {historyRoute && historyRoute.positions.length > 1 && activePlaybackPoint && (
-        <div
-          className={`playback-bar ${leftDockCollapsed ? 'dock-collapsed' : ''}`}
-          role="region"
-          aria-label="Reproductor de ruta"
-        >
-          <button
-            type="button"
-            className="btn btn-primary btn-xs icon-pill-btn"
-            onClick={() => {
-              if (playbackIdx >= historyRoute.positions.length - 1) setPlaybackIdx(0);
-              setPlaybackPlaying((v) => !v);
-            }}
-            title={playbackPlaying ? 'Pausar' : 'Reproducir recorrido'}
-          >
-            {playbackPlaying ? <Pause size={13} /> : <Play size={13} />}
-          </button>
-          <button
-            type="button"
-            className="btn btn-outline btn-xs"
-            onClick={() =>
-              setPlaybackSpeed((prev) => (prev === 1 ? 2 : prev === 2 ? 5 : prev === 5 ? 10 : 1))
-            }
-            title="Cambiar velocidad de reproducción"
-          >
-            {playbackSpeed}x
-          </button>
-          <input
-            type="range"
-            min={0}
-            max={historyRoute.positions.length - 1}
-            value={Math.min(playbackIdx, historyRoute.positions.length - 1)}
-            onChange={(e) => {
-              setPlaybackPlaying(false);
-              setPlaybackIdx(Number(e.target.value));
-            }}
-            className="playback-scrubber"
-            aria-label="Posición en el recorrido"
-          />
-          <span className="playback-meta">
-            <b>{formatSpeed(activePlaybackPoint.speedKmh, settings.speedUnit)}</b>
-            <small>
-              {formatDateTime(
-                activePlaybackPoint.recordedAt,
-                settings.dateFormat,
-                settings.clockFormat
-              )}
-            </small>
-          </span>
-          <button
-            type="button"
-            className="btn btn-outline btn-xs icon-pill-btn"
-            onClick={clearHistoryRoute}
-            title="Cerrar reproductor y limpiar ruta"
-            aria-label="Cerrar reproductor"
-          >
-            <X size={13} />
-          </button>
-        </div>
-      )}
-
-      {/* 6. HUD flotante inferior sobre el mapa al seleccionar un vehículo (se oculta en playback/geocerca) */}
-      {selectedDevice && settings.showMapHud && !activePlaybackPoint && !geofencePick && (
-        <div className={`map-hud ${leftDockCollapsed ? 'dock-collapsed' : ''}`}>
-          <div className="hud-vehicle">
-            <span className={`status-led ${getLedClass(selectedDevice)}`} />
-            <div>
-              <div className="flex-row" style={{ gap: 6 }}>
-                <strong>{selectedDevice.name}</strong>
-                {selectedDevice.plate && (
-                  <span className="badge badge-blue">{selectedDevice.plate}</span>
-                )}
-                {selectedDevice.companyName && (
-                  <span className="badge badge-company">{selectedDevice.companyName}</span>
-                )}
-              </div>
-              <div className="text-muted" style={{ fontSize: '0.75rem' }}>
-                {selectedDevice.lastPosition?.address ||
-                  selectedDevice.ownerName ||
-                  selectedDevice.uniqueId}
-              </div>
-            </div>
-          </div>
-
-          {selectedDevice.lastPosition && (
-            <div className="hud-telemetry">
-              <span className="flex-row" style={{ gap: 4 }}>
-                <Gauge size={14} />{' '}
-                <strong>
-                  {formatSpeed(selectedDevice.lastPosition.speedKmh, settings.speedUnit)}
-                </strong>
-              </span>
-              <span className="flex-row" style={{ gap: 4 }}>
-                <Battery size={14} /> <strong>{selectedDevice.lastPosition.battery}%</strong>
-              </span>
-              <span
-                className={`badge ${
-                  selectedDevice.lastPosition.ignition ? 'badge-green' : 'badge-amber'
-                }`}
-              >
-                {selectedDevice.lastPosition.ignition ? 'IGNICIÓN ON' : 'IGNICIÓN OFF'}
-              </span>
-            </div>
-          )}
-
-          <div className="hud-actions">
-            <button
-              type="button"
-              disabled={busyDeviceId === selectedDevice.id}
-              className={`btn btn-sm ${
-                selectedDevice.engineLocked ? 'btn-control-unlock' : 'btn-control-lock'
-              }`}
-              onClick={() => void handleQuickLockToggle(selectedDevice)}
-            >
-              {selectedDevice.engineLocked ? <Unlock size={14} /> : <Lock size={14} />}
-              {selectedDevice.engineLocked ? 'Desbloquear' : 'Bloquear'}
-            </button>
-            <button
-              type="button"
-              disabled={busyDeviceId === selectedDevice.id}
-              className={`btn btn-sm ${
-                selectedDevice.lastPosition?.ignition ? 'btn-control-lock' : 'btn-control-start'
-              }`}
-              onClick={() =>
-                void handleQuickIgnition(
-                  selectedDevice,
-                  selectedDevice.lastPosition?.ignition ? 'stop' : 'start'
-                )
-              }
-            >
-              {selectedDevice.lastPosition?.ignition ? <Power size={14} /> : <Zap size={14} />}
-              {selectedDevice.lastPosition?.ignition ? 'Apagar' : 'Encender'}
-            </button>
-            {selectedDevice.lastPosition && (
-              <>
-                <a
-                  href={`https://www.google.com/maps?q=${selectedDevice.lastPosition.lat},${selectedDevice.lastPosition.lng}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn btn-outline btn-sm hud-link-btn"
-                  title="Abrir en Google Maps"
-                  aria-label="Abrir en Google Maps"
+      {/* 6. Pila inferior unificada: Reproductor de rutas SIEMPRE arriba del cuadro del vehículo */}
+      {!geofencePick &&
+        ((historyRoute && historyRoute.positions.length > 1 && activePlaybackPoint) ||
+          (selectedDevice && settings.showMapHud)) && (
+          <div className={`bottom-map-stack ${leftDockCollapsed ? 'dock-collapsed' : ''}`}>
+            {historyRoute && historyRoute.positions.length > 1 && activePlaybackPoint && (
+              <div className="playback-bar" role="region" aria-label="Reproductor de ruta">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-xs icon-pill-btn"
+                  onClick={() => {
+                    if (playbackIdx >= historyRoute.positions.length - 1) setPlaybackIdx(0);
+                    setPlaybackPlaying((v) => !v);
+                  }}
+                  title={playbackPlaying ? 'Pausar' : 'Reproducir recorrido'}
                 >
-                  <ExternalLink size={14} />
-                </a>
-                <a
-                  href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${selectedDevice.lastPosition.lat},${selectedDevice.lastPosition.lng}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn btn-outline btn-sm hud-link-btn"
-                  title="Abrir en Google Street View"
-                  aria-label="Abrir en Google Street View"
+                  {playbackPlaying ? <Pause size={13} /> : <Play size={13} />}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-xs"
+                  onClick={() =>
+                    setPlaybackSpeed((prev) =>
+                      prev === 1 ? 2 : prev === 2 ? 5 : prev === 5 ? 10 : 1
+                    )
+                  }
+                  title="Cambiar velocidad de reproducción"
                 >
-                  <MapPin size={14} />
-                </a>
-              </>
+                  {playbackSpeed}x
+                </button>
+                <input
+                  type="range"
+                  min={0}
+                  max={historyRoute.positions.length - 1}
+                  value={Math.min(playbackIdx, historyRoute.positions.length - 1)}
+                  onChange={(e) => {
+                    setPlaybackPlaying(false);
+                    setPlaybackIdx(Number(e.target.value));
+                  }}
+                  className="playback-scrubber"
+                  aria-label="Posición en el recorrido"
+                />
+                <span className="playback-meta">
+                  <b>{formatSpeed(activePlaybackPoint.speedKmh, settings.speedUnit)}</b>
+                  <small>
+                    {formatDateTime(
+                      activePlaybackPoint.recordedAt,
+                      settings.dateFormat,
+                      settings.clockFormat
+                    )}
+                  </small>
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-xs icon-pill-btn"
+                  onClick={clearHistoryRoute}
+                  title="Cerrar reproductor y limpiar ruta"
+                  aria-label="Cerrar reproductor"
+                >
+                  <X size={13} />
+                </button>
+              </div>
             )}
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              onClick={() => openModal('deviceDetail')}
-            >
-              <SlidersHorizontal size={14} /> Detalles
-            </button>
-            <button
-              type="button"
-              className="btn btn-outline btn-sm hud-close-btn"
-              onClick={() => setSelectedDeviceId(null)}
-              title="Cerrar barra inferior"
-              aria-label="Cerrar barra inferior"
-            >
-              <X size={14} />
-            </button>
+
+            {selectedDevice && settings.showMapHud && (
+              <div className="map-hud">
+                <div className="hud-vehicle">
+                  <span className={`status-led ${getLedClass(selectedDevice)}`} />
+                  <div>
+                    <div className="flex-row" style={{ gap: 6 }}>
+                      <strong>{selectedDevice.name}</strong>
+                      {selectedDevice.plate && (
+                        <span className="badge badge-blue">{selectedDevice.plate}</span>
+                      )}
+                      {selectedDevice.companyName && (
+                        <span className="badge badge-company">{selectedDevice.companyName}</span>
+                      )}
+                    </div>
+                    <div className="text-muted" style={{ fontSize: '0.75rem' }}>
+                      {selectedDevice.lastPosition?.address ||
+                        selectedDevice.ownerName ||
+                        selectedDevice.uniqueId}
+                    </div>
+                  </div>
+                </div>
+
+                {selectedDevice.lastPosition && (
+                  <div className="hud-telemetry">
+                    <span className="flex-row" style={{ gap: 4 }}>
+                      <Gauge size={14} />{' '}
+                      <strong>
+                        {formatSpeed(selectedDevice.lastPosition.speedKmh, settings.speedUnit)}
+                      </strong>
+                    </span>
+                    <span className="flex-row" style={{ gap: 4 }}>
+                      <Battery size={14} /> <strong>{selectedDevice.lastPosition.battery}%</strong>
+                    </span>
+                    <span
+                      className={`badge ${
+                        selectedDevice.lastPosition.ignition ? 'badge-green' : 'badge-amber'
+                      }`}
+                    >
+                      {selectedDevice.lastPosition.ignition ? 'IGNICIÓN ON' : 'IGNICIÓN OFF'}
+                    </span>
+                  </div>
+                )}
+
+                <div className="hud-actions">
+                  <button
+                    type="button"
+                    disabled={busyDeviceId === selectedDevice.id}
+                    className={`btn btn-sm ${
+                      selectedDevice.engineLocked ? 'btn-control-unlock' : 'btn-control-lock'
+                    }`}
+                    onClick={() => void handleQuickLockToggle(selectedDevice)}
+                  >
+                    {selectedDevice.engineLocked ? <Unlock size={14} /> : <Lock size={14} />}
+                    {selectedDevice.engineLocked ? 'Desbloquear' : 'Bloquear'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyDeviceId === selectedDevice.id}
+                    className={`btn btn-sm ${
+                      selectedDevice.lastPosition?.ignition
+                        ? 'btn-control-lock'
+                        : 'btn-control-start'
+                    }`}
+                    onClick={() =>
+                      void handleQuickIgnition(
+                        selectedDevice,
+                        selectedDevice.lastPosition?.ignition ? 'stop' : 'start'
+                      )
+                    }
+                  >
+                    {selectedDevice.lastPosition?.ignition ? (
+                      <Power size={14} />
+                    ) : (
+                      <Zap size={14} />
+                    )}
+                    {selectedDevice.lastPosition?.ignition ? 'Apagar' : 'Encender'}
+                  </button>
+                  {selectedDevice.lastPosition && (
+                    <>
+                      <a
+                        href={`https://www.google.com/maps?q=${selectedDevice.lastPosition.lat},${selectedDevice.lastPosition.lng}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="btn btn-outline btn-sm hud-link-btn"
+                        title="Abrir en Google Maps"
+                        aria-label="Abrir en Google Maps"
+                      >
+                        <ExternalLink size={14} />
+                      </a>
+                      <a
+                        href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${selectedDevice.lastPosition.lat},${selectedDevice.lastPosition.lng}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="btn btn-outline btn-sm hud-link-btn"
+                        title="Abrir en Google Street View"
+                        aria-label="Abrir en Google Street View"
+                      >
+                        <MapPin size={14} />
+                      </a>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => openModal('deviceDetail')}
+                  >
+                    <SlidersHorizontal size={14} /> Detalles
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm hud-close-btn"
+                    onClick={() => setSelectedDeviceId(null)}
+                    title="Cerrar barra inferior"
+                    aria-label="Cerrar barra inferior"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        )}
 
       {/* 7. Sistema de ventanas emergentes (Modal Popups) sobre el mapa difuminado */}
       {activeModal && (

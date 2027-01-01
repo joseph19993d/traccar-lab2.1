@@ -3,6 +3,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { BarChart3, Check, CircleDot, Crosshair, Layers, Minus, Plus, Route, Tag } from 'lucide-react';
 import { MAP_LAYERS, MAP_LAYER_LIST, MapLayerKey, formatSpeed } from '../mapLayers';
+import { SPEED_GRADIENT_CSS, speedToSpectrumColor } from '../routeAnalytics';
 import { Device, RoutePoint } from '../types';
 import { renderVehicleIconSvg } from '../vehicleIcons';
 
@@ -47,12 +48,6 @@ interface Props {
   onToggleGeofences?: () => void;
   onToggleLiveTrail?: () => void;
   onToggleStatusWidget?: () => void;
-}
-
-function segmentColorBySpeed(speedKmh: number): string {
-  if (speedKmh > 70) return '#ef4444';
-  if (speedKmh >= 40) return '#f59e0b';
-  return '#10b981';
 }
 
 function formatStopDuration(sec: number): string {
@@ -375,6 +370,11 @@ export const MapView: React.FC<Props> = ({
 
       if (colorBySpeed) {
         const segGroup = L.layerGroup().addTo(group);
+        let routeMaxSpeed = 0;
+        for (const rp of routePoints) {
+          if (rp.speedKmh > routeMaxSpeed) routeMaxSpeed = rp.speedKmh;
+        }
+        const scaleMax = Math.max(routeMaxSpeed, 40);
         for (let i = 0; i < routePoints.length - 1; i++) {
           const p1 = routePoints[i];
           const p2 = routePoints[i + 1];
@@ -384,7 +384,7 @@ export const MapView: React.FC<Props> = ({
               [p1.lat, p1.lng],
               [p2.lat, p2.lng],
             ],
-            { color: segmentColorBySpeed(segSpeed), weight: 5, opacity: 0.92 }
+            { color: speedToSpectrumColor(segSpeed, scaleMax), weight: 5, opacity: 0.94 }
           )
             .bindTooltip(`${formatSpeed(segSpeed, speedUnit)}`, { sticky: true })
             .addTo(segGroup);
@@ -475,6 +475,16 @@ export const MapView: React.FC<Props> = ({
     if (!showLiveTrail || !liveTrails) return;
 
     const hasFullHistory = Boolean(routePoints && routePoints.length > 1);
+    let liveMaxSpeed = 0;
+    for (const dev of devices) {
+      if (hasFullHistory && dev.id === selectedDeviceId) continue;
+      const pts = liveTrails[dev.id];
+      if (!pts) continue;
+      for (const pt of pts) {
+        if (pt.speedKmh > liveMaxSpeed) liveMaxSpeed = pt.speedKmh;
+      }
+    }
+    const scaleMax = Math.max(liveMaxSpeed, 60);
 
     for (const dev of devices) {
       if (hasFullHistory && dev.id === selectedDeviceId) continue;
@@ -492,9 +502,9 @@ export const MapView: React.FC<Props> = ({
             [p2.lat, p2.lng],
           ],
           {
-            color: segmentColorBySpeed(segSpeed),
+            color: speedToSpectrumColor(segSpeed, scaleMax),
             weight: isSelected ? 5 : 3.5,
-            opacity: isSelected ? 0.94 : 0.78,
+            opacity: isSelected ? 0.94 : 0.8,
           }
         )
           .bindTooltip(`${escapeHtml(dev.plate || dev.name)} · ${formatSpeed(segSpeed, speedUnit)}`, {
@@ -582,12 +592,51 @@ export const MapView: React.FC<Props> = ({
     onToggleLabels || onToggleGeofences || onToggleLiveTrail || onToggleStatusWidget
   );
 
+  // Escala flotante de velocidad por colores (0 - max km/h)
+  const legendMaxKmh = (() => {
+    if (colorBySpeed && routePoints && routePoints.length > 1) {
+      let max = 0;
+      for (const p of routePoints) {
+        if (p.speedKmh > max) max = p.speedKmh;
+      }
+      return Math.max(Math.round(max), 40);
+    }
+    if (showLiveTrail && liveTrails) {
+      let max = 0;
+      let hasTrail = false;
+      for (const dev of devices) {
+        const pts = liveTrails[dev.id];
+        if (!pts || pts.length < 2) continue;
+        hasTrail = true;
+        for (const p of pts) {
+          if (p.speedKmh > max) max = p.speedKmh;
+        }
+      }
+      if (hasTrail) return Math.max(Math.round(max), 60);
+    }
+    return 0;
+  })();
+
   return (
     <div
       className={`map-container-wrap ${activeConfig.darkFilter ? 'map-dark-tiles' : ''} ${
         geofenceDraft ? 'map-picking-cursor' : ''
       }`}
     >
+      {legendMaxKmh > 0 && (
+        <div
+          className="speed-scale-legend"
+          aria-label={`Escala de velocidad de 0 a ${formatSpeed(legendMaxKmh, speedUnit)}`}
+        >
+          <div
+            className="ssl-bar"
+            style={{ background: SPEED_GRADIENT_CSS }}
+          />
+          <div className="ssl-label">
+            0 - {formatSpeed(legendMaxKmh, speedUnit)}
+          </div>
+        </div>
+      )}
       <div className="right-map-toolbar" aria-label="Herramientas de mapa">
         <div className="rmt-group">
           <button

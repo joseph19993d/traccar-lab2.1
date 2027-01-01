@@ -1,0 +1,41 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: 4000
+      NODE_ENV: production
+      DB_PATH: /app/data/mototrack.sqlite
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      TRACCAR_MODE: ${TRACCAR_MODE:-simulator}
+      TRACCAR_URL: ${TRACCAR_URL:-http://161.97.138.93:8082}
+      TRACCAR_TOKEN: ${TRACCAR_TOKEN:-}
+      TRACCAR_EMAIL: ${TRACCAR_EMAIL:-}
+      TRACCAR_PASSWORD: ${TRACCAR_PASSWORD:-}
+      SIMULATOR_AUTO_START: ${SIMULATOR_AUTO_START:-false}
+    expose:
+      - "4000"
+    volumes:
+      - mototrack_data:/app/data
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    expose:
+      - "80"
+
+volumes:
+  mototrack_data: {}

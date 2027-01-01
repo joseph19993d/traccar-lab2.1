@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Building2, Calendar, ClipboardList, Crown, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Building2, Calendar, ClipboardList, Crown, Pencil, Plus, RefreshCw, Search, ShieldCheck, Trash2, UserPlus, X } from 'lucide-react';
 import { api } from '../api';
 import { AdminDashboard, AuditLog, Company, Device, User } from '../types';
 import { renderVehicleIconSvg } from '../vehicleIcons';
@@ -47,6 +47,98 @@ export const AdminPanel: React.FC<Props> = ({
   const [newRole, setNewRole] = useState<'client' | 'admin'>('client');
   const [newCompanyId, setNewCompanyId] = useState<string>('');
   const [syncingTraccar, setSyncingTraccar] = useState(false);
+
+  // Filtros — Empresas
+  const [compSearch, setCompSearch] = useState('');
+  const [compQuotaFilter, setCompQuotaFilter] = useState<'all' | 'available' | 'full'>('all');
+
+  // Filtros — Clientes y Usuarios
+  const [userSearch, setUserSearch] = useState('');
+  const [userCompanyFilter, setUserCompanyFilter] = useState('');
+  const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'client' | 'admin'>('all');
+  const [userActiveFilter, setUserActiveFilter] = useState<'all' | 'active' | 'inactive'>('all');
+
+  // Filtros — Dispositivos y Suscripciones
+  const [devSearch, setDevSearch] = useState('');
+  const [devCompanyFilter, setDevCompanyFilter] = useState('');
+  const [devOwnerFilter, setDevOwnerFilter] = useState('');
+  const [devLockFilter, setDevLockFilter] = useState<'all' | 'active' | 'locked'>('all');
+  const [devSubFilter, setDevSubFilter] = useState<'all' | 'ok' | 'expiring' | 'expired' | 'unlimited'>('all');
+
+  // Filtros — Auditoría
+  const [auditSearch, setAuditSearch] = useState('');
+  const [auditActionFilter, setAuditActionFilter] = useState('');
+
+  const filteredCompanies = useMemo(() => {
+    const q = compSearch.trim().toLowerCase();
+    return companies.filter((c) => {
+      const isFull = (c.vehicleCount ?? 0) >= c.maxVehicles;
+      if (compQuotaFilter === 'full' && !isFull) return false;
+      if (compQuotaFilter === 'available' && isFull) return false;
+      if (!q) return true;
+      return [c.name, c.taxId, c.contactEmail, c.phone]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q));
+    });
+  }, [companies, compSearch, compQuotaFilter]);
+
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    return users.filter((u) => {
+      if (userRoleFilter !== 'all' && u.role !== userRoleFilter) return false;
+      if (userActiveFilter === 'active' && !u.active) return false;
+      if (userActiveFilter === 'inactive' && u.active) return false;
+      if (userCompanyFilter === 'none' && u.companyId !== null) return false;
+      if (userCompanyFilter && userCompanyFilter !== 'none' && String(u.companyId ?? '') !== userCompanyFilter) return false;
+      if (!q) return true;
+      return [u.name, u.email, u.phone, u.companyName]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q));
+    });
+  }, [users, userSearch, userCompanyFilter, userRoleFilter, userActiveFilter]);
+
+  const filteredDevices = useMemo(() => {
+    const q = devSearch.trim().toLowerCase();
+    return devices.filter((d) => {
+      if (devLockFilter === 'locked' && !d.engineLocked) return false;
+      if (devLockFilter === 'active' && d.engineLocked) return false;
+      if (devCompanyFilter === 'none' && d.companyId !== null) return false;
+      if (devCompanyFilter && devCompanyFilter !== 'none' && String(d.companyId ?? '') !== devCompanyFilter) return false;
+      if (devOwnerFilter && String(d.ownerId) !== devOwnerFilter) return false;
+      if (devSubFilter !== 'all') {
+        const daysLeft = d.expiresAt
+          ? Math.ceil((Date.parse(d.expiresAt) - Date.now()) / 86_400_000)
+          : null;
+        if (devSubFilter === 'expired' && !d.isExpired) return false;
+        if (devSubFilter === 'unlimited' && d.expiresAt) return false;
+        if (devSubFilter === 'expiring' && (daysLeft === null || daysLeft < 0 || daysLeft > 7)) return false;
+        if (devSubFilter === 'ok' && (d.isExpired || (daysLeft !== null && daysLeft <= 7) || !d.expiresAt)) return false;
+      }
+      if (!q) return true;
+      return [d.name, d.plate, d.uniqueId, d.ownerName, d.companyName]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q));
+    });
+  }, [devices, devSearch, devCompanyFilter, devOwnerFilter, devLockFilter, devSubFilter]);
+
+  const auditActionOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const log of auditLogs) {
+      if (log.action) set.add(log.action);
+    }
+    return Array.from(set).sort();
+  }, [auditLogs]);
+
+  const filteredAuditLogs = useMemo(() => {
+    const q = auditSearch.trim().toLowerCase();
+    return auditLogs.filter((log) => {
+      if (auditActionFilter && log.action !== auditActionFilter) return false;
+      if (!q) return true;
+      return [log.userName, log.action, log.detail, log.ipAddress]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q));
+    });
+  }, [auditLogs, auditSearch, auditActionFilter]);
 
   const loadData = async () => {
     try {
@@ -283,16 +375,56 @@ export const AdminPanel: React.FC<Props> = ({
         <div className="flex-between mb-12">
           <div className="flex-row">
             <Building2 size={18} color="#c084fc" />
-            <h3>Empresas y Cupos de Vehículos ({companies.length})</h3>
+            <h3>Empresas y Cupos de Vehículos ({filteredCompanies.length}/{companies.length})</h3>
           </div>
           <span className="text-muted">Cada empresa controla el máximo de vehículos permitidos</span>
         </div>
 
+        <div className="admin-filter-bar">
+          <div className="admin-filter-search">
+            <Search size={14} />
+            <input
+              placeholder="Buscar empresa, NIT, correo o teléfono..."
+              value={compSearch}
+              onChange={(e) => setCompSearch(e.target.value)}
+            />
+          </div>
+          <select
+            className="admin-filter-select"
+            value={compQuotaFilter}
+            onChange={(e) => setCompQuotaFilter(e.target.value as 'all' | 'available' | 'full')}
+            aria-label="Filtrar empresas por cupo"
+          >
+            <option value="all">Todos los cupos</option>
+            <option value="available">Con cupo disponible</option>
+            <option value="full">Cupo lleno</option>
+          </select>
+          <span className="admin-filter-count">
+            {filteredCompanies.length} / {companies.length}
+          </span>
+          {(compSearch || compQuotaFilter !== 'all') && (
+            <button
+              type="button"
+              className="btn btn-outline btn-xs"
+              onClick={() => {
+                setCompSearch('');
+                setCompQuotaFilter('all');
+              }}
+            >
+              <X size={12} /> Limpiar
+            </button>
+          )}
+        </div>
+
         <div className="company-grid mb-12">
-          {companies.length === 0 ? (
-            <p className="text-muted">Aún no hay empresas registradas.</p>
+          {filteredCompanies.length === 0 ? (
+            <p className="text-muted">
+              {companies.length === 0
+                ? 'Aún no hay empresas registradas.'
+                : 'Ninguna empresa coincide con el filtro.'}
+            </p>
           ) : (
-            companies.map((c) => {
+            filteredCompanies.map((c) => {
               const used = c.vehicleCount ?? 0;
               const pct = Math.min(100, Math.round((used / Math.max(1, c.maxVehicles)) * 100));
               const isFull = used >= c.maxVehicles;
@@ -471,7 +603,68 @@ export const AdminPanel: React.FC<Props> = ({
 
       {/* Tabla de clientes y usuarios */}
       <div className="card mb-12">
-        <h3 className="mb-12">Clientes y Usuarios ({users.length})</h3>
+        <h3 className="mb-12">Clientes y Usuarios ({filteredUsers.length}/{users.length})</h3>
+        <div className="admin-filter-bar">
+          <div className="admin-filter-search">
+            <Search size={14} />
+            <input
+              placeholder="Buscar nombre, correo o teléfono..."
+              value={userSearch}
+              onChange={(e) => setUserSearch(e.target.value)}
+            />
+          </div>
+          <select
+            className="admin-filter-select"
+            value={userCompanyFilter}
+            onChange={(e) => setUserCompanyFilter(e.target.value)}
+            aria-label="Filtrar usuarios por empresa"
+          >
+            <option value="">Todas las empresas</option>
+            <option value="none">Sin empresa</option>
+            {companies.map((c) => (
+              <option key={c.id} value={String(c.id)}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <select
+            className="admin-filter-select"
+            value={userRoleFilter}
+            onChange={(e) => setUserRoleFilter(e.target.value as 'all' | 'client' | 'admin')}
+            aria-label="Filtrar usuarios por rol"
+          >
+            <option value="all">Todos los roles</option>
+            <option value="client">Cliente</option>
+            <option value="admin">Administrador</option>
+          </select>
+          <select
+            className="admin-filter-select"
+            value={userActiveFilter}
+            onChange={(e) => setUserActiveFilter(e.target.value as 'all' | 'active' | 'inactive')}
+            aria-label="Filtrar usuarios por estado"
+          >
+            <option value="all">Todos los estados</option>
+            <option value="active">Activos</option>
+            <option value="inactive">Inactivos</option>
+          </select>
+          <span className="admin-filter-count">
+            {filteredUsers.length} / {users.length}
+          </span>
+          {(userSearch || userCompanyFilter || userRoleFilter !== 'all' || userActiveFilter !== 'all') && (
+            <button
+              type="button"
+              className="btn btn-outline btn-xs"
+              onClick={() => {
+                setUserSearch('');
+                setUserCompanyFilter('');
+                setUserRoleFilter('all');
+                setUserActiveFilter('all');
+              }}
+            >
+              <X size={12} /> Limpiar
+            </button>
+          )}
+        </div>
         <div className="table-wrap">
           <table className="data-table">
             <thead>
@@ -486,7 +679,14 @@ export const AdminPanel: React.FC<Props> = ({
               </tr>
             </thead>
             <tbody>
-              {users.map((u) => (
+              {filteredUsers.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="text-muted" style={{ textAlign: 'center', padding: 16 }}>
+                    Ningún usuario coincide con los filtros aplicados.
+                  </td>
+                </tr>
+              ) : (
+                filteredUsers.map((u) => (
                 <tr key={u.id}>
                   <td><strong>{u.name}</strong></td>
                   <td>{u.email}</td>
@@ -523,7 +723,8 @@ export const AdminPanel: React.FC<Props> = ({
                     </button>
                   </td>
                 </tr>
-              ))}
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -531,7 +732,94 @@ export const AdminPanel: React.FC<Props> = ({
 
       {/* Asignación de empresa, dueño y suscripción por vehículo */}
       <div className="card mb-12">
-        <h3 className="mb-12">Asignar / Reasignar Dispositivos y Suscripciones</h3>
+        <h3 className="mb-12">
+          Asignar / Reasignar Dispositivos y Suscripciones ({filteredDevices.length}/{devices.length})
+        </h3>
+        <div className="admin-filter-bar">
+          <div className="admin-filter-search">
+            <Search size={14} />
+            <input
+              placeholder="Buscar vehículo, placa, IMEI o dueño..."
+              value={devSearch}
+              onChange={(e) => setDevSearch(e.target.value)}
+            />
+          </div>
+          <select
+            className="admin-filter-select"
+            value={devCompanyFilter}
+            onChange={(e) => setDevCompanyFilter(e.target.value)}
+            aria-label="Filtrar dispositivos por empresa"
+          >
+            <option value="">Todas las empresas</option>
+            <option value="none">Sin empresa</option>
+            {companies.map((c) => (
+              <option key={c.id} value={String(c.id)}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <select
+            className="admin-filter-select"
+            value={devOwnerFilter}
+            onChange={(e) => setDevOwnerFilter(e.target.value)}
+            aria-label="Filtrar dispositivos por dueño"
+          >
+            <option value="">Todos los dueños</option>
+            {users.map((u) => (
+              <option key={u.id} value={String(u.id)}>
+                {u.name}
+              </option>
+            ))}
+          </select>
+          <select
+            className="admin-filter-select"
+            value={devLockFilter}
+            onChange={(e) => setDevLockFilter(e.target.value as 'all' | 'active' | 'locked')}
+            aria-label="Filtrar dispositivos por bloqueo"
+          >
+            <option value="all">Motor: todos</option>
+            <option value="active">Activos</option>
+            <option value="locked">Bloqueados</option>
+          </select>
+          <select
+            className="admin-filter-select"
+            value={devSubFilter}
+            onChange={(e) =>
+              setDevSubFilter(
+                e.target.value as 'all' | 'ok' | 'expiring' | 'expired' | 'unlimited'
+              )
+            }
+            aria-label="Filtrar dispositivos por suscripción"
+          >
+            <option value="all">Suscripción: todas</option>
+            <option value="ok">Vigentes (&gt; 7d)</option>
+            <option value="expiring">Por vencer (≤ 7d)</option>
+            <option value="expired">Vencidos</option>
+            <option value="unlimited">Sin límite</option>
+          </select>
+          <span className="admin-filter-count">
+            {filteredDevices.length} / {devices.length}
+          </span>
+          {(devSearch ||
+            devCompanyFilter ||
+            devOwnerFilter ||
+            devLockFilter !== 'all' ||
+            devSubFilter !== 'all') && (
+            <button
+              type="button"
+              className="btn btn-outline btn-xs"
+              onClick={() => {
+                setDevSearch('');
+                setDevCompanyFilter('');
+                setDevOwnerFilter('');
+                setDevLockFilter('all');
+                setDevSubFilter('all');
+              }}
+            >
+              <X size={12} /> Limpiar
+            </button>
+          )}
+        </div>
         <div className="table-wrap">
           <table className="data-table">
             <thead>
@@ -545,7 +833,14 @@ export const AdminPanel: React.FC<Props> = ({
               </tr>
             </thead>
             <tbody>
-              {devices.map((d) => {
+              {filteredDevices.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="text-muted" style={{ textAlign: 'center', padding: 16 }}>
+                    Ningún dispositivo coincide con los filtros aplicados.
+                  </td>
+                </tr>
+              ) : (
+                filteredDevices.map((d) => {
                 const daysLeft = d.expiresAt
                   ? Math.ceil((Date.parse(d.expiresAt) - Date.now()) / 86_400_000)
                   : null;
@@ -629,7 +924,8 @@ export const AdminPanel: React.FC<Props> = ({
                     </td>
                   </tr>
                 );
-              })}
+                })
+              )}
             </tbody>
           </table>
         </div>
@@ -640,7 +936,7 @@ export const AdminPanel: React.FC<Props> = ({
         <div className="flex-between mb-12">
           <div className="flex-row">
             <ClipboardList size={18} color="var(--primary)" />
-            <h3>Auditoría de Acciones Sensibles ({auditLogs.length})</h3>
+            <h3>Auditoría de Acciones Sensibles ({filteredAuditLogs.length}/{auditLogs.length})</h3>
           </div>
           <button
             type="button"
@@ -649,6 +945,44 @@ export const AdminPanel: React.FC<Props> = ({
           >
             <RefreshCw size={12} /> Actualizar
           </button>
+        </div>
+        <div className="admin-filter-bar">
+          <div className="admin-filter-search">
+            <Search size={14} />
+            <input
+              placeholder="Buscar usuario, acción, detalle o IP..."
+              value={auditSearch}
+              onChange={(e) => setAuditSearch(e.target.value)}
+            />
+          </div>
+          <select
+            className="admin-filter-select"
+            value={auditActionFilter}
+            onChange={(e) => setAuditActionFilter(e.target.value)}
+            aria-label="Filtrar auditoría por acción"
+          >
+            <option value="">Todas las acciones</option>
+            {auditActionOptions.map((act) => (
+              <option key={act} value={act}>
+                {act}
+              </option>
+            ))}
+          </select>
+          <span className="admin-filter-count">
+            {filteredAuditLogs.length} / {auditLogs.length}
+          </span>
+          {(auditSearch || auditActionFilter) && (
+            <button
+              type="button"
+              className="btn btn-outline btn-xs"
+              onClick={() => {
+                setAuditSearch('');
+                setAuditActionFilter('');
+              }}
+            >
+              <X size={12} /> Limpiar
+            </button>
+          )}
         </div>
         <div className="table-wrap">
           <table className="data-table">
@@ -662,14 +996,16 @@ export const AdminPanel: React.FC<Props> = ({
               </tr>
             </thead>
             <tbody>
-              {auditLogs.length === 0 ? (
+              {filteredAuditLogs.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="text-muted" style={{ textAlign: 'center', padding: 16 }}>
-                    Aún no hay eventos de auditoría registrados.
+                    {auditLogs.length === 0
+                      ? 'Aún no hay eventos de auditoría registrados.'
+                      : 'Ningún evento coincide con el filtro.'}
                   </td>
                 </tr>
               ) : (
-                auditLogs.map((log) => (
+                filteredAuditLogs.map((log) => (
                   <tr key={log.id}>
                     <td style={{ whiteSpace: 'nowrap', fontSize: '0.78rem' }}>
                       {new Date(log.createdAt).toLocaleString('es-CO')}

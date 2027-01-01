@@ -9,12 +9,14 @@ import {
   ExternalLink,
   Plus,
   RefreshCw,
+  Search,
   Send,
   ShieldAlert,
   Trash2,
   TrendingDown,
   TrendingUp,
   Webhook,
+  X,
   Zap,
 } from 'lucide-react';
 import { api } from '../api';
@@ -106,6 +108,19 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
 
   // Filtros cobranza
   const [devFilter, setDevFilter] = useState<'all' | BillingStatus>('all');
+  const [billingSearch, setBillingSearch] = useState('');
+  const [billingCompanyFilter, setBillingCompanyFilter] = useState('');
+  const [billingActionFilter, setBillingActionFilter] = useState<'all' | BillingAction>('all');
+  const [billingOnlyRestricted, setBillingOnlyRestricted] = useState(false);
+
+  // Filtros Ingresos / Gastos / Webhooks
+  const [paySearch, setPaySearch] = useState('');
+  const [payMethodFilter, setPayMethodFilter] = useState('');
+  const [expSearch, setExpSearch] = useState('');
+  const [expCatFilter, setExpCatFilter] = useState('');
+  const [dlEventFilter, setDlEventFilter] = useState('');
+  const [dlStatusFilter, setDlStatusFilter] = useState<'all' | 'ok' | 'fail'>('all');
+
   const [editingDev, setEditingDev] = useState<BillingDeviceItem | null>(null);
   const [editFee, setEditFee] = useState('45000');
   const [editPlan, setEditPlan] = useState('Plan Pro Mensual');
@@ -184,10 +199,79 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
     void loadProData(month);
   }, [month]);
 
+  const billingCompanies = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const d of billingDevices) {
+      if (d.companyId && d.companyName) map.set(String(d.companyId), d.companyName);
+    }
+    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1]));
+  }, [billingDevices]);
+
   const filteredBillingDevices = useMemo(() => {
-    if (devFilter === 'all') return billingDevices;
-    return billingDevices.filter((d) => (d.billingStatus || 'paid') === devFilter);
-  }, [billingDevices, devFilter]);
+    const q = billingSearch.trim().toLowerCase();
+    return billingDevices.filter((d) => {
+      if (devFilter !== 'all' && (d.billingStatus || 'paid') !== devFilter) return false;
+      if (billingOnlyRestricted && !d.isRestrictedForClient) return false;
+      if (billingActionFilter !== 'all' && (d.billingAction || 'warn_only') !== billingActionFilter) return false;
+      if (billingCompanyFilter === 'none' && d.companyId !== null) return false;
+      if (billingCompanyFilter && billingCompanyFilter !== 'none' && String(d.companyId ?? '') !== billingCompanyFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return [d.name, d.plate, d.uniqueId, d.ownerName, d.ownerPhone, d.ownerEmail, d.companyName]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q));
+    });
+  }, [billingDevices, devFilter, billingSearch, billingCompanyFilter, billingActionFilter, billingOnlyRestricted]);
+
+  const filteredPayments = useMemo(() => {
+    const q = paySearch.trim().toLowerCase();
+    return payments.filter((p) => {
+      if (payMethodFilter && (p.paymentMethodName || '') !== payMethodFilter) return false;
+      if (!q) return true;
+      return [p.deviceName, p.clientName, p.paymentMethodName, p.reference, p.notes]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q));
+    });
+  }, [payments, paySearch, payMethodFilter]);
+
+  const filteredPaymentsTotal = useMemo(
+    () => filteredPayments.reduce((sum, p) => sum + (p.amount || 0), 0),
+    [filteredPayments]
+  );
+
+  const filteredExpenses = useMemo(() => {
+    const q = expSearch.trim().toLowerCase();
+    return expenses.filter((e) => {
+      if (expCatFilter && e.category !== expCatFilter) return false;
+      if (!q) return true;
+      return [e.description, e.category, e.notes]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q));
+    });
+  }, [expenses, expSearch, expCatFilter]);
+
+  const filteredExpensesTotal = useMemo(
+    () => filteredExpenses.reduce((sum, e) => sum + (e.amount || 0), 0),
+    [filteredExpenses]
+  );
+
+  const deliveryEventOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const dl of deliveries) {
+      if (dl.event) set.add(dl.event);
+    }
+    return Array.from(set).sort();
+  }, [deliveries]);
+
+  const filteredDeliveries = useMemo(() => {
+    return deliveries.filter((dl) => {
+      if (dlEventFilter && dl.event !== dlEventFilter) return false;
+      if (dlStatusFilter === 'ok' && !dl.success) return false;
+      if (dlStatusFilter === 'fail' && dl.success) return false;
+      return true;
+    });
+  }, [deliveries, dlEventFilter, dlStatusFilter]);
 
   const openEditDevice = (d: BillingDeviceItem) => {
     setEditingDev(d);
@@ -655,6 +739,73 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
             </button>
           </div>
 
+          <div className="admin-filter-bar">
+            <div className="admin-filter-search">
+              <Search size={14} />
+              <input
+                placeholder="Buscar moto, placa, cliente o teléfono..."
+                value={billingSearch}
+                onChange={(e) => setBillingSearch(e.target.value)}
+              />
+            </div>
+            <select
+              className="admin-filter-select"
+              value={billingCompanyFilter}
+              onChange={(e) => setBillingCompanyFilter(e.target.value)}
+              aria-label="Filtrar cobranza por empresa"
+            >
+              <option value="">Todas las empresas</option>
+              <option value="none">Sin empresa</option>
+              {billingCompanies.map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            <select
+              className="admin-filter-select"
+              value={billingActionFilter}
+              onChange={(e) => setBillingActionFilter(e.target.value as 'all' | BillingAction)}
+              aria-label="Filtrar por acción de mora"
+            >
+              <option value="all">Todas las políticas</option>
+              <option value="warn_only">Solo avisar</option>
+              <option value="hide_tracking">Ocultar rastreo</option>
+              <option value="lock_and_hide">Bloquear + Ocultar</option>
+              <option value="none">Sin restricción</option>
+            </select>
+            <label className="admin-filter-check">
+              <input
+                type="checkbox"
+                checked={billingOnlyRestricted}
+                onChange={(e) => setBillingOnlyRestricted(e.target.checked)}
+              />
+              <span>Solo suspendidos</span>
+            </label>
+            <span className="admin-filter-count">
+              {filteredBillingDevices.length} / {billingDevices.length}
+            </span>
+            {(billingSearch ||
+              billingCompanyFilter ||
+              billingActionFilter !== 'all' ||
+              billingOnlyRestricted ||
+              devFilter !== 'all') && (
+              <button
+                type="button"
+                className="btn btn-outline btn-xs"
+                onClick={() => {
+                  setDevFilter('all');
+                  setBillingSearch('');
+                  setBillingCompanyFilter('');
+                  setBillingActionFilter('all');
+                  setBillingOnlyRestricted(false);
+                }}
+              >
+                <X size={12} /> Limpiar
+              </button>
+            )}
+          </div>
+
           {editingDev && (
             <form onSubmit={handleSaveDeviceBilling} className="card stack" style={{ borderColor: 'var(--primary)' }}>
               <div className="flex-between">
@@ -725,7 +876,14 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
                 </tr>
               </thead>
               <tbody>
-                {filteredBillingDevices.map((d) => {
+                {filteredBillingDevices.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="text-muted" style={{ textAlign: 'center', padding: 16 }}>
+                      Ningún vehículo coincide con los filtros de cobranza.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredBillingDevices.map((d) => {
                   const st = BILLING_STATUS_META[d.billingStatus || 'paid'];
                   return (
                     <tr key={d.id}>
@@ -810,7 +968,8 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
                       </td>
                     </tr>
                   );
-                })}
+                  })
+                )}
               </tbody>
             </table>
           </div>
@@ -995,6 +1154,45 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
                 </button>
               </form>
 
+              <div className="admin-filter-bar" style={{ marginBottom: 4 }}>
+                <div className="admin-filter-search">
+                  <Search size={14} />
+                  <input
+                    placeholder="Buscar pago, placa, cliente o ref..."
+                    value={paySearch}
+                    onChange={(e) => setPaySearch(e.target.value)}
+                  />
+                </div>
+                <select
+                  className="admin-filter-select"
+                  value={payMethodFilter}
+                  onChange={(e) => setPayMethodFilter(e.target.value)}
+                  aria-label="Filtrar pagos por medio"
+                >
+                  <option value="">Todos los medios</option>
+                  {methods.map((m) => (
+                    <option key={m.id} value={m.name}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+                <span className="admin-filter-count" style={{ color: 'var(--success)' }}>
+                  {fmtMoney(filteredPaymentsTotal, currency)}
+                </span>
+                {(paySearch || payMethodFilter) && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-xs"
+                    onClick={() => {
+                      setPaySearch('');
+                      setPayMethodFilter('');
+                    }}
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
+
               <div className="table-wrap">
                 <table className="data-table">
                   <thead>
@@ -1007,10 +1205,10 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
                     </tr>
                   </thead>
                   <tbody>
-                    {payments.length === 0 ? (
-                      <tr><td colSpan={5} className="text-muted">Sin pagos en {month}.</td></tr>
+                    {filteredPayments.length === 0 ? (
+                      <tr><td colSpan={5} className="text-muted">Sin pagos que coincidan en {month}.</td></tr>
                     ) : (
-                      payments.map((p) => (
+                      filteredPayments.map((p) => (
                         <tr key={p.id}>
                           <td style={{ fontSize: '0.76rem', whiteSpace: 'nowrap' }}>
                             {new Date(p.paidAt).toLocaleDateString('es-CO')}
@@ -1072,6 +1270,45 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
                 </button>
               </form>
 
+              <div className="admin-filter-bar" style={{ marginBottom: 4 }}>
+                <div className="admin-filter-search">
+                  <Search size={14} />
+                  <input
+                    placeholder="Buscar concepto o nota..."
+                    value={expSearch}
+                    onChange={(e) => setExpSearch(e.target.value)}
+                  />
+                </div>
+                <select
+                  className="admin-filter-select"
+                  value={expCatFilter}
+                  onChange={(e) => setExpCatFilter(e.target.value)}
+                  aria-label="Filtrar gastos por categoría"
+                >
+                  <option value="">Todas las categorías</option>
+                  {EXPENSE_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+                <span className="admin-filter-count" style={{ color: 'var(--danger)' }}>
+                  {fmtMoney(filteredExpensesTotal, currency)}
+                </span>
+                {(expSearch || expCatFilter) && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-xs"
+                    onClick={() => {
+                      setExpSearch('');
+                      setExpCatFilter('');
+                    }}
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
+
               <div className="table-wrap">
                 <table className="data-table">
                   <thead>
@@ -1084,10 +1321,10 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
                     </tr>
                   </thead>
                   <tbody>
-                    {expenses.length === 0 ? (
-                      <tr><td colSpan={5} className="text-muted">Sin gastos en {month}.</td></tr>
+                    {filteredExpenses.length === 0 ? (
+                      <tr><td colSpan={5} className="text-muted">Sin gastos que coincidan en {month}.</td></tr>
                     ) : (
-                      expenses.map((e) => (
+                      filteredExpenses.map((e) => (
                         <tr key={e.id}>
                           <td style={{ fontSize: '0.76rem', whiteSpace: 'nowrap' }}>{e.expenseDate}</td>
                           <td style={{ fontSize: '0.8rem' }}>{e.description}</td>
@@ -1279,7 +1516,49 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
 
           {/* Log de entregas */}
           <div className="card table-wrap">
-            <h4 className="mb-8">Historial de Entregas Webhook ({deliveries.length})</h4>
+            <h4 className="mb-8">
+              Historial de Entregas Webhook ({filteredDeliveries.length}/{deliveries.length})
+            </h4>
+            <div className="admin-filter-bar">
+              <select
+                className="admin-filter-select"
+                value={dlEventFilter}
+                onChange={(e) => setDlEventFilter(e.target.value)}
+                aria-label="Filtrar entregas por evento"
+              >
+                <option value="">Todos los eventos</option>
+                {deliveryEventOptions.map((ev) => (
+                  <option key={ev} value={ev}>
+                    {ev}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="admin-filter-select"
+                value={dlStatusFilter}
+                onChange={(e) => setDlStatusFilter(e.target.value as 'all' | 'ok' | 'fail')}
+                aria-label="Filtrar entregas por resultado"
+              >
+                <option value="all">Todos los resultados</option>
+                <option value="ok">Exitosos (2xx)</option>
+                <option value="fail">Con error</option>
+              </select>
+              <span className="admin-filter-count">
+                {filteredDeliveries.length} / {deliveries.length}
+              </span>
+              {(dlEventFilter || dlStatusFilter !== 'all') && (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-xs"
+                  onClick={() => {
+                    setDlEventFilter('');
+                    setDlStatusFilter('all');
+                  }}
+                >
+                  <X size={12} /> Limpiar
+                </button>
+              )}
+            </div>
             <table className="data-table">
               <thead>
                 <tr>
@@ -1291,10 +1570,16 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
                 </tr>
               </thead>
               <tbody>
-                {deliveries.length === 0 ? (
-                  <tr><td colSpan={5} className="text-muted">Aún no se han enviado webhooks.</td></tr>
+                {filteredDeliveries.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="text-muted">
+                      {deliveries.length === 0
+                        ? 'Aún no se han enviado webhooks.'
+                        : 'Ninguna entrega coincide con el filtro.'}
+                    </td>
+                  </tr>
                 ) : (
-                  deliveries.map((dl) => (
+                  filteredDeliveries.map((dl) => (
                     <tr key={dl.id}>
                       <td style={{ fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
                         {new Date(dl.createdAt).toLocaleString('es-CO')}

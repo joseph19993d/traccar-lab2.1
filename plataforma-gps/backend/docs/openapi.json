@@ -36,6 +36,10 @@
       "description": "Cobranza por dispositivo, medios de pago, recaudo mensual, gastos y corte por mora (Modo Profesional)"
     },
     {
+      "name": "Documentos & Pico y Placa",
+      "description": "SOAT, Tecnomecánica, Licencia, Póliza, Impuesto (alertas 30/15/7/1d) y Pico y Placa Colombia con festivos públicos"
+    },
+    {
       "name": "Webhooks & n8n",
       "description": "Webhooks salientes firmados (HMAC-SHA256) y receptor de pagos entrantes desde n8n / WhatsApp"
     },
@@ -3030,6 +3034,167 @@
           },
           "503": {
             "description": "Secreto no configurado en el servidor"
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/documents": {
+      "get": {
+        "tags": [
+          "Documentos & Pico y Placa"
+        ],
+        "summary": "Listar documentos legales (SOAT, Tecnomecánica, Licencia, Póliza, Impuesto)",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "deviceId",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Documentos con daysLeft y estado"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Documentos & Pico y Placa"
+        ],
+        "summary": "Registrar documento legal con fecha de vencimiento y foto opcional comprimida",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Documento creado"
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/documents/{id}": {
+      "put": {
+        "tags": [
+          "Documentos & Pico y Placa"
+        ],
+        "summary": "Editar documento (reinicia hitos de alerta si cambia expiresAt)",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Actualizado"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Documentos & Pico y Placa"
+        ],
+        "summary": "Eliminar documento legal",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminado"
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/pico-placa": {
+      "get": {
+        "tags": [
+          "Documentos & Pico y Placa"
+        ],
+        "summary": "Evaluar Pico y Placa (hoy y mañana) usando festivos de Colombia (API-Colombia / Nager.Date)",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Estado diario por vehículo y catálogo de ciudades"
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/pico-placa/{deviceId}": {
+      "put": {
+        "tags": [
+          "Documentos & Pico y Placa"
+        ],
+        "summary": "Configurar ciudad, horario, días personalizados y exención de Pico y Placa",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "deviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Configuración guardada y evaluación actualizada"
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/check": {
+      "post": {
+        "tags": [
+          "Documentos & Pico y Placa"
+        ],
+        "summary": "Ejecutar manualmente alertas de documentos (30/15/7/1d) y Pico y Placa",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resumen de alertas enviadas"
           }
         }
       }

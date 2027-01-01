@@ -5,6 +5,7 @@ import {
   Camera,
   Crosshair,
   ExternalLink,
+  FileCheck2,
   Gauge,
   Lock,
   MapPin,
@@ -34,6 +35,7 @@ interface Props {
   onUpdated: (device: Device) => void;
   onDeleted: (deviceId: number) => void;
   onStartGeofencePick?: (device: Device) => void;
+  onOpenCompliance?: () => void;
   onFeedback: (msg: string, severity?: 'info' | 'warning' | 'critical') => void;
 }
 
@@ -44,6 +46,7 @@ export const DeviceDetailDrawer: React.FC<Props> = ({
   onUpdated,
   onDeleted,
   onStartGeofencePick,
+  onOpenCompliance,
   onFeedback,
 }) => {
   const [name, setName] = useState(device.name);
@@ -216,6 +219,15 @@ export const DeviceDetailDrawer: React.FC<Props> = ({
             {device.planName || 'Plan'} · vence {new Date(device.expiresAt).toLocaleDateString('es-CO')}
           </span>
         ) : null}
+        {onOpenCompliance && (
+          <button
+            type="button"
+            className="btn btn-outline btn-xs"
+            onClick={onOpenCompliance}
+          >
+            <FileCheck2 size={12} /> Documentos y Pico y Placa
+          </button>
+        )}
       </div>
 
       {/* Panel de Control de Motor y Encendido Remoto */}

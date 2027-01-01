@@ -351,3 +351,118 @@ export interface WebhookDelivery {
   errorMessage: string | null;
   createdAt: string;
 }
+
+// =========================================================================
+// DOCUMENTOS LEGALES (SOAT, TECNOMECÁNICA, LICENCIA, PÓLIZA, IMPUESTO)
+// Y ALERTA DE PICO Y PLACA (COLOMBIA / LATAM)
+// =========================================================================
+export type LegalDocType =
+  | 'soat'
+  | 'tecnomecanica'
+  | 'licencia'
+  | 'poliza'
+  | 'impuesto'
+  | 'otro';
+
+export type PicoPlacaCity =
+  | 'bogota'
+  | 'medellin'
+  | 'cali'
+  | 'bucaramanga'
+  | 'cartagena'
+  | 'pereira'
+  | 'barranquilla'
+  | 'custom';
+
+export interface VehicleDocument {
+  id: number;
+  deviceId: number;
+  deviceName?: string;
+  devicePlate?: string | null;
+  docType: LegalDocType;
+  title: string | null;
+  documentNumber: string | null;
+  issuer: string | null;
+  issuedAt: string | null;
+  expiresAt: string;
+  fileData: string | null;
+  fileName: string | null;
+  notes: string | null;
+  notifyDays: number[];
+  lastNotifiedMilestone: number | null;
+  daysLeft: number;
+  status: 'expired' | 'expiring_soon' | 'ok';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PicoPlacaConfig {
+  id?: number;
+  deviceId: number;
+  enabled: boolean;
+  city: PicoPlacaCity;
+  exempt: boolean;
+  exemptReason: string | null;
+  customDays: DayOfWeek[];
+  startTime: string;
+  endTime: string;
+  notifyMorning: boolean;
+  notifyOnMovement: boolean;
+  lastAlertDate: string | null;
+  lastMovementAlertDate: string | null;
+  updatedAt: string | null;
+}
+
+export interface PicoPlacaEvaluation {
+  status:
+    | 'restricted_now'
+    | 'restricted_today'
+    | 'free'
+    | 'holiday'
+    | 'exempt'
+    | 'disabled'
+    | 'missing_plate';
+  restrictedToday: boolean;
+  restrictedNow: boolean;
+  city: PicoPlacaCity;
+  cityLabel: string;
+  plate: string;
+  digitChecked: number | null;
+  digitRuleLabel: string | null;
+  isHoliday: boolean;
+  holidaySource: string;
+  hoursLabel: string;
+  reason: string;
+  dateStr: string;
+  timeStr: string;
+  disclaimer: string;
+}
+
+export interface PicoPlacaCityCatalog {
+  key: PicoPlacaCity;
+  label: string;
+  defaultHours: string;
+  startTime: string;
+  endTime: string;
+  motosApply: boolean;
+  note: string;
+}
+
+export interface PicoPlacaDeviceItem {
+  deviceId: number;
+  deviceName: string;
+  plate: string | null;
+  vehicleType: 'moto' | 'car' | 'truck';
+  iconKey: VehicleIconKey;
+  iconColor: string | null;
+  config: PicoPlacaConfig;
+  today: PicoPlacaEvaluation;
+  tomorrow: PicoPlacaEvaluation;
+}
+
+export interface PicoPlacaOverview {
+  holidaySource: string;
+  holidaysCount: number;
+  cities: PicoPlacaCityCatalog[];
+  items: PicoPlacaDeviceItem[];
+}

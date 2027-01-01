@@ -11,6 +11,7 @@ import {
   Clock,
   Download,
   ExternalLink,
+  FileCheck2,
   FlaskConical,
   Gauge,
   History,
@@ -51,6 +52,7 @@ import { AdminPanel } from './components/AdminPanel';
 import { AlarmsPanel } from './components/AlarmsPanel';
 import { ClientPaymentReminderBanner, ClientPaywallScreen } from './components/ClientBillingGate';
 import { CommandsPanel } from './components/CommandsPanel';
+import { CompliancePanel } from './components/CompliancePanel';
 import { DeviceDetailDrawer } from './components/DeviceDetailDrawer';
 import { InstallAppView } from './components/InstallAppView';
 import { LockSchedulePanel } from './components/LockSchedulePanel';
@@ -102,6 +104,7 @@ type ModalKey =
   | 'events'
   | 'schedules'
   | 'commands'
+  | 'compliance'
   | 'admin'
   | 'test'
   | 'settings'
@@ -136,6 +139,7 @@ const MODAL_META: Record<ModalKey, { title: string; size: 'modal-sm' | 'modal-md
   events: { title: 'Historial de Eventos', size: 'modal-lg' },
   schedules: { title: 'Bloqueo Automático Programado por Hora', size: 'modal-lg' },
   commands: { title: 'Enviar Comando GPRS y Plantillas', size: 'modal-lg' },
+  compliance: { title: 'Documentos Legales y Pico y Placa (Colombia)', size: 'modal-lg' },
   admin: { title: 'Panel Administrador — Empresas y Flota', size: 'modal-lg' },
   test: { title: 'Laboratorio de Pruebas / Simulador', size: 'modal-lg' },
   settings: { title: 'Configuración de Mapas, Alertas y Sistema', size: 'modal-lg' },
@@ -1162,6 +1166,9 @@ export const App: React.FC = () => {
           <button type="button" className="pir-btn" onClick={() => openModal('commands')} title="Enviar Comando">
             <Terminal size={18} />
           </button>
+          <button type="button" className="pir-btn" onClick={() => openModal('compliance')} title="Documentos y Pico y Placa">
+            <FileCheck2 size={18} />
+          </button>
           {user.role === 'admin' && (
             <button type="button" className="pir-btn" onClick={() => openModal('admin')} title="Administración">
               <ShieldCheck size={18} />
@@ -2028,6 +2035,10 @@ export const App: React.FC = () => {
                 <Terminal size={15} />
                 <span>Enviar Comando</span>
               </button>
+              <button type="button" role="menuitem" onClick={() => openModal('compliance')}>
+                <FileCheck2 size={15} />
+                <span>Documentos y Pico y Placa</span>
+              </button>
               {user.role === 'admin' && (
                 <button type="button" role="menuitem" onClick={() => openModal('admin')}>
                   <ShieldCheck size={15} />
@@ -2470,6 +2481,15 @@ export const App: React.FC = () => {
                 />
               )}
 
+              {activeModal === 'compliance' && (
+                <CompliancePanel
+                  devices={devices}
+                  initialDeviceId={selectedDeviceId}
+                  onRefreshNotifications={() => void refreshAll()}
+                  onFeedback={pushToast}
+                />
+              )}
+
               {activeModal === 'admin' && user.role === 'admin' && (
                 <AdminPanel
                   devices={devices}
@@ -2584,6 +2604,7 @@ export const App: React.FC = () => {
                   device={selectedDevice}
                   onClose={() => setActiveModal(null)}
                   onStartGeofencePick={handleStartGeofencePick}
+                  onOpenCompliance={() => openModal('compliance')}
                   onUpdated={(updated) =>
                     setDevices((prev) => prev.map((d) => (d.id === updated.id ? updated : d)))
                   }

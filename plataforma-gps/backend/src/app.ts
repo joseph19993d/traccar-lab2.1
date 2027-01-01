@@ -10,15 +10,18 @@ import { createAdminRouter } from './routes/admin.routes';
 import { createAlarmsRouter } from './routes/alarms.routes';
 import { createAuthRouter } from './routes/auth.routes';
 import { createBillingRouter, createN8nInboundRouter } from './routes/billing.routes';
+import { createComplianceRouter } from './routes/compliance.routes';
 import { createDevicesRouter } from './routes/devices.routes';
 import { createNotificationsRouter } from './routes/notifications.routes';
 import { createTestRouter } from './routes/test.routes';
 import { createWebhooksRouter } from './routes/webhooks.routes';
 import { AlarmEngine } from './services/alarmEngine';
 import { BillingScheduler } from './services/billingScheduler';
+import { ComplianceScheduler } from './services/complianceScheduler';
 import { GeocoderService } from './services/geocoderService';
 import { GpsSimulator, PositionService } from './services/gpsSimulator';
 import { LockScheduler } from './services/lockScheduler';
+import { PicoPlacaService } from './services/picoPlacaService';
 import { TraccarClient } from './services/traccarClient';
 import { TraccarSyncService } from './services/traccarSyncService';
 import { WebhookDispatcher } from './services/webhookDispatcher';
@@ -36,6 +39,8 @@ export interface AppContext {
   positionService: PositionService;
   lockScheduler: LockScheduler;
   billingScheduler: BillingScheduler;
+  complianceScheduler: ComplianceScheduler;
+  picoPlacaService: PicoPlacaService;
   webhookDispatcher: WebhookDispatcher;
   simulator: GpsSimulator;
   traccarSync: TraccarSyncService;
@@ -52,6 +57,8 @@ export async function createApp(options?: {
   webhookSecret?: string;
   n8nWebhookSecret?: string;
   webhookFetch?: typeof fetch;
+  complianceFetch?: typeof fetch;
+  picoPlacaApiUrl?: string;
 }): Promise<AppContext> {
   const db = new AppDatabase();
   if (options?.dbPath === ':memory:') {
@@ -72,6 +79,17 @@ export async function createApp(options?: {
   const traccarClient = new TraccarClient();
   const geocoder = new GeocoderService();
   const alarmEngine = new AlarmEngine(db, wsHub, traccarClient, webhookDispatcher);
+  const picoPlacaService = new PicoPlacaService(
+    options?.complianceFetch,
+    options?.picoPlacaApiUrl
+  );
+  const complianceScheduler = new ComplianceScheduler(
+    db,
+    alarmEngine,
+    webhookDispatcher,
+    picoPlacaService
+  );
+  alarmEngine.setMovementHook((p) => complianceScheduler.checkMovementRestriction(p));
   const positionService = new PositionService(db, geocoder, alarmEngine, wsHub);
   const lockScheduler = new LockScheduler(db, traccarClient, alarmEngine, wsHub);
   const billingScheduler = new BillingScheduler(
@@ -163,6 +181,10 @@ export async function createApp(options?: {
     createDevicesRouter(db, traccarClient, geocoder, alarmEngine, wsHub, webhookDispatcher)
   );
   app.use('/api/v1/alarms', createAlarmsRouter(db));
+  app.use(
+    '/api/v1/compliance',
+    createComplianceRouter(db, picoPlacaService, complianceScheduler)
+  );
   app.use('/api/v1/notifications', createNotificationsRouter(db));
   app.use(
     '/api/v1/webhooks/n8n',
@@ -211,6 +233,8 @@ export async function createApp(options?: {
     positionService,
     lockScheduler,
     billingScheduler,
+    complianceScheduler,
+    picoPlacaService,
     webhookDispatcher,
     simulator,
     traccarSync,

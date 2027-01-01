@@ -389,6 +389,40 @@ export class AppDatabase {
         created_at TEXT NOT NULL
       )`,
       `CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_created ON webhook_deliveries(created_at)`,
+      `CREATE TABLE IF NOT EXISTS vehicle_documents (
+        id SERIAL PRIMARY KEY,
+        device_id INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+        doc_type TEXT NOT NULL,
+        title TEXT,
+        document_number TEXT,
+        issuer TEXT,
+        issued_at TEXT,
+        expires_at TEXT NOT NULL,
+        file_data TEXT,
+        file_name TEXT,
+        notes TEXT,
+        notify_days_json TEXT NOT NULL DEFAULT '[30,15,7,1]',
+        last_notified_milestone INTEGER,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_vehicle_docs_device ON vehicle_documents(device_id, expires_at)`,
+      `CREATE TABLE IF NOT EXISTS pico_placa_configs (
+        id SERIAL PRIMARY KEY,
+        device_id INTEGER NOT NULL UNIQUE REFERENCES devices(id) ON DELETE CASCADE,
+        enabled INTEGER NOT NULL DEFAULT 0,
+        city TEXT NOT NULL DEFAULT 'bogota',
+        exempt INTEGER NOT NULL DEFAULT 0,
+        exempt_reason TEXT,
+        custom_days_json TEXT,
+        start_time TEXT NOT NULL DEFAULT '06:00',
+        end_time TEXT NOT NULL DEFAULT '21:00',
+        notify_morning INTEGER NOT NULL DEFAULT 1,
+        notify_on_movement INTEGER NOT NULL DEFAULT 1,
+        last_alert_date TEXT,
+        last_movement_alert_date TEXT,
+        updated_at TEXT NOT NULL
+      )`,
     ];
 
     for (const stmt of statements) {
@@ -510,6 +544,46 @@ export class AppDatabase {
     await this.pool.query(
       'CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_created ON webhook_deliveries(created_at)'
     );
+    await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS vehicle_documents (
+        id SERIAL PRIMARY KEY,
+        device_id INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+        doc_type TEXT NOT NULL,
+        title TEXT,
+        document_number TEXT,
+        issuer TEXT,
+        issued_at TEXT,
+        expires_at TEXT NOT NULL,
+        file_data TEXT,
+        file_name TEXT,
+        notes TEXT,
+        notify_days_json TEXT NOT NULL DEFAULT '[30,15,7,1]',
+        last_notified_milestone INTEGER,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    `);
+    await this.pool.query(
+      'CREATE INDEX IF NOT EXISTS idx_vehicle_docs_device ON vehicle_documents(device_id, expires_at)'
+    );
+    await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS pico_placa_configs (
+        id SERIAL PRIMARY KEY,
+        device_id INTEGER NOT NULL UNIQUE REFERENCES devices(id) ON DELETE CASCADE,
+        enabled INTEGER NOT NULL DEFAULT 0,
+        city TEXT NOT NULL DEFAULT 'bogota',
+        exempt INTEGER NOT NULL DEFAULT 0,
+        exempt_reason TEXT,
+        custom_days_json TEXT,
+        start_time TEXT NOT NULL DEFAULT '06:00',
+        end_time TEXT NOT NULL DEFAULT '21:00',
+        notify_morning INTEGER NOT NULL DEFAULT 1,
+        notify_on_movement INTEGER NOT NULL DEFAULT 1,
+        last_alert_date TEXT,
+        last_movement_alert_date TEXT,
+        updated_at TEXT NOT NULL
+      )
+    `);
     await this.pool.query(`
       CREATE TABLE IF NOT EXISTS audit_logs (
         id SERIAL PRIMARY KEY,
@@ -803,6 +877,45 @@ export class AppDatabase {
       );
 
       CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_created ON webhook_deliveries(created_at);
+
+      CREATE TABLE IF NOT EXISTS vehicle_documents (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        device_id INTEGER NOT NULL,
+        doc_type TEXT NOT NULL,
+        title TEXT,
+        document_number TEXT,
+        issuer TEXT,
+        issued_at TEXT,
+        expires_at TEXT NOT NULL,
+        file_data TEXT,
+        file_name TEXT,
+        notes TEXT,
+        notify_days_json TEXT NOT NULL DEFAULT '[30,15,7,1]',
+        last_notified_milestone INTEGER,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_vehicle_docs_device ON vehicle_documents(device_id, expires_at);
+
+      CREATE TABLE IF NOT EXISTS pico_placa_configs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        device_id INTEGER NOT NULL UNIQUE,
+        enabled INTEGER NOT NULL DEFAULT 0,
+        city TEXT NOT NULL DEFAULT 'bogota',
+        exempt INTEGER NOT NULL DEFAULT 0,
+        exempt_reason TEXT,
+        custom_days_json TEXT,
+        start_time TEXT NOT NULL DEFAULT '06:00',
+        end_time TEXT NOT NULL DEFAULT '21:00',
+        notify_morning INTEGER NOT NULL DEFAULT 1,
+        notify_on_movement INTEGER NOT NULL DEFAULT 1,
+        last_alert_date TEXT,
+        last_movement_alert_date TEXT,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE CASCADE
+      );
     `);
   }
 
@@ -1050,6 +1163,46 @@ export class AppDatabase {
       );
 
       CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_created ON webhook_deliveries(created_at);
+    `);
+
+    this.db.run(`
+      CREATE TABLE IF NOT EXISTS vehicle_documents (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        device_id INTEGER NOT NULL,
+        doc_type TEXT NOT NULL,
+        title TEXT,
+        document_number TEXT,
+        issuer TEXT,
+        issued_at TEXT,
+        expires_at TEXT NOT NULL,
+        file_data TEXT,
+        file_name TEXT,
+        notes TEXT,
+        notify_days_json TEXT NOT NULL DEFAULT '[30,15,7,1]',
+        last_notified_milestone INTEGER,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_vehicle_docs_device ON vehicle_documents(device_id, expires_at);
+
+      CREATE TABLE IF NOT EXISTS pico_placa_configs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        device_id INTEGER NOT NULL UNIQUE,
+        enabled INTEGER NOT NULL DEFAULT 0,
+        city TEXT NOT NULL DEFAULT 'bogota',
+        exempt INTEGER NOT NULL DEFAULT 0,
+        exempt_reason TEXT,
+        custom_days_json TEXT,
+        start_time TEXT NOT NULL DEFAULT '06:00',
+        end_time TEXT NOT NULL DEFAULT '21:00',
+        notify_morning INTEGER NOT NULL DEFAULT 1,
+        notify_on_movement INTEGER NOT NULL DEFAULT 1,
+        last_alert_date TEXT,
+        last_movement_alert_date TEXT,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE CASCADE
+      );
     `);
 
     this.db.run('CREATE INDEX IF NOT EXISTS idx_devices_company ON devices(company_id);');

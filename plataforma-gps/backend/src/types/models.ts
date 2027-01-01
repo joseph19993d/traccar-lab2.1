@@ -59,9 +59,33 @@ export const WEBHOOK_EVENTS = [
   'alarm.triggered',
   'device.locked',
   'device.unlocked',
+  'compliance.document_expiring',
+  'compliance.pico_placa',
   'webhook.test',
 ] as const;
 export type WebhookEventType = (typeof WEBHOOK_EVENTS)[number];
+
+export const LEGAL_DOC_TYPES = [
+  'soat',
+  'tecnomecanica',
+  'licencia',
+  'poliza',
+  'impuesto',
+  'otro',
+] as const;
+export type LegalDocType = (typeof LEGAL_DOC_TYPES)[number];
+
+export const PICO_PLACA_CITIES = [
+  'bogota',
+  'medellin',
+  'cali',
+  'bucaramanga',
+  'cartagena',
+  'pereira',
+  'barranquilla',
+  'custom',
+] as const;
+export type PicoPlacaCity = (typeof PICO_PLACA_CITIES)[number];
 
 export interface CompanyRow {
   id: number;
@@ -823,5 +847,171 @@ export function toWebhookDeliveryDTO(row: WebhookDeliveryRow): WebhookDeliveryDT
     responseSnippet: row.response_snippet ?? null,
     errorMessage: row.error_message ?? null,
     createdAt: row.created_at,
+  };
+}
+
+// =========================================================================
+// DOCUMENTOS LEGALES (SOAT, TECNOMECÁNICA, LICENCIA, PÓLIZA, IMPUESTO)
+// Y ALERTA DE PICO Y PLACA (COLOMBIA / LATAM)
+// =========================================================================
+
+export interface VehicleDocumentRow {
+  id: number;
+  device_id: number;
+  doc_type: LegalDocType;
+  title: string | null;
+  document_number: string | null;
+  issuer: string | null;
+  issued_at: string | null;
+  expires_at: string;
+  file_data: string | null;
+  file_name: string | null;
+  notes: string | null;
+  notify_days_json: string;
+  last_notified_milestone: number | null;
+  created_at: string;
+  updated_at: string;
+  device_name?: string;
+  device_plate?: string | null;
+}
+
+export interface VehicleDocumentDTO {
+  id: number;
+  deviceId: number;
+  deviceName?: string;
+  devicePlate?: string | null;
+  docType: LegalDocType;
+  title: string | null;
+  documentNumber: string | null;
+  issuer: string | null;
+  issuedAt: string | null;
+  expiresAt: string;
+  fileData: string | null;
+  fileName: string | null;
+  notes: string | null;
+  notifyDays: number[];
+  lastNotifiedMilestone: number | null;
+  daysLeft: number;
+  status: 'expired' | 'expiring_soon' | 'ok';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function computeDaysUntilDate(dateStr: string, refDate = new Date()): number {
+  const clean = dateStr.trim().slice(0, 10);
+  const expMs = Date.parse(`${clean}T23:59:59-05:00`);
+  if (!Number.isFinite(expMs)) return 999;
+  const refLocalStr = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Bogota',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(refDate);
+  const refMs = Date.parse(`${refLocalStr}T00:00:00-05:00`);
+  return Math.floor((expMs - refMs) / 86_400_000);
+}
+
+export function toVehicleDocumentDTO(row: VehicleDocumentRow, refDate = new Date()): VehicleDocumentDTO {
+  let notifyDays: number[] = [30, 15, 7, 1];
+  try {
+    const parsed = JSON.parse(row.notify_days_json);
+    if (Array.isArray(parsed)) {
+      notifyDays = parsed
+        .map((n) => Number(n))
+        .filter((n) => Number.isFinite(n) && n >= 0)
+        .sort((a, b) => b - a);
+    }
+  } catch {
+    notifyDays = [30, 15, 7, 1];
+  }
+  const daysLeft = computeDaysUntilDate(row.expires_at, refDate);
+  const status: VehicleDocumentDTO['status'] =
+    daysLeft < 0 ? 'expired' : daysLeft <= 30 ? 'expiring_soon' : 'ok';
+
+  return {
+    id: row.id,
+    deviceId: row.device_id,
+    deviceName: row.device_name,
+    devicePlate: row.device_plate ?? null,
+    docType: row.doc_type,
+    title: row.title ?? null,
+    documentNumber: row.document_number ?? null,
+    issuer: row.issuer ?? null,
+    issuedAt: row.issued_at ?? null,
+    expiresAt: row.expires_at.slice(0, 10),
+    fileData: row.file_data ?? null,
+    fileName: row.file_name ?? null,
+    notes: row.notes ?? null,
+    notifyDays,
+    lastNotifiedMilestone:
+      row.last_notified_milestone !== null && row.last_notified_milestone !== undefined
+        ? Number(row.last_notified_milestone)
+        : null,
+    daysLeft,
+    status,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export interface PicoPlacaConfigRow {
+  id: number;
+  device_id: number;
+  enabled: number;
+  city: PicoPlacaCity;
+  exempt: number;
+  exempt_reason: string | null;
+  custom_days_json: string | null;
+  start_time: string;
+  end_time: string;
+  notify_morning: number;
+  notify_on_movement: number;
+  last_alert_date: string | null;
+  last_movement_alert_date: string | null;
+  updated_at: string;
+}
+
+export interface PicoPlacaConfigDTO {
+  id?: number;
+  deviceId: number;
+  enabled: boolean;
+  city: PicoPlacaCity;
+  exempt: boolean;
+  exemptReason: string | null;
+  customDays: DayOfWeek[];
+  startTime: string;
+  endTime: string;
+  notifyMorning: boolean;
+  notifyOnMovement: boolean;
+  lastAlertDate: string | null;
+  lastMovementAlertDate: string | null;
+  updatedAt: string | null;
+}
+
+export function toPicoPlacaConfigDTO(row: PicoPlacaConfigRow): PicoPlacaConfigDTO {
+  let customDays: DayOfWeek[] = [];
+  if (row.custom_days_json) {
+    try {
+      const parsed = JSON.parse(row.custom_days_json);
+      if (Array.isArray(parsed)) customDays = parsed as DayOfWeek[];
+    } catch {
+      customDays = [];
+    }
+  }
+  return {
+    id: row.id,
+    deviceId: row.device_id,
+    enabled: row.enabled === 1,
+    city: row.city,
+    exempt: row.exempt === 1,
+    exemptReason: row.exempt_reason ?? null,
+    customDays,
+    startTime: row.start_time || '06:00',
+    endTime: row.end_time || '21:00',
+    notifyMorning: row.notify_morning === 1,
+    notifyOnMovement: row.notify_on_movement === 1,
+    lastAlertDate: row.last_alert_date ?? null,
+    lastMovementAlertDate: row.last_movement_alert_date ?? null,
+    updatedAt: row.updated_at,
   };
 }

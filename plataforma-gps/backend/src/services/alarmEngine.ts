@@ -18,12 +18,24 @@ import { WsHub } from './wsHub';
  * ejecuta el bloqueo diferido seguro (pending_lock) cuando la moto baja de velocidad.
  */
 export class AlarmEngine {
+  private onMovementCallback?: (params: {
+    device: DeviceRow;
+    speedKmh: number;
+    ignition: boolean;
+  }) => Promise<unknown>;
+
   constructor(
     private db: AppDatabase,
     private wsHub: WsHub,
     private traccarClient: TraccarClient,
     private webhookDispatcher?: WebhookDispatcher
   ) {}
+
+  setMovementHook(
+    cb: (params: { device: DeviceRow; speedKmh: number; ignition: boolean }) => Promise<unknown>
+  ): void {
+    this.onMovementCallback = cb;
+  }
 
   async createNotification(params: {
     userId: number;
@@ -329,6 +341,10 @@ export class AlarmEngine {
           if (notif) createdNotifications.push(notif);
         }
       }
+    }
+
+    if (this.onMovementCallback && (speedKmh > 5 || (ignition && !prevIgnition))) {
+      void this.onMovementCallback({ device, speedKmh, ignition }).catch(() => {});
     }
 
     return createdNotifications;

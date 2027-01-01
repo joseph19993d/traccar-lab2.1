@@ -88,6 +88,8 @@ const ALL_WEBHOOK_EVENTS: Array<{ key: string; label: string }> = [
   { key: 'alarm.triggered', label: 'Alarma crítica (SOS, corte, etc.)' },
   { key: 'device.locked', label: 'Motor bloqueado' },
   { key: 'device.unlocked', label: 'Motor desbloqueado' },
+  { key: 'compliance.document_expiring', label: 'Documento próximo a vencer / vencido (SOAT, Tecno)' },
+  { key: 'compliance.pico_placa', label: 'Alerta de Pico y Placa (diaria o movimiento)' },
 ];
 
 const fmtMoney = (n: number, currency = 'COP') =>

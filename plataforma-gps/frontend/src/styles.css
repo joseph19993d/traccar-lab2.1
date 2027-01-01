@@ -3716,6 +3716,54 @@ label.field-label {
   height: 14px;
   accent-color: var(--primary);
 }
+
+/* Documentos legales y Pico y Placa (Colombia) */
+.compliance-doc-card,
+.pp-status-card {
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.doc-photo-thumb {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--primary);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.doc-photo-thumb img {
+  width: 44px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+}
+.doc-lightbox {
+  background: var(--surface-solid);
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  padding: 14px;
+  max-width: min(92vw, 760px);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+}
+.doc-lightbox img {
+  max-width: 100%;
+  max-height: 75vh;
+  border-radius: 10px;
+  object-fit: contain;
+}
 @media (max-width: 860px) {
   .billing-banner-pill {
     top: 68px;

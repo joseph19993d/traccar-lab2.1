@@ -17,11 +17,17 @@ import {
   Device,
   Geofence,
   HealthInfo,
+  LegalDocType,
   LockSchedule,
   PaymentMethod,
   PaymentMethodType,
+  PicoPlacaCity,
+  PicoPlacaConfig,
+  PicoPlacaEvaluation,
+  PicoPlacaOverview,
   RouteResponse,
   User,
+  VehicleDocument,
   VehicleIconKey,
   WebhookDelivery,
   WebhookSubscription,
@@ -534,4 +540,77 @@ export const api = {
     request<WebhookDelivery>(`/billing/admin/webhooks/${id}/test`, { method: 'POST' }),
   billingWebhookDeliveries: (limit = 40) =>
     request<WebhookDelivery[]>(`/billing/admin/webhooks/deliveries?limit=${limit}`),
+
+  // Documentos Legales (SOAT, Tecnomecánica, Licencia, Póliza, Impuesto) & Pico y Placa
+  complianceDocuments: (deviceId?: number) =>
+    request<VehicleDocument[]>(
+      deviceId ? `/compliance/documents?deviceId=${deviceId}` : '/compliance/documents'
+    ),
+  complianceCreateDocument: (payload: {
+    deviceId: number;
+    docType: LegalDocType;
+    title?: string | null;
+    documentNumber?: string | null;
+    issuer?: string | null;
+    issuedAt?: string | null;
+    expiresAt: string;
+    fileData?: string | null;
+    fileName?: string | null;
+    notes?: string | null;
+    notifyDays?: number[];
+  }) =>
+    request<VehicleDocument>('/compliance/documents', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  complianceUpdateDocument: (
+    id: number,
+    payload: Partial<{
+      docType: LegalDocType;
+      title: string | null;
+      documentNumber: string | null;
+      issuer: string | null;
+      issuedAt: string | null;
+      expiresAt: string;
+      fileData: string | null;
+      fileName: string | null;
+      notes: string | null;
+      notifyDays: number[];
+    }>
+  ) =>
+    request<VehicleDocument>(`/compliance/documents/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  complianceDeleteDocument: (id: number) =>
+    request<void>(`/compliance/documents/${id}`, { method: 'DELETE' }),
+  compliancePicoPlaca: () => request<PicoPlacaOverview>('/compliance/pico-placa'),
+  complianceSavePicoPlaca: (
+    deviceId: number,
+    payload: Partial<{
+      enabled: boolean;
+      city: PicoPlacaCity;
+      exempt: boolean;
+      exemptReason: string | null;
+      customDays: DayOfWeek[];
+      startTime: string;
+      endTime: string;
+      notifyMorning: boolean;
+      notifyOnMovement: boolean;
+    }>
+  ) =>
+    request<{ config: PicoPlacaConfig; today: PicoPlacaEvaluation }>(
+      `/compliance/pico-placa/${deviceId}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }
+    ),
+  complianceRunCheck: () =>
+    request<{
+      checkedDocuments: number;
+      documentsNotified: number;
+      checkedPicoPlaca: number;
+      picoPlacaNotified: number;
+    }>('/compliance/check', { method: 'POST' }),
 };

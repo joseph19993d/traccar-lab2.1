@@ -33,6 +33,8 @@ export const env = {
   TRACCAR_WEBHOOK_SECRET: (process.env.TRACCAR_WEBHOOK_SECRET || '').trim(),
   N8N_WEBHOOK_SECRET: (process.env.N8N_WEBHOOK_SECRET || '').trim(),
   BILLING_CURRENCY: (process.env.BILLING_CURRENCY || 'COP').trim().toUpperCase(),
+  PICO_PLACA_API_URL: (process.env.PICO_PLACA_API_URL || '').trim(),
+  PICO_PLACA_API_KEY: (process.env.PICO_PLACA_API_KEY || '').trim(),
   TRACCAR_SYNC_ENABLED: String(process.env.TRACCAR_SYNC_ENABLED || 'true').toLowerCase() !== 'false',
   TRACCAR_SYNC_INTERVAL_MS: Number(process.env.TRACCAR_SYNC_INTERVAL_MS || 15000),
 

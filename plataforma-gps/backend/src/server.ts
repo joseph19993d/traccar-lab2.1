@@ -13,6 +13,7 @@ async function main() {
   if (env.SCHEDULER_ENABLED) {
     ctx.lockScheduler.start(env.SCHEDULER_INTERVAL_MS);
     ctx.billingScheduler.start(15 * 60 * 1000);
+    ctx.complianceScheduler.start(30 * 60 * 1000);
   }
 
   // Simulador automático opcional
@@ -42,6 +43,7 @@ async function main() {
     ctx.traccarSync.stop();
     ctx.lockScheduler.stop();
     ctx.billingScheduler.stop();
+    ctx.complianceScheduler.stop();
     ctx.wsHub.close();
     server.close(() => {
       void ctx.db.close().finally(() => process.exit(0));

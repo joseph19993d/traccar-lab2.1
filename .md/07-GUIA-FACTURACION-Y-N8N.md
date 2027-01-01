@@ -67,6 +67,8 @@ X-MotoTrack-Signature: sha256=<hmac_sha256_hex_del_body_crudo>
 - `payment.received` — Pago confirmado (manual desde Admin o automático desde n8n).
 - `alarm.triggered` — Alarma crítica (SOS, corte de energía, etc.).
 - `device.locked` / `device.unlocked` — Motor bloqueado o desbloqueado.
+- `compliance.document_expiring` — Documento legal próximo a vencer (30, 15, 7, 1 días) o vencido (SOAT, Tecnomecánica, Licencia, Póliza, Impuesto).
+- `compliance.pico_placa` — Aviso diario de Pico y Placa o alerta crítica cuando el vehículo se mueve en horario restringido.
 - `webhook.test` — Prueba desde el botón **Probar** en el panel Admin.
 
 ### Ejemplo de validación de firma HMAC en un nodo *Code* de n8n (opcional)

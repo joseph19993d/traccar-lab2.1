@@ -23,7 +23,7 @@ export class AlarmEngine {
     private traccarClient: TraccarClient
   ) {}
 
-  createNotification(params: {
+  async createNotification(params: {
     userId: number;
     deviceId: number;
     type: string;
@@ -34,7 +34,7 @@ export class AlarmEngine {
     lng?: number | null;
   }) {
     const isoNow = new Date().toISOString();
-    const res = this.db.run(
+    const res = await this.db.run(
       `INSERT INTO notifications (user_id, device_id, type, severity, title, message, lat, lng, is_read, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
       [
@@ -50,7 +50,7 @@ export class AlarmEngine {
       ]
     );
 
-    const row = this.db.get<NotificationRow>(
+    const row = await this.db.get<NotificationRow>(
       `SELECT n.*, d.name AS device_name
        FROM notifications n
        LEFT JOIN devices d ON d.id = n.device_id
@@ -80,7 +80,7 @@ export class AlarmEngine {
 
     // 1. Verificar bloqueo diferido seguro por horario (si estaba esperando que bajara velocidad)
     if (device.pending_lock === 1) {
-      const activeSchedule = this.db.get<{ safe_max_speed_kmh: number }>(
+      const activeSchedule = await this.db.get<{ safe_max_speed_kmh: number }>(
         `SELECT safe_max_speed_kmh FROM lock_schedules
          WHERE device_id = ? AND enabled = 1
          ORDER BY safe_max_speed_kmh ASC LIMIT 1`,
@@ -94,11 +94,11 @@ export class AlarmEngine {
           'engineStop'
         );
         const nowIso = new Date().toISOString();
-        this.db.run(
+        await this.db.run(
           `UPDATE devices SET engine_locked = 1, pending_lock = 0, last_update = ? WHERE id = ?`,
           [nowIso, device.id]
         );
-        this.db.run(
+        await this.db.run(
           `INSERT INTO command_logs (device_id, user_id, command_type, source, status, detail, created_at)
            VALUES (?, NULL, 'engineStop', 'schedule', ?, ?, ?)`,
           [
@@ -108,7 +108,7 @@ export class AlarmEngine {
             nowIso,
           ]
         );
-        const notif = this.createNotification({
+        const notif = await this.createNotification({
           userId: device.owner_id,
           deviceId: device.id,
           type: 'schedule_lock_executed',
@@ -123,7 +123,7 @@ export class AlarmEngine {
     }
 
     // 2. Evaluar reglas de alarma habilitadas para el dispositivo
-    const rules = this.db.all<AlarmRuleRow>(
+    const rules = await this.db.all<AlarmRuleRow>(
       `SELECT * FROM alarm_rules WHERE device_id = ? AND enabled = 1`,
       [device.id]
     );
@@ -132,7 +132,7 @@ export class AlarmEngine {
       if (rule.type === 'overspeed') {
         const limit = rule.threshold_value ?? device.speed_limit_kmh;
         if (speedKmh > limit) {
-          const notif = this.createNotification({
+          const notif = await this.createNotification({
             userId: device.owner_id,
             deviceId: device.id,
             type: 'overspeed',
@@ -148,7 +148,7 @@ export class AlarmEngine {
 
       if (rule.type === 'unauthorized_movement') {
         if (device.engine_locked === 1 && speedKmh >= 5) {
-          const notif = this.createNotification({
+          const notif = await this.createNotification({
             userId: device.owner_id,
             deviceId: device.id,
             type: 'unauthorized_movement',
@@ -171,7 +171,7 @@ export class AlarmEngine {
           const radius = rule.threshold_value ?? device.geofence_radius_m;
           const dist = haversineDistanceMeters(lat, lng, device.geofence_lat, device.geofence_lng);
           if (dist > radius) {
-            const notif = this.createNotification({
+            const notif = await this.createNotification({
               userId: device.owner_id,
               deviceId: device.id,
               type: 'geofence_exit',
@@ -189,7 +189,7 @@ export class AlarmEngine {
       if (rule.type === 'low_battery') {
         const minBatt = rule.threshold_value ?? 20;
         if (battery <= minBatt) {
-          const notif = this.createNotification({
+          const notif = await this.createNotification({
             userId: device.owner_id,
             deviceId: device.id,
             type: 'low_battery',
@@ -205,7 +205,7 @@ export class AlarmEngine {
 
       if (rule.type === 'ignition_on') {
         if (!prevIgnition && ignition) {
-          const notif = this.createNotification({
+          const notif = await this.createNotification({
             userId: device.owner_id,
             deviceId: device.id,
             type: 'ignition_on',
@@ -224,7 +224,7 @@ export class AlarmEngine {
   }
 
   /** Dispara manualmente cualquier tipo de alarma (útil para tests y botón SOS). */
-  triggerManualAlarm(device: DeviceRow, type: AlarmType, customMessage?: string) {
+  async triggerManualAlarm(device: DeviceRow, type: AlarmType, customMessage?: string) {
     const meta: Record<AlarmType, { severity: NotificationSeverity; title: string; message: string }> = {
       sos: {
         severity: 'critical',

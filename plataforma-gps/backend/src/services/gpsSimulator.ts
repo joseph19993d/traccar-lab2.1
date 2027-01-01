@@ -31,9 +31,12 @@ export class PositionService {
   ) {}
 
   async ingest(input: IngestPositionInput) {
-    const device = this.db.get<DeviceRow>(
-      `SELECT d.*, u.name AS owner_name, u.email AS owner_email
-       FROM devices d JOIN users u ON u.id = d.owner_id WHERE d.id = ?`,
+    const device = await this.db.get<DeviceRow>(
+      `SELECT d.*, u.name AS owner_name, u.email AS owner_email, c.name AS company_name
+       FROM devices d
+       JOIN users u ON u.id = d.owner_id
+       LEFT JOIN companies c ON c.id = d.company_id
+       WHERE d.id = ?`,
       [input.deviceId]
     );
     if (!device) return null;
@@ -50,7 +53,7 @@ export class PositionService {
     const recordedAt = input.recordedAt || new Date().toISOString();
     const address = input.address || (await this.geocoder.reverseGeocode(input.lat, input.lng));
 
-    const posRes = this.db.run(
+    const posRes = await this.db.run(
       `INSERT INTO positions (device_id, lat, lng, altitude, speed_kmh, course, battery, ignition, address, recorded_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
@@ -67,7 +70,7 @@ export class PositionService {
       ]
     );
 
-    this.db.run(
+    await this.db.run(
       `UPDATE devices SET
          status = 'online',
          last_lat = ?,
@@ -102,12 +105,17 @@ export class PositionService {
       prevIgnition,
     });
 
-    const updatedDevice = this.db.get<DeviceRow>(
-      `SELECT d.*, u.name AS owner_name, u.email AS owner_email
-       FROM devices d JOIN users u ON u.id = d.owner_id WHERE d.id = ?`,
+    const updatedDevice = (await this.db.get<DeviceRow>(
+      `SELECT d.*, u.name AS owner_name, u.email AS owner_email, c.name AS company_name
+       FROM devices d
+       JOIN users u ON u.id = d.owner_id
+       LEFT JOIN companies c ON c.id = d.company_id
+       WHERE d.id = ?`,
       [device.id]
-    )!;
-    const posRow = this.db.get<PositionRow>(`SELECT * FROM positions WHERE id = ?`, [posRes.lastInsertId])!;
+    ))!;
+    const posRow = (await this.db.get<PositionRow>(`SELECT * FROM positions WHERE id = ?`, [
+      posRes.lastInsertId,
+    ]))!;
 
     const deviceDTO = toDeviceDTO(updatedDevice);
     const positionDTO = toPositionDTO(posRow);
@@ -151,7 +159,7 @@ export class GpsSimulator {
 
   async tick(): Promise<void> {
     this.step += 1;
-    const devices = this.db.all<DeviceRow>(`SELECT * FROM devices WHERE engine_locked = 0`);
+    const devices = await this.db.all<DeviceRow>(`SELECT * FROM devices WHERE engine_locked = 0`);
     for (const dev of devices) {
       if (dev.last_lat === null || dev.last_lng === null) continue;
       const angle = (this.step * 0.4 + dev.id * 1.3) % (Math.PI * 2);

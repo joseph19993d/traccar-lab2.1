@@ -22,6 +22,8 @@ export const env = {
   JWT_REFRESH_EXPIRES_IN: process.env.JWT_REFRESH_EXPIRES_IN || '30d',
 
   DB_PATH: process.env.DB_PATH || './data/mototrack.sqlite',
+  DATABASE_URL: (process.env.DATABASE_URL || '').trim(),
+  DATABASE_SSL: String(process.env.DATABASE_SSL || 'false').toLowerCase() === 'true',
 
   TRACCAR_MODE: (process.env.TRACCAR_MODE || 'simulator') as TraccarMode,
   TRACCAR_URL: (process.env.TRACCAR_URL || 'http://161.97.138.93:8082').replace(/\/+$/, ''),

@@ -1,9 +1,8 @@
 import { AppDatabase } from '../db/database';
-import { DayOfWeek, DeviceRow, LockScheduleRow } from '../types/models';
+import { DayOfWeek, DeviceRow, LockScheduleRow, toDeviceDTO } from '../types/models';
 import { AlarmEngine } from './alarmEngine';
 import { TraccarClient } from './traccarClient';
 import { WsHub } from './wsHub';
-import { toDeviceDTO } from '../types/models';
 
 export interface SchedulerActionResult {
   scheduleId: number;
@@ -91,7 +90,7 @@ export class LockScheduler {
   }
 
   async evaluateSchedules(referenceDate: Date = new Date()): Promise<SchedulerActionResult[]> {
-    const schedules = this.db.all<LockScheduleRow>(
+    const schedules = await this.db.all<LockScheduleRow>(
       `SELECT * FROM lock_schedules WHERE enabled = 1`
     );
     const actions: SchedulerActionResult[] = [];
@@ -107,10 +106,11 @@ export class LockScheduler {
       }
       if (!days.includes(clock.day)) continue;
 
-      const device = this.db.get<DeviceRow>(
-        `SELECT d.*, u.name AS owner_name, u.email AS owner_email
+      const device = await this.db.get<DeviceRow>(
+        `SELECT d.*, u.name AS owner_name, u.email AS owner_email, c.name AS company_name
          FROM devices d
          JOIN users u ON u.id = d.owner_id
+         LEFT JOIN companies c ON c.id = d.company_id
          WHERE d.id = ?`,
         [schedule.device_id]
       );
@@ -120,18 +120,18 @@ export class LockScheduler {
       if (schedule.lock_time === clock.timeStr && schedule.last_lock_run_date !== clock.dateStr) {
         if (device.last_speed_kmh > schedule.safe_max_speed_kmh) {
           // Seguridad vial: no cortar motor a alta velocidad
-          this.db.run(`UPDATE devices SET pending_lock = 1 WHERE id = ?`, [device.id]);
-          this.db.run(
+          await this.db.run(`UPDATE devices SET pending_lock = 1 WHERE id = ?`, [device.id]);
+          await this.db.run(
             `UPDATE lock_schedules SET last_lock_run_date = ? WHERE id = ?`,
             [clock.dateStr, schedule.id]
           );
           const detail = `Bloqueo "${schedule.name}" en espera: velocidad actual ${device.last_speed_kmh} km/h > límite seguro ${schedule.safe_max_speed_kmh} km/h.`;
-          this.db.run(
+          await this.db.run(
             `INSERT INTO command_logs (device_id, user_id, command_type, source, status, detail, created_at)
              VALUES (?, NULL, 'engineStop', 'schedule', 'pending_stop', ?, ?)`,
             [device.id, detail, nowIso]
           );
-          this.alarmEngine.createNotification({
+          await this.alarmEngine.createNotification({
             userId: device.owner_id,
             deviceId: device.id,
             type: 'schedule_lock_pending',
@@ -141,9 +141,12 @@ export class LockScheduler {
             lat: device.last_lat,
             lng: device.last_lng,
           });
-          const updated = this.db.get<DeviceRow>(
-            `SELECT d.*, u.name AS owner_name, u.email AS owner_email
-             FROM devices d JOIN users u ON u.id = d.owner_id WHERE d.id = ?`,
+          const updated = await this.db.get<DeviceRow>(
+            `SELECT d.*, u.name AS owner_name, u.email AS owner_email, c.name AS company_name
+             FROM devices d
+             JOIN users u ON u.id = d.owner_id
+             LEFT JOIN companies c ON c.id = d.company_id
+             WHERE d.id = ?`,
             [device.id]
           );
           if (updated) {
@@ -162,21 +165,21 @@ export class LockScheduler {
             device.traccar_device_id,
             'engineStop'
           );
-          this.db.run(
+          await this.db.run(
             `UPDATE devices SET engine_locked = 1, pending_lock = 0 WHERE id = ?`,
             [device.id]
           );
-          this.db.run(
+          await this.db.run(
             `UPDATE lock_schedules SET last_lock_run_date = ? WHERE id = ?`,
             [clock.dateStr, schedule.id]
           );
           const detail = `Bloqueo programado "${schedule.name}" ejecutado a las ${clock.timeStr}. ${dispatch.detail}`;
-          this.db.run(
+          await this.db.run(
             `INSERT INTO command_logs (device_id, user_id, command_type, source, status, detail, created_at)
              VALUES (?, NULL, 'engineStop', 'schedule', ?, ?, ?)`,
             [device.id, dispatch.status, detail, nowIso]
           );
-          this.alarmEngine.createNotification({
+          await this.alarmEngine.createNotification({
             userId: device.owner_id,
             deviceId: device.id,
             type: 'schedule_lock_executed',
@@ -186,9 +189,12 @@ export class LockScheduler {
             lat: device.last_lat,
             lng: device.last_lng,
           });
-          const updated = this.db.get<DeviceRow>(
-            `SELECT d.*, u.name AS owner_name, u.email AS owner_email
-             FROM devices d JOIN users u ON u.id = d.owner_id WHERE d.id = ?`,
+          const updated = await this.db.get<DeviceRow>(
+            `SELECT d.*, u.name AS owner_name, u.email AS owner_email, c.name AS company_name
+             FROM devices d
+             JOIN users u ON u.id = d.owner_id
+             LEFT JOIN companies c ON c.id = d.company_id
+             WHERE d.id = ?`,
             [device.id]
           );
           if (updated) {
@@ -214,21 +220,21 @@ export class LockScheduler {
           device.traccar_device_id,
           'engineResume'
         );
-        this.db.run(
+        await this.db.run(
           `UPDATE devices SET engine_locked = 0, pending_lock = 0 WHERE id = ?`,
           [device.id]
         );
-        this.db.run(
+        await this.db.run(
           `UPDATE lock_schedules SET last_unlock_run_date = ? WHERE id = ?`,
           [clock.dateStr, schedule.id]
         );
         const detail = `Desbloqueo programado "${schedule.name}" ejecutado a las ${clock.timeStr}. ${dispatch.detail}`;
-        this.db.run(
+        await this.db.run(
           `INSERT INTO command_logs (device_id, user_id, command_type, source, status, detail, created_at)
            VALUES (?, NULL, 'engineResume', 'schedule', ?, ?, ?)`,
           [device.id, dispatch.status, detail, nowIso]
         );
-        this.alarmEngine.createNotification({
+        await this.alarmEngine.createNotification({
           userId: device.owner_id,
           deviceId: device.id,
           type: 'schedule_unlock_executed',
@@ -238,9 +244,12 @@ export class LockScheduler {
           lat: device.last_lat,
           lng: device.last_lng,
         });
-        const updated = this.db.get<DeviceRow>(
-          `SELECT d.*, u.name AS owner_name, u.email AS owner_email
-           FROM devices d JOIN users u ON u.id = d.owner_id WHERE d.id = ?`,
+        const updated = await this.db.get<DeviceRow>(
+          `SELECT d.*, u.name AS owner_name, u.email AS owner_email, c.name AS company_name
+           FROM devices d
+           JOIN users u ON u.id = d.owner_id
+           LEFT JOIN companies c ON c.id = d.company_id
+           WHERE d.id = ?`,
           [device.id]
         );
         if (updated) {

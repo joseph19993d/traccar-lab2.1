@@ -1,47 +1,320 @@
 import fs from 'fs';
 import path from 'path';
+import { Pool, types } from 'pg';
 import initSqlJs, { Database as SqlJsDatabase, SqlValue } from 'sql.js';
 
+// Convertir BIGINT (COUNT(*)) y NUMERIC de PostgreSQL a number para paridad exacta con SQLite
+types.setTypeParser(20, (val: string) => parseInt(val, 10));
+types.setTypeParser(1700, (val: string) => parseFloat(val));
+
+export type DbEngine = 'sqlite' | 'postgres';
+export type SqlParam = string | number | null | Uint8Array;
+
+export interface DbInitOptions {
+  dbPath?: string;
+  databaseUrl?: string;
+  databaseSsl?: boolean;
+}
+
 /**
- * Capa de base de datos SQLite basada en sql.js (WebAssembly puro).
- * Ventajas:
- *  - No requiere compilar módulos nativos C++ (node-gyp) en Windows ni Docker Alpine.
- *  - Soporta SQL completo, claves foráneas, índices y modo ":memory:" para tests unitarios.
- *  - Persiste automáticamente a disco en cada operación de escritura.
+ * Convierte placeholders '?' a '$1, $2, ...' para PostgreSQL,
+ * ignorando cualquier '?' dentro de literales de texto entre comillas simples ('...').
+ * Si appendReturningId es true y es una sentencia INSERT INTO sin RETURNING, añade ' RETURNING id'.
+ */
+export function translateSqlForPostgres(sql: string, appendReturningId = false): string {
+  let paramIndex = 0;
+  let inSingleQuote = false;
+  let result = '';
+
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i];
+    if (ch === "'") {
+      result += ch;
+      if (inSingleQuote && sql[i + 1] === "'") {
+        // Comilla simple escapada ('')
+        result += "'";
+        i += 1;
+      } else {
+        inSingleQuote = !inSingleQuote;
+      }
+      continue;
+    }
+
+    if (ch === '?' && !inSingleQuote) {
+      paramIndex += 1;
+      result += `$${paramIndex}`;
+      continue;
+    }
+
+    result += ch;
+  }
+
+  if (appendReturningId) {
+    const trimmed = result.trim().replace(/;+\s*$/, '');
+    if (/^INSERT\s+INTO\b/i.test(trimmed) && !/\bRETURNING\b/i.test(trimmed)) {
+      return `${trimmed} RETURNING id`;
+    }
+    return trimmed;
+  }
+
+  return result;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Capa de base de datos dual:
+ *  - PostgreSQL externo (cuando se define DATABASE_URL, ideal para Dokploy con BD separada)
+ *  - SQLite via sql.js (WebAssembly puro, cero addons nativos, para local y tests ":memory:")
  */
 export class AppDatabase {
-  private db!: SqlJsDatabase;
+  private engine: DbEngine = 'sqlite';
+  private db: SqlJsDatabase | null = null;
+  private pool: Pool | null = null;
   private filePath: string | null = null;
   private isMemory = false;
 
-  async init(dbPath: string): Promise<void> {
-    const SQL = await initSqlJs();
+  getEngine(): DbEngine {
+    return this.engine;
+  }
+
+  async init(dbPathOrOptions: string | DbInitOptions = './data/mototrack.sqlite'): Promise<void> {
+    let dbPath = './data/mototrack.sqlite';
+    let databaseUrl = '';
+    let databaseSsl = false;
+
+    if (typeof dbPathOrOptions === 'string') {
+      if (dbPathOrOptions === ':memory:') {
+        dbPath = ':memory:';
+      } else if (/^postgres(ql)?:\/\//i.test(dbPathOrOptions.trim())) {
+        databaseUrl = dbPathOrOptions.trim();
+      } else {
+        dbPath = dbPathOrOptions;
+      }
+    } else {
+      dbPath = dbPathOrOptions.dbPath || './data/mototrack.sqlite';
+      databaseUrl = (dbPathOrOptions.databaseUrl || '').trim();
+      databaseSsl = Boolean(dbPathOrOptions.databaseSsl);
+    }
+
+    // Los tests unitarios pasan ":memory:" y siempre usan SQLite aislado
     if (dbPath === ':memory:') {
+      this.engine = 'sqlite';
       this.isMemory = true;
       this.filePath = null;
+      const SQL = await initSqlJs();
       this.db = new SQL.Database();
+      this.db.run('PRAGMA foreign_keys = ON;');
+      this.createSqliteSchema();
+      this.ensureSqliteMigrations();
+      return;
+    }
+
+    if (databaseUrl) {
+      this.engine = 'postgres';
+      this.pool = new Pool({
+        connectionString: databaseUrl,
+        ssl: databaseSsl ? { rejectUnauthorized: false } : undefined,
+        max: 15,
+        idleTimeoutMillis: 30000,
+      });
+
+      // Reintentar conexión en frío (útil cuando Dokploy levanta BD y backend al tiempo)
+      let lastErr: unknown;
+      for (let attempt = 1; attempt <= 5; attempt++) {
+        try {
+          await this.pool.query('SELECT 1');
+          lastErr = undefined;
+          break;
+        } catch (err) {
+          lastErr = err;
+          if (attempt < 5) {
+            console.warn(
+              `[DB] Esperando PostgreSQL (intento ${attempt}/5)... ${(err as Error).message}`
+            );
+            await sleep(1500);
+          }
+        }
+      }
+      if (lastErr) {
+        await this.pool.end().catch(() => {});
+        this.pool = null;
+        throw lastErr;
+      }
+
+      await this.createPostgresSchema();
+      await this.ensurePostgresMigrations();
+      return;
+    }
+
+    // Modo SQLite en disco
+    this.engine = 'sqlite';
+    this.isMemory = false;
+    this.filePath = path.resolve(dbPath);
+    const SQL = await initSqlJs();
+    const dir = path.dirname(this.filePath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    if (fs.existsSync(this.filePath)) {
+      const buffer = fs.readFileSync(this.filePath);
+      this.db = new SQL.Database(buffer);
     } else {
-      this.isMemory = false;
-      this.filePath = path.resolve(dbPath);
-      const dir = path.dirname(this.filePath);
-      if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
-      }
-      if (fs.existsSync(this.filePath)) {
-        const buffer = fs.readFileSync(this.filePath);
-        this.db = new SQL.Database(buffer);
-      } else {
-        this.db = new SQL.Database();
-      }
+      this.db = new SQL.Database();
     }
 
     this.db.run('PRAGMA foreign_keys = ON;');
-    this.createSchema();
-    this.ensureMigrations();
+    this.createSqliteSchema();
+    this.ensureSqliteMigrations();
     this.persist();
   }
 
-  private createSchema(): void {
+  private async createPostgresSchema(): Promise<void> {
+    if (!this.pool) throw new Error('PostgreSQL pool no inicializado');
+    const statements = [
+      `CREATE TABLE IF NOT EXISTS companies (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE,
+        tax_id TEXT,
+        max_vehicles INTEGER NOT NULL DEFAULT 50,
+        contact_email TEXT,
+        phone TEXT,
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS users (
+        id SERIAL PRIMARY KEY,
+        company_id INTEGER REFERENCES companies(id) ON DELETE SET NULL,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'client' CHECK (role IN ('admin', 'client')),
+        phone TEXT,
+        timezone TEXT NOT NULL DEFAULT 'America/Bogota',
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS devices (
+        id SERIAL PRIMARY KEY,
+        owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        company_id INTEGER REFERENCES companies(id) ON DELETE SET NULL,
+        traccar_device_id INTEGER,
+        unique_id TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        plate TEXT,
+        brand TEXT,
+        model TEXT,
+        vehicle_type TEXT NOT NULL DEFAULT 'moto' CHECK (vehicle_type IN ('moto', 'car', 'truck')),
+        status TEXT NOT NULL DEFAULT 'offline' CHECK (status IN ('online', 'offline')),
+        engine_locked INTEGER NOT NULL DEFAULT 0,
+        pending_lock INTEGER NOT NULL DEFAULT 0,
+        speed_limit_kmh DOUBLE PRECISION NOT NULL DEFAULT 80,
+        geofence_lat DOUBLE PRECISION,
+        geofence_lng DOUBLE PRECISION,
+        geofence_radius_m DOUBLE PRECISION,
+        last_lat DOUBLE PRECISION,
+        last_lng DOUBLE PRECISION,
+        last_speed_kmh DOUBLE PRECISION NOT NULL DEFAULT 0,
+        last_course DOUBLE PRECISION NOT NULL DEFAULT 0,
+        last_battery DOUBLE PRECISION NOT NULL DEFAULT 100,
+        last_ignition INTEGER NOT NULL DEFAULT 0,
+        last_address TEXT,
+        last_update TEXT,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_devices_owner ON devices(owner_id)`,
+      `CREATE INDEX IF NOT EXISTS idx_devices_company ON devices(company_id)`,
+      `CREATE TABLE IF NOT EXISTS positions (
+        id SERIAL PRIMARY KEY,
+        device_id INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+        lat DOUBLE PRECISION NOT NULL,
+        lng DOUBLE PRECISION NOT NULL,
+        altitude DOUBLE PRECISION NOT NULL DEFAULT 0,
+        speed_kmh DOUBLE PRECISION NOT NULL DEFAULT 0,
+        course DOUBLE PRECISION NOT NULL DEFAULT 0,
+        battery DOUBLE PRECISION NOT NULL DEFAULT 100,
+        ignition INTEGER NOT NULL DEFAULT 0,
+        address TEXT,
+        recorded_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_positions_device_time ON positions(device_id, recorded_at)`,
+      `CREATE TABLE IF NOT EXISTS alarm_rules (
+        id SERIAL PRIMARY KEY,
+        device_id INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+        type TEXT NOT NULL CHECK (type IN (
+          'overspeed', 'geofence_exit', 'unauthorized_movement',
+          'low_battery', 'power_cut', 'sos', 'ignition_on'
+        )),
+        enabled INTEGER NOT NULL DEFAULT 1,
+        threshold_value DOUBLE PRECISION,
+        notify_web INTEGER NOT NULL DEFAULT 1,
+        notify_push INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_alarms_device ON alarm_rules(device_id)`,
+      `CREATE TABLE IF NOT EXISTS notifications (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        device_id INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+        type TEXT NOT NULL,
+        severity TEXT NOT NULL DEFAULT 'warning' CHECK (severity IN ('info', 'warning', 'critical')),
+        title TEXT NOT NULL,
+        message TEXT NOT NULL,
+        lat DOUBLE PRECISION,
+        lng DOUBLE PRECISION,
+        is_read INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at)`,
+      `CREATE TABLE IF NOT EXISTS lock_schedules (
+        id SERIAL PRIMARY KEY,
+        device_id INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        lock_time TEXT NOT NULL,
+        unlock_time TEXT,
+        days_of_week TEXT NOT NULL,
+        timezone TEXT NOT NULL DEFAULT 'America/Bogota',
+        safe_max_speed_kmh DOUBLE PRECISION NOT NULL DEFAULT 10,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        last_lock_run_date TEXT,
+        last_unlock_run_date TEXT,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_schedules_device ON lock_schedules(device_id)`,
+      `CREATE TABLE IF NOT EXISTS command_logs (
+        id SERIAL PRIMARY KEY,
+        device_id INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+        user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        command_type TEXT NOT NULL CHECK (command_type IN ('engineStop', 'engineResume', 'engineStart', 'custom')),
+        source TEXT NOT NULL CHECK (source IN ('manual', 'schedule', 'alarm', 'test')),
+        status TEXT NOT NULL CHECK (status IN ('sent', 'queued', 'pending_stop', 'failed')),
+        detail TEXT,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_commands_device ON command_logs(device_id, created_at)`,
+    ];
+
+    for (const stmt of statements) {
+      await this.pool.query(stmt);
+    }
+  }
+
+  private async ensurePostgresMigrations(): Promise<void> {
+    if (!this.pool) return;
+    await this.pool.query(
+      'ALTER TABLE users ADD COLUMN IF NOT EXISTS company_id INTEGER REFERENCES companies(id) ON DELETE SET NULL'
+    );
+    await this.pool.query(
+      'ALTER TABLE devices ADD COLUMN IF NOT EXISTS company_id INTEGER REFERENCES companies(id) ON DELETE SET NULL'
+    );
+    await this.pool.query('CREATE INDEX IF NOT EXISTS idx_devices_company ON devices(company_id)');
+  }
+
+  private createSqliteSchema(): void {
+    if (!this.db) throw new Error('SQLite no inicializado');
     this.db.run(`
       CREATE TABLE IF NOT EXISTS companies (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -189,24 +462,46 @@ export class AppDatabase {
     `);
   }
 
+  private sqliteAllSync<T = Record<string, unknown>>(sql: string, params: SqlParam[] = []): T[] {
+    if (!this.db) throw new Error('SQLite no inicializado');
+    const stmt = this.db.prepare(sql);
+    try {
+      stmt.bind(params as SqlValue[]);
+      const rows: T[] = [];
+      while (stmt.step()) {
+        rows.push(stmt.getAsObject() as unknown as T);
+      }
+      return rows;
+    } finally {
+      stmt.free();
+    }
+  }
+
   /** Migraciones incrementales seguras para bases SQLite existentes en disco. */
-  private ensureMigrations(): void {
-    const userCols = this.all<{ name: string }>('PRAGMA table_info(users)').map((c) => c.name);
+  private ensureSqliteMigrations(): void {
+    if (!this.db) return;
+    const userCols = this.sqliteAllSync<{ name: string }>('PRAGMA table_info(users)').map((c) => c.name);
     if (!userCols.includes('company_id')) {
-      this.db.run('ALTER TABLE users ADD COLUMN company_id INTEGER REFERENCES companies(id) ON DELETE SET NULL;');
+      this.db.run(
+        'ALTER TABLE users ADD COLUMN company_id INTEGER REFERENCES companies(id) ON DELETE SET NULL;'
+      );
     }
 
-    const deviceCols = this.all<{ name: string }>('PRAGMA table_info(devices)').map((c) => c.name);
+    const deviceCols = this.sqliteAllSync<{ name: string }>('PRAGMA table_info(devices)').map(
+      (c) => c.name
+    );
     if (!deviceCols.includes('company_id')) {
-      this.db.run('ALTER TABLE devices ADD COLUMN company_id INTEGER REFERENCES companies(id) ON DELETE SET NULL;');
+      this.db.run(
+        'ALTER TABLE devices ADD COLUMN company_id INTEGER REFERENCES companies(id) ON DELETE SET NULL;'
+      );
     }
 
     this.db.run('CREATE INDEX IF NOT EXISTS idx_devices_company ON devices(company_id);');
 
     // Actualizar constraint CHECK de command_logs si viene de una versión anterior sin 'engineStart'
-    const cmdSql = this.get<{ sql: string }>(
+    const cmdSql = this.sqliteAllSync<{ sql: string }>(
       `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'command_logs'`
-    )?.sql;
+    )[0]?.sql;
     if (cmdSql && !cmdSql.includes('engineStart')) {
       this.db.run(`
         ALTER TABLE command_logs RENAME TO command_logs_old;
@@ -231,46 +526,64 @@ export class AppDatabase {
   }
 
   /** Ejecuta una consulta SELECT y devuelve todas las filas como objetos. */
-  all<T = Record<string, unknown>>(sql: string, params: SqlValue[] = []): T[] {
-    const stmt = this.db.prepare(sql);
-    try {
-      stmt.bind(params);
-      const rows: T[] = [];
-      while (stmt.step()) {
-        rows.push(stmt.getAsObject() as unknown as T);
-      }
-      return rows;
-    } finally {
-      stmt.free();
+  async all<T = Record<string, unknown>>(sql: string, params: SqlParam[] = []): Promise<T[]> {
+    if (this.engine === 'postgres') {
+      if (!this.pool) throw new Error('PostgreSQL pool no inicializado');
+      const pgSql = translateSqlForPostgres(sql, false);
+      const res = await this.pool.query(pgSql, params);
+      return res.rows as T[];
     }
+    return this.sqliteAllSync<T>(sql, params);
   }
 
   /** Ejecuta una consulta SELECT y devuelve la primera fila o undefined. */
-  get<T = Record<string, unknown>>(sql: string, params: SqlValue[] = []): T | undefined {
-    const rows = this.all<T>(sql, params);
+  async get<T = Record<string, unknown>>(sql: string, params: SqlParam[] = []): Promise<T | undefined> {
+    const rows = await this.all<T>(sql, params);
     return rows[0];
   }
 
   /** Ejecuta INSERT / UPDATE / DELETE y devuelve { changes, lastInsertId }. */
-  run(sql: string, params: SqlValue[] = []): { changes: number; lastInsertId: number } {
-    this.db.run(sql, params);
+  async run(sql: string, params: SqlParam[] = []): Promise<{ changes: number; lastInsertId: number }> {
+    if (this.engine === 'postgres') {
+      if (!this.pool) throw new Error('PostgreSQL pool no inicializado');
+      const pgSql = translateSqlForPostgres(sql, true);
+      const res = await this.pool.query(pgSql, params);
+      const insertedId = res.rows?.[0]?.id;
+      return {
+        changes: res.rowCount ?? 0,
+        lastInsertId: insertedId !== undefined ? Number(insertedId) : 0,
+      };
+    }
+
+    if (!this.db) throw new Error('SQLite no inicializado');
+    this.db.run(sql, params as SqlValue[]);
     const changes = this.db.getRowsModified();
-    const lastIdRow = this.get<{ id: number }>('SELECT last_insert_rowid() AS id');
+    const lastIdRow = this.sqliteAllSync<{ id: number }>('SELECT last_insert_rowid() AS id')[0];
     this.persist();
     return { changes, lastInsertId: Number(lastIdRow?.id || 0) };
   }
 
-  /** Guarda el binario SQLite de forma atómica en disco. */
+  /** Guarda el binario SQLite de forma atómica en disco (no-op en PostgreSQL o memoria). */
   persist(): void {
-    if (this.isMemory || !this.filePath) return;
+    if (this.engine !== 'sqlite' || this.isMemory || !this.filePath || !this.db) return;
     const data = this.db.export();
     const tmpPath = `${this.filePath}.tmp`;
     fs.writeFileSync(tmpPath, Buffer.from(data));
     fs.renameSync(tmpPath, this.filePath);
   }
 
-  close(): void {
+  async close(): Promise<void> {
+    if (this.engine === 'postgres') {
+      if (this.pool) {
+        await this.pool.end();
+        this.pool = null;
+      }
+      return;
+    }
     this.persist();
-    this.db.close();
+    if (this.db) {
+      this.db.close();
+      this.db = null;
+    }
   }
 }

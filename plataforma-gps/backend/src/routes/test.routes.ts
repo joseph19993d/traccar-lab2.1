@@ -7,6 +7,7 @@ import { AlarmEngine } from '../services/alarmEngine';
 import { GpsSimulator, PositionService } from '../services/gpsSimulator';
 import { LockScheduler } from '../services/lockScheduler';
 import { DeviceRow } from '../types/models';
+import { asyncHandler } from '../utils/asyncHandler';
 
 const simulatePositionSchema = z.object({
   deviceId: z.number().int().positive(),
@@ -47,8 +48,8 @@ export function createTestRouter(
   const router = Router();
   router.use(requireAuth(db));
 
-  const checkOwner = (reqUser: { id: number; role: string }, deviceId: number) => {
-    const device = db.get<DeviceRow>('SELECT * FROM devices WHERE id = ?', [deviceId]);
+  const checkOwner = async (reqUser: { id: number; role: string }, deviceId: number) => {
+    const device = await db.get<DeviceRow>('SELECT * FROM devices WHERE id = ?', [deviceId]);
     if (!device) return { errorStatus: 404, error: 'Dispositivo no encontrado.' };
     if (reqUser.role !== 'admin' && device.owner_id !== reqUser.id) {
       return { errorStatus: 403, error: 'Acceso denegado: dispositivo de otro cliente.' };
@@ -56,55 +57,68 @@ export function createTestRouter(
     return { device };
   };
 
-  router.post('/simulate-position', async (req, res) => {
-    const parsed = simulatePositionSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: 'Datos inválidos', details: parsed.error.flatten() });
-      return;
-    }
+  router.post(
+    '/simulate-position',
+    asyncHandler(async (req, res) => {
+      const parsed = simulatePositionSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Datos inválidos', details: parsed.error.flatten() });
+        return;
+      }
 
-    const check = checkOwner(req.user!, parsed.data.deviceId);
-    if (!check.device) {
-      res.status(check.errorStatus!).json({ error: check.error });
-      return;
-    }
+      const check = await checkOwner(req.user!, parsed.data.deviceId);
+      if (!check.device) {
+        res.status(check.errorStatus!).json({ error: check.error });
+        return;
+      }
 
-    const result = await positionService.ingest(parsed.data);
-    res.status(201).json(result);
-  });
+      const result = await positionService.ingest(parsed.data);
+      res.status(201).json(result);
+    })
+  );
 
-  router.post('/trigger-alarm', (req, res) => {
-    const parsed = triggerAlarmSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: 'Datos inválidos', details: parsed.error.flatten() });
-      return;
-    }
+  router.post(
+    '/trigger-alarm',
+    asyncHandler(async (req, res) => {
+      const parsed = triggerAlarmSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Datos inválidos', details: parsed.error.flatten() });
+        return;
+      }
 
-    const check = checkOwner(req.user!, parsed.data.deviceId);
-    if (!check.device) {
-      res.status(check.errorStatus!).json({ error: check.error });
-      return;
-    }
+      const check = await checkOwner(req.user!, parsed.data.deviceId);
+      if (!check.device) {
+        res.status(check.errorStatus!).json({ error: check.error });
+        return;
+      }
 
-    const notif = alarmEngine.triggerManualAlarm(check.device, parsed.data.type, parsed.data.message);
-    res.status(201).json({ notification: notif });
-  });
+      const notif = await alarmEngine.triggerManualAlarm(
+        check.device,
+        parsed.data.type,
+        parsed.data.message
+      );
+      res.status(201).json({ notification: notif });
+    })
+  );
 
-  router.post('/run-scheduler', async (req, res) => {
-    const iso = typeof req.body?.simulatedIsoDate === 'string' ? req.body.simulatedIsoDate : undefined;
-    const referenceDate = iso ? new Date(iso) : new Date();
-    if (Number.isNaN(referenceDate.getTime())) {
-      res.status(400).json({ error: 'simulatedIsoDate no es una fecha ISO válida.' });
-      return;
-    }
+  router.post(
+    '/run-scheduler',
+    asyncHandler(async (req, res) => {
+      const iso = typeof req.body?.simulatedIsoDate === 'string' ? req.body.simulatedIsoDate : undefined;
+      const referenceDate = iso ? new Date(iso) : new Date();
+      if (Number.isNaN(referenceDate.getTime())) {
+        res.status(400).json({ error: 'simulatedIsoDate no es una fecha ISO válida.' });
+        return;
+      }
 
-    const actions = await lockScheduler.evaluateSchedules(referenceDate);
-    res.json({
-      evaluatedAt: referenceDate.toISOString(),
-      actionsCount: actions.length,
-      actions,
-    });
-  });
+      const actions = await lockScheduler.evaluateSchedules(referenceDate);
+      res.json({
+        evaluatedAt: referenceDate.toISOString(),
+        actionsCount: actions.length,
+        actions,
+      });
+    })
+  );
 
   router.get('/simulator', (_req, res) => {
     res.json({ running: simulator.isRunning(), intervalMs: env.SIMULATOR_INTERVAL_MS });

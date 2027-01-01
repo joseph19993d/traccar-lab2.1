@@ -23,7 +23,7 @@ declare global {
  * Middleware de autenticación Bearer JWT (compatible con Web y futuro Android).
  */
 export function requireAuth(db: AppDatabase) {
-  return (req: Request, res: Response, next: NextFunction): void => {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const header = req.headers.authorization;
     if (!header || !header.startsWith('Bearer ')) {
       res.status(401).json({ error: 'Token de autenticación requerido (Bearer JWT).' });
@@ -31,9 +31,16 @@ export function requireAuth(db: AppDatabase) {
     }
 
     const token = header.slice(7).trim();
+    let payload: ReturnType<typeof verifyAccessToken>;
     try {
-      const payload = verifyAccessToken(token);
-      const user = db.get<User>('SELECT * FROM users WHERE id = ?', [payload.sub]);
+      payload = verifyAccessToken(token);
+    } catch {
+      res.status(401).json({ error: 'Token inválido o expirado.' });
+      return;
+    }
+
+    try {
+      const user = await db.get<User>('SELECT * FROM users WHERE id = ?', [payload.sub]);
       if (!user || user.active !== 1) {
         res.status(401).json({ error: 'Cuenta no encontrada o deshabilitada.' });
         return;
@@ -45,8 +52,8 @@ export function requireAuth(db: AppDatabase) {
         role: user.role,
       };
       next();
-    } catch {
-      res.status(401).json({ error: 'Token inválido o expirado.' });
+    } catch (err) {
+      next(err);
     }
   };
 }
@@ -72,7 +79,7 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction): v
  *  - Cliente solo puede acceder a dispositivos donde owner_id === req.user.id.
  */
 export function requireDeviceAccess(db: AppDatabase, paramName = 'id') {
-  return (req: Request, res: Response, next: NextFunction): void => {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     if (!req.user) {
       res.status(401).json({ error: 'No autenticado.' });
       return;
@@ -84,25 +91,29 @@ export function requireDeviceAccess(db: AppDatabase, paramName = 'id') {
       return;
     }
 
-    const device = db.get<DeviceRow>(
-      `SELECT d.*, u.name AS owner_name, u.email AS owner_email, c.name AS company_name
-       FROM devices d
-       JOIN users u ON u.id = d.owner_id
-       LEFT JOIN companies c ON c.id = d.company_id
-       WHERE d.id = ?`,
-      [deviceId]
-    );
-    if (!device) {
-      res.status(404).json({ error: 'Dispositivo no encontrado.' });
-      return;
-    }
+    try {
+      const device = await db.get<DeviceRow>(
+        `SELECT d.*, u.name AS owner_name, u.email AS owner_email, c.name AS company_name
+         FROM devices d
+         JOIN users u ON u.id = d.owner_id
+         LEFT JOIN companies c ON c.id = d.company_id
+         WHERE d.id = ?`,
+        [deviceId]
+      );
+      if (!device) {
+        res.status(404).json({ error: 'Dispositivo no encontrado.' });
+        return;
+      }
 
-    if (req.user.role !== 'admin' && device.owner_id !== req.user.id) {
-      res.status(403).json({ error: 'Acceso denegado: este dispositivo no pertenece a tu cuenta.' });
-      return;
-    }
+      if (req.user.role !== 'admin' && device.owner_id !== req.user.id) {
+        res.status(403).json({ error: 'Acceso denegado: este dispositivo no pertenece a tu cuenta.' });
+        return;
+      }
 
-    req.deviceRow = device;
-    next();
+      req.deviceRow = device;
+      next();
+    } catch (err) {
+      next(err);
+    }
   };
 }

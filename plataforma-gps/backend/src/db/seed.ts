@@ -54,39 +54,39 @@ function buildRoute(waypoints: Array<[number, number, number, string]>): SeedPoi
  *  - 3 Motos con rutas históricas realistas (Bogotá y Medellín)
  *  - Alarmas activas, notificaciones iniciales y un bloqueo programado nocturno
  */
-export function seedDatabase(db: AppDatabase): void {
-  const existing = db.get<{ count: number }>('SELECT COUNT(*) AS count FROM users');
+export async function seedDatabase(db: AppDatabase): Promise<void> {
+  const existing = await db.get<{ count: number }>('SELECT COUNT(*) AS count FROM users');
   if (existing && existing.count > 0) return;
 
   const now = new Date();
   const isoNow = now.toISOString();
 
   // 0. Empresas demo (Multi-Empresa: cada empresa tiene un cupo máximo de vehículos)
-  const emp1Res = db.run(
+  const emp1Res = await db.run(
     `INSERT INTO companies (name, tax_id, max_vehicles, contact_email, phone, active, created_at)
      VALUES (?, ?, ?, ?, ?, 1, ?)`,
     ['Domicilios Rápidos S.A.S.', '901.234.567-8', 25, 'flota@domiciliosrapidos.co', '+57 601 555 0100', isoNow]
   );
-  const emp2Res = db.run(
+  const emp2Res = await db.run(
     `INSERT INTO companies (name, tax_id, max_vehicles, contact_email, phone, active, created_at)
      VALUES (?, ?, ?, ?, ?, 1, ?)`,
     ['MotoExpress Medellín', '900.987.654-3', 15, 'ops@motoexpress.co', '+57 604 555 0200', isoNow]
   );
 
   // 1. Usuarios demo
-  const adminRes = db.run(
+  const adminRes = await db.run(
     `INSERT INTO users (company_id, name, email, password_hash, role, phone, timezone, active, created_at, updated_at)
      VALUES (NULL, ?, ?, ?, 'admin', ?, 'America/Bogota', 1, ?, ?)`,
     ['Administrador MotoTrack', 'admin@mototrack.gps', hashPassword('Admin1234!'), '+57 300 000 0001', isoNow, isoNow]
   );
 
-  const carlosRes = db.run(
+  const carlosRes = await db.run(
     `INSERT INTO users (company_id, name, email, password_hash, role, phone, timezone, active, created_at, updated_at)
      VALUES (?, ?, ?, ?, 'client', ?, 'America/Bogota', 1, ?, ?)`,
     [emp1Res.lastInsertId, 'Carlos Méndez', 'carlos@cliente.gps', hashPassword('Cliente1234!'), '+57 310 555 1234', isoNow, isoNow]
   );
 
-  const lauraRes = db.run(
+  const lauraRes = await db.run(
     `INSERT INTO users (company_id, name, email, password_hash, role, phone, timezone, active, created_at, updated_at)
      VALUES (?, ?, ?, ?, 'client', ?, 'America/Bogota', 1, ?, ?)`,
     [emp2Res.lastInsertId, 'Laura Gómez', 'laura@cliente.gps', hashPassword('Cliente1234!'), '+57 320 444 9876', isoNow, isoNow]
@@ -117,7 +117,7 @@ export function seedDatabase(db: AppDatabase): void {
     [6.2088, -75.5669, 30, 'Parque Lleras, El Poblado, Medellín'],
   ]);
 
-  const insertDeviceWithRoute = (params: {
+  const insertDeviceWithRoute = async (params: {
     ownerId: number;
     companyId: number;
     uniqueId: string;
@@ -134,7 +134,7 @@ export function seedDatabase(db: AppDatabase): void {
     const last = params.route[params.route.length - 1];
     const prev = params.route[Math.max(0, params.route.length - 2)];
     const course = Math.round(computeBearingDegrees(prev.lat, prev.lng, last.lat, last.lng));
-    const devRes = db.run(
+    const devRes = await db.run(
       `INSERT INTO devices (
         owner_id, company_id, traccar_device_id, unique_id, name, plate, brand, model, vehicle_type,
         status, engine_locked, pending_lock, speed_limit_kmh,
@@ -170,17 +170,18 @@ export function seedDatabase(db: AppDatabase): void {
 
     const deviceId = devRes.lastInsertId;
     const totalPts = params.route.length;
-    params.route.forEach((pt, idx) => {
+    for (let idx = 0; idx < totalPts; idx++) {
+      const pt = params.route[idx];
       const ts = new Date(now.getTime() - (totalPts - 1 - idx) * 3 * 60 * 1000).toISOString();
       const next = params.route[Math.min(totalPts - 1, idx + 1)];
       const ptCourse =
         idx < totalPts - 1 ? Math.round(computeBearingDegrees(pt.lat, pt.lng, next.lat, next.lng)) : course;
-      db.run(
+      await db.run(
         `INSERT INTO positions (device_id, lat, lng, altitude, speed_kmh, course, battery, ignition, address, recorded_at)
          VALUES (?, ?, ?, 2600, ?, ?, ?, ?, ?, ?)`,
         [deviceId, pt.lat, pt.lng, pt.speedKmh, ptCourse, pt.battery, pt.ignition, pt.address, ts]
       );
-    });
+    }
 
     // Reglas de alarma por defecto para cada moto
     const defaultAlarms: Array<[string, number | null]> = [
@@ -191,7 +192,7 @@ export function seedDatabase(db: AppDatabase): void {
       ['sos', null],
     ];
     for (const [type, threshold] of defaultAlarms) {
-      db.run(
+      await db.run(
         `INSERT INTO alarm_rules (device_id, type, enabled, threshold_value, notify_web, notify_push, created_at)
          VALUES (?, ?, 1, ?, 1, 1, ?)`,
         [deviceId, type, threshold, isoNow]
@@ -202,7 +203,7 @@ export function seedDatabase(db: AppDatabase): void {
   };
 
   // Motos de Carlos (Cliente 1 — Domicilios Rápidos S.A.S.)
-  const moto1Id = insertDeviceWithRoute({
+  const moto1Id = await insertDeviceWithRoute({
     ownerId: carlosRes.lastInsertId,
     companyId: emp1Res.lastInsertId,
     uniqueId: '356938035643809',
@@ -217,7 +218,7 @@ export function seedDatabase(db: AppDatabase): void {
     route: routeBogota1,
   });
 
-  const moto2Id = insertDeviceWithRoute({
+  const moto2Id = await insertDeviceWithRoute({
     ownerId: carlosRes.lastInsertId,
     companyId: emp1Res.lastInsertId,
     uniqueId: '356938035643810',
@@ -233,7 +234,7 @@ export function seedDatabase(db: AppDatabase): void {
   });
 
   // Moto de Laura (Cliente 2 — MotoExpress Medellín, aislada de Carlos)
-  const moto3Id = insertDeviceWithRoute({
+  const moto3Id = await insertDeviceWithRoute({
     ownerId: lauraRes.lastInsertId,
     companyId: emp2Res.lastInsertId,
     uniqueId: '356938035643820',
@@ -249,7 +250,7 @@ export function seedDatabase(db: AppDatabase): void {
   });
 
   // Horario de bloqueo nocturno de ejemplo en la Yamaha MT-03 de Carlos
-  db.run(
+  await db.run(
     `INSERT INTO lock_schedules (
       device_id, name, lock_time, unlock_time, days_of_week, timezone, safe_max_speed_kmh, enabled, created_at
     ) VALUES (?, ?, '23:00', '05:30', ?, 'America/Bogota', 10, 1, ?)`,
@@ -262,29 +263,29 @@ export function seedDatabase(db: AppDatabase): void {
   );
 
   // Bitácora de comando inicial
-  db.run(
+  await db.run(
     `INSERT INTO command_logs (device_id, user_id, command_type, source, status, detail, created_at)
      VALUES (?, ?, 'engineStop', 'manual', 'sent', 'Motor bloqueado de forma preventiva desde la app web (modo simulador)', ?)`,
     [moto2Id, carlosRes.lastInsertId, isoNow]
   );
 
   // Notificaciones de bienvenida / ejemplo
-  db.run(
+  await db.run(
     `INSERT INTO notifications (user_id, device_id, type, severity, title, message, lat, lng, is_read, created_at)
      VALUES (?, ?, 'system', 'info', 'Plataforma MotoTrack lista', 'Tu moto Yamaha MT-03 está transmitiendo en línea. Puedes configurar geocercas y horarios de bloqueo.', 4.7110, -74.0721, 0, ?)`,
     [carlosRes.lastInsertId, moto1Id, isoNow]
   );
-  db.run(
+  await db.run(
     `INSERT INTO notifications (user_id, device_id, type, severity, title, message, lat, lng, is_read, created_at)
      VALUES (?, ?, 'engine_locked', 'warning', 'Motor bloqueado — Honda CB190R', 'La moto XYZ-89G se encuentra con corte de motor activo.', 4.6915, -74.1102, 0, ?)`,
     [carlosRes.lastInsertId, moto2Id, isoNow]
   );
-  db.run(
+  await db.run(
     `INSERT INTO notifications (user_id, device_id, type, severity, title, message, lat, lng, is_read, created_at)
      VALUES (?, ?, 'system', 'info', 'Bienvenida a MotoTrack GPS', 'Tu Suzuki Gixxer 250 (KLM-45H) está vinculada de forma privada a tu cuenta.', 6.2088, -75.5669, 0, ?)`,
     [lauraRes.lastInsertId, moto3Id, isoNow]
   );
-  db.run(
+  await db.run(
     `INSERT INTO notifications (user_id, device_id, type, severity, title, message, lat, lng, is_read, created_at)
      VALUES (?, ?, 'admin_info', 'info', 'Resumen inicial de flota', 'Sistema inicializado con 2 clientes y 3 motos activas. Usa el panel Admin o Swagger /docs para gestionar todo.', 4.7110, -74.0721, 0, ?)`,
     [adminRes.lastInsertId, moto1Id, isoNow]

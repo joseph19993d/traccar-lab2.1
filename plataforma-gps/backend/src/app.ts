@@ -18,6 +18,7 @@ import { LockScheduler } from './services/lockScheduler';
 import { TraccarClient } from './services/traccarClient';
 import { WsHub } from './services/wsHub';
 import { buildOpenApiSpec } from './swagger/openapi';
+import { asyncHandler } from './utils/asyncHandler';
 
 export interface AppContext {
   app: Express;
@@ -37,12 +38,21 @@ export interface AppContext {
  */
 export async function createApp(options?: {
   dbPath?: string;
+  databaseUrl?: string;
   skipSeed?: boolean;
 }): Promise<AppContext> {
   const db = new AppDatabase();
-  await db.init(options?.dbPath ?? env.DB_PATH);
+  if (options?.dbPath === ':memory:') {
+    await db.init(':memory:');
+  } else {
+    await db.init({
+      dbPath: options?.dbPath ?? env.DB_PATH,
+      databaseUrl: options?.databaseUrl ?? (env.DATABASE_URL || undefined),
+      databaseSsl: env.DATABASE_SSL,
+    });
+  }
   if (!options?.skipSeed) {
-    seedDatabase(db);
+    await seedDatabase(db);
   }
 
   const wsHub = new WsHub();
@@ -80,21 +90,25 @@ export async function createApp(options?: {
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec, { customSiteTitle: 'MotoTrack GPS — Swagger API' }));
 
   // Salud del servidor
-  app.get('/api/v1/health', async (_req, res) => {
-    const traccar = await traccarClient.checkHealth();
-    const usersCount = db.get<{ c: number }>('SELECT COUNT(*) AS c FROM users')?.c || 0;
-    const devicesCount = db.get<{ c: number }>('SELECT COUNT(*) AS c FROM devices')?.c || 0;
-    res.json({
-      status: 'ok',
-      service: 'mototrack-gps-api',
-      version: '1.0.0',
-      timestamp: new Date().toISOString(),
-      traccar,
-      simulatorRunning: simulator.isRunning(),
-      wsClients: wsHub.getConnectedCount(),
-      stats: { usersCount, devicesCount },
-    });
-  });
+  app.get(
+    '/api/v1/health',
+    asyncHandler(async (_req, res) => {
+      const traccar = await traccarClient.checkHealth();
+      const usersCount = (await db.get<{ c: number }>('SELECT COUNT(*) AS c FROM users'))?.c || 0;
+      const devicesCount = (await db.get<{ c: number }>('SELECT COUNT(*) AS c FROM devices'))?.c || 0;
+      res.json({
+        status: 'ok',
+        service: 'mototrack-gps-api',
+        version: '1.0.0',
+        timestamp: new Date().toISOString(),
+        databaseEngine: db.getEngine(),
+        traccar,
+        simulatorRunning: simulator.isRunning(),
+        wsClients: wsHub.getConnectedCount(),
+        stats: { usersCount, devicesCount },
+      });
+    })
+  );
 
   // Rutas REST API v1
   app.use('/api/v1/auth', createAuthRouter(db));

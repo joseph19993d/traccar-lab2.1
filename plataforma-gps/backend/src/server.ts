@@ -26,6 +26,7 @@ async function main() {
     console.log(`  Swagger UI: http://localhost:${env.PORT}/docs`);
     console.log(`  WebSocket:  ws://localhost:${env.PORT}/ws?token=<JWT>`);
     console.log(`  Modo GPS:   ${env.TRACCAR_MODE} (${env.TRACCAR_URL})`);
+    console.log(`  Base datos: ${ctx.db.getEngine().toUpperCase()}`);
     console.log(`========================================================`);
   });
 
@@ -35,8 +36,7 @@ async function main() {
     ctx.lockScheduler.stop();
     ctx.wsHub.close();
     server.close(() => {
-      ctx.db.close();
-      process.exit(0);
+      void ctx.db.close().finally(() => process.exit(0));
     });
   };
 

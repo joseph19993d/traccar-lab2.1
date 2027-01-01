@@ -27,6 +27,7 @@ import {
   toLockScheduleDTO,
   toPositionDTO,
 } from '../types/models';
+import { asyncHandler } from '../utils/asyncHandler';
 
 const createDeviceSchema = z.object({
   ownerId: z.number().int().positive().optional(),
@@ -124,150 +125,162 @@ export function createDevicesRouter(
     );
 
   // Listar dispositivos (Admin: todos o filtrado por ?companyId= | Cliente: solo los suyos)
-  router.get('/', auth, (req, res) => {
-    const companyFilter = req.query.companyId ? Number(req.query.companyId) : null;
-    let rows: DeviceRow[];
+  router.get(
+    '/',
+    auth,
+    asyncHandler(async (req, res) => {
+      const companyFilter = req.query.companyId ? Number(req.query.companyId) : null;
+      let rows: DeviceRow[];
 
-    if (req.user!.role === 'admin') {
-      if (companyFilter && Number.isInteger(companyFilter) && companyFilter > 0) {
-        rows = db.all<DeviceRow>(
-          `SELECT d.*, u.name AS owner_name, u.email AS owner_email, c.name AS company_name
-           FROM devices d
-           JOIN users u ON u.id = d.owner_id
-           LEFT JOIN companies c ON c.id = d.company_id
-           WHERE d.company_id = ?
-           ORDER BY d.id ASC`,
-          [companyFilter]
-        );
+      if (req.user!.role === 'admin') {
+        if (companyFilter && Number.isInteger(companyFilter) && companyFilter > 0) {
+          rows = await db.all<DeviceRow>(
+            `SELECT d.*, u.name AS owner_name, u.email AS owner_email, c.name AS company_name
+             FROM devices d
+             JOIN users u ON u.id = d.owner_id
+             LEFT JOIN companies c ON c.id = d.company_id
+             WHERE d.company_id = ?
+             ORDER BY d.id ASC`,
+            [companyFilter]
+          );
+        } else {
+          rows = await db.all<DeviceRow>(
+            `SELECT d.*, u.name AS owner_name, u.email AS owner_email, c.name AS company_name
+             FROM devices d
+             JOIN users u ON u.id = d.owner_id
+             LEFT JOIN companies c ON c.id = d.company_id
+             ORDER BY d.id ASC`
+          );
+        }
       } else {
-        rows = db.all<DeviceRow>(
+        rows = await db.all<DeviceRow>(
           `SELECT d.*, u.name AS owner_name, u.email AS owner_email, c.name AS company_name
            FROM devices d
            JOIN users u ON u.id = d.owner_id
            LEFT JOIN companies c ON c.id = d.company_id
-           ORDER BY d.id ASC`
+           WHERE d.owner_id = ?
+           ORDER BY d.id ASC`,
+          [req.user!.id]
         );
       }
-    } else {
-      rows = db.all<DeviceRow>(
-        `SELECT d.*, u.name AS owner_name, u.email AS owner_email, c.name AS company_name
-         FROM devices d
-         JOIN users u ON u.id = d.owner_id
-         LEFT JOIN companies c ON c.id = d.company_id
-         WHERE d.owner_id = ?
-         ORDER BY d.id ASC`,
-        [req.user!.id]
-      );
-    }
 
-    res.json(rows.map(toDeviceDTO));
-  });
+      res.json(rows.map(toDeviceDTO));
+    })
+  );
 
   // Crear dispositivo (valida cupo max_vehicles de la empresa)
-  router.post('/', auth, (req, res) => {
-    const parsed = createDeviceSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: 'Datos inválidos', details: parsed.error.flatten() });
-      return;
-    }
-
-    const dup = db.get<{ id: number }>('SELECT id FROM devices WHERE unique_id = ?', [
-      parsed.data.uniqueId.trim(),
-    ]);
-    if (dup) {
-      res.status(409).json({ error: 'Ya existe un dispositivo con ese IMEI / uniqueId.' });
-      return;
-    }
-
-    // Solo el admin puede asignar un dispositivo a otro usuario/empresa al crearlo
-    const ownerId =
-      req.user!.role === 'admin' && parsed.data.ownerId ? parsed.data.ownerId : req.user!.id;
-
-    const owner = db.get<User>('SELECT * FROM users WHERE id = ?', [ownerId]);
-    if (!owner) {
-      res.status(404).json({ error: 'El usuario dueño (ownerId) no existe.' });
-      return;
-    }
-
-    const companyId =
-      req.user!.role === 'admin' && parsed.data.companyId !== undefined
-        ? parsed.data.companyId
-        : owner.company_id ?? null;
-
-    if (companyId) {
-      const comp = db.get<CompanyRow>('SELECT * FROM companies WHERE id = ?', [companyId]);
-      if (!comp) {
-        res.status(404).json({ error: 'La empresa indicada no existe.' });
+  router.post(
+    '/',
+    auth,
+    asyncHandler(async (req, res) => {
+      const parsed = createDeviceSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Datos inválidos', details: parsed.error.flatten() });
         return;
       }
-      const currentCount =
-        db.get<{ c: number }>('SELECT COUNT(*) AS c FROM devices WHERE company_id = ?', [companyId])?.c || 0;
-      if (currentCount >= comp.max_vehicles) {
-        res.status(409).json({
-          error: `La empresa "${comp.name}" alcanzó su cupo máximo de ${comp.max_vehicles} vehículos.`,
-        });
-        return;
-      }
-    }
 
-    const now = new Date().toISOString();
-    const hasCoords = parsed.data.initialLat !== undefined && parsed.data.initialLng !== undefined;
-    const inserted = db.run(
-      `INSERT INTO devices (
-        owner_id, company_id, traccar_device_id, unique_id, name, plate, brand, model, vehicle_type,
-        status, engine_locked, pending_lock, speed_limit_kmh,
-        geofence_lat, geofence_lng, geofence_radius_m,
-        last_lat, last_lng, last_speed_kmh, last_course, last_battery, last_ignition,
-        last_address, last_update, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, 0, 0, 100, 0, NULL, ?, ?)`,
-      [
-        ownerId,
-        companyId,
-        parsed.data.traccarDeviceId ?? null,
+      const dup = await db.get<{ id: number }>('SELECT id FROM devices WHERE unique_id = ?', [
         parsed.data.uniqueId.trim(),
-        parsed.data.name.trim(),
-        parsed.data.plate ?? null,
-        parsed.data.brand ?? null,
-        parsed.data.model ?? null,
-        parsed.data.vehicleType || 'moto',
-        hasCoords ? 'online' : 'offline',
-        parsed.data.speedLimitKmh ?? 80,
-        parsed.data.geofence?.lat ?? null,
-        parsed.data.geofence?.lng ?? null,
-        parsed.data.geofence?.radiusMeters ?? null,
-        hasCoords ? parsed.data.initialLat! : null,
-        hasCoords ? parsed.data.initialLng! : null,
-        hasCoords ? now : null,
-        now,
-      ]
-    );
+      ]);
+      if (dup) {
+        res.status(409).json({ error: 'Ya existe un dispositivo con ese IMEI / uniqueId.' });
+        return;
+      }
 
-    if (hasCoords) {
-      db.run(
-        `INSERT INTO positions (device_id, lat, lng, altitude, speed_kmh, course, battery, ignition, address, recorded_at)
-         VALUES (?, ?, ?, 0, 0, 0, 100, 0, NULL, ?)`,
-        [inserted.lastInsertId, parsed.data.initialLat!, parsed.data.initialLng!, now]
+      // Solo el admin puede asignar un dispositivo a otro usuario/empresa al crearlo
+      const ownerId =
+        req.user!.role === 'admin' && parsed.data.ownerId ? parsed.data.ownerId : req.user!.id;
+
+      const owner = await db.get<User>('SELECT * FROM users WHERE id = ?', [ownerId]);
+      if (!owner) {
+        res.status(404).json({ error: 'El usuario dueño (ownerId) no existe.' });
+        return;
+      }
+
+      const companyId =
+        req.user!.role === 'admin' && parsed.data.companyId !== undefined
+          ? parsed.data.companyId
+          : owner.company_id ?? null;
+
+      if (companyId) {
+        const comp = await db.get<CompanyRow>('SELECT * FROM companies WHERE id = ?', [companyId]);
+        if (!comp) {
+          res.status(404).json({ error: 'La empresa indicada no existe.' });
+          return;
+        }
+        const currentCount =
+          (
+            await db.get<{ c: number }>('SELECT COUNT(*) AS c FROM devices WHERE company_id = ?', [
+              companyId,
+            ])
+          )?.c || 0;
+        if (currentCount >= comp.max_vehicles) {
+          res.status(409).json({
+            error: `La empresa "${comp.name}" alcanzó su cupo máximo de ${comp.max_vehicles} vehículos.`,
+          });
+          return;
+        }
+      }
+
+      const now = new Date().toISOString();
+      const hasCoords = parsed.data.initialLat !== undefined && parsed.data.initialLng !== undefined;
+      const inserted = await db.run(
+        `INSERT INTO devices (
+          owner_id, company_id, traccar_device_id, unique_id, name, plate, brand, model, vehicle_type,
+          status, engine_locked, pending_lock, speed_limit_kmh,
+          geofence_lat, geofence_lng, geofence_radius_m,
+          last_lat, last_lng, last_speed_kmh, last_course, last_battery, last_ignition,
+          last_address, last_update, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, 0, 0, 100, 0, NULL, ?, ?)`,
+        [
+          ownerId,
+          companyId,
+          parsed.data.traccarDeviceId ?? null,
+          parsed.data.uniqueId.trim(),
+          parsed.data.name.trim(),
+          parsed.data.plate ?? null,
+          parsed.data.brand ?? null,
+          parsed.data.model ?? null,
+          parsed.data.vehicleType || 'moto',
+          hasCoords ? 'online' : 'offline',
+          parsed.data.speedLimitKmh ?? 80,
+          parsed.data.geofence?.lat ?? null,
+          parsed.data.geofence?.lng ?? null,
+          parsed.data.geofence?.radiusMeters ?? null,
+          hasCoords ? parsed.data.initialLat! : null,
+          hasCoords ? parsed.data.initialLng! : null,
+          hasCoords ? now : null,
+          now,
+        ]
       );
-    }
 
-    // Alarmas básicas activadas por defecto
-    for (const [type, threshold] of [
-      ['overspeed', parsed.data.speedLimitKmh ?? 80],
-      ['unauthorized_movement', null],
-      ['low_battery', 20],
-      ['sos', null],
-    ] as Array<[string, number | null]>) {
-      db.run(
-        `INSERT INTO alarm_rules (device_id, type, enabled, threshold_value, notify_web, notify_push, created_at)
-         VALUES (?, ?, 1, ?, 1, 1, ?)`,
-        [inserted.lastInsertId, type, threshold, now]
-      );
-    }
+      if (hasCoords) {
+        await db.run(
+          `INSERT INTO positions (device_id, lat, lng, altitude, speed_kmh, course, battery, ignition, address, recorded_at)
+           VALUES (?, ?, ?, 0, 0, 0, 100, 0, NULL, ?)`,
+          [inserted.lastInsertId, parsed.data.initialLat!, parsed.data.initialLng!, now]
+        );
+      }
 
-    const dto = toDeviceDTO(getDeviceJoined(inserted.lastInsertId)!);
-    wsHub.broadcastToDeviceSubscribers(ownerId, 'device_update', dto);
-    res.status(201).json(dto);
-  });
+      // Alarmas básicas activadas por defecto
+      for (const [type, threshold] of [
+        ['overspeed', parsed.data.speedLimitKmh ?? 80],
+        ['unauthorized_movement', null],
+        ['low_battery', 20],
+        ['sos', null],
+      ] as Array<[string, number | null]>) {
+        await db.run(
+          `INSERT INTO alarm_rules (device_id, type, enabled, threshold_value, notify_web, notify_push, created_at)
+           VALUES (?, ?, 1, ?, 1, 1, ?)`,
+          [inserted.lastInsertId, type, threshold, now]
+        );
+      }
+
+      const dto = toDeviceDTO((await getDeviceJoined(inserted.lastInsertId))!);
+      wsHub.broadcastToDeviceSubscribers(ownerId, 'device_update', dto);
+      res.status(201).json(dto);
+    })
+  );
 
   // Obtener detalle
   router.get('/:id', auth, access, (req, res) => {
@@ -275,269 +288,321 @@ export function createDevicesRouter(
   });
 
   // Editar nombre, placa, marca, modelo, límite velocidad, geocerca
-  router.put('/:id', auth, access, (req, res) => {
-    const parsed = updateDeviceSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: 'Datos inválidos', details: parsed.error.flatten() });
-      return;
-    }
+  router.put(
+    '/:id',
+    auth,
+    access,
+    asyncHandler(async (req, res) => {
+      const parsed = updateDeviceSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Datos inválidos', details: parsed.error.flatten() });
+        return;
+      }
 
-    const d = req.deviceRow!;
-    const geo =
-      parsed.data.geofence === undefined
-        ? { lat: d.geofence_lat, lng: d.geofence_lng, radius: d.geofence_radius_m }
-        : parsed.data.geofence === null
-        ? { lat: null, lng: null, radius: null }
-        : {
-            lat: parsed.data.geofence.lat,
-            lng: parsed.data.geofence.lng,
-            radius: parsed.data.geofence.radiusMeters,
-          };
+      const d = req.deviceRow!;
+      const geo =
+        parsed.data.geofence === undefined
+          ? { lat: d.geofence_lat, lng: d.geofence_lng, radius: d.geofence_radius_m }
+          : parsed.data.geofence === null
+          ? { lat: null, lng: null, radius: null }
+          : {
+              lat: parsed.data.geofence.lat,
+              lng: parsed.data.geofence.lng,
+              radius: parsed.data.geofence.radiusMeters,
+            };
 
-    db.run(
-      `UPDATE devices SET
-         name = ?, plate = ?, brand = ?, model = ?, vehicle_type = ?,
-         traccar_device_id = ?, speed_limit_kmh = ?,
-         geofence_lat = ?, geofence_lng = ?, geofence_radius_m = ?
-       WHERE id = ?`,
-      [
-        parsed.data.name?.trim() ?? d.name,
-        parsed.data.plate !== undefined ? parsed.data.plate : d.plate,
-        parsed.data.brand !== undefined ? parsed.data.brand : d.brand,
-        parsed.data.model !== undefined ? parsed.data.model : d.model,
-        parsed.data.vehicleType ?? d.vehicle_type,
-        parsed.data.traccarDeviceId !== undefined ? parsed.data.traccarDeviceId : d.traccar_device_id,
-        parsed.data.speedLimitKmh ?? d.speed_limit_kmh,
-        geo.lat,
-        geo.lng,
-        geo.radius,
-        d.id,
-      ]
-    );
+      await db.run(
+        `UPDATE devices SET
+           name = ?, plate = ?, brand = ?, model = ?, vehicle_type = ?,
+           traccar_device_id = ?, speed_limit_kmh = ?,
+           geofence_lat = ?, geofence_lng = ?, geofence_radius_m = ?
+         WHERE id = ?`,
+        [
+          parsed.data.name?.trim() ?? d.name,
+          parsed.data.plate !== undefined ? parsed.data.plate : d.plate,
+          parsed.data.brand !== undefined ? parsed.data.brand : d.brand,
+          parsed.data.model !== undefined ? parsed.data.model : d.model,
+          parsed.data.vehicleType ?? d.vehicle_type,
+          parsed.data.traccarDeviceId !== undefined ? parsed.data.traccarDeviceId : d.traccar_device_id,
+          parsed.data.speedLimitKmh ?? d.speed_limit_kmh,
+          geo.lat,
+          geo.lng,
+          geo.radius,
+          d.id,
+        ]
+      );
 
-    const updated = toDeviceDTO(getDeviceJoined(d.id)!);
-    wsHub.broadcastToDeviceSubscribers(d.owner_id, 'device_update', updated);
-    res.json(updated);
-  });
+      const updated = toDeviceDTO((await getDeviceJoined(d.id))!);
+      wsHub.broadcastToDeviceSubscribers(d.owner_id, 'device_update', updated);
+      res.json(updated);
+    })
+  );
 
   // Eliminar dispositivo
-  router.delete('/:id', auth, access, (req, res) => {
-    db.run('DELETE FROM devices WHERE id = ?', [req.deviceRow!.id]);
-    res.status(204).send();
-  });
+  router.delete(
+    '/:id',
+    auth,
+    access,
+    asyncHandler(async (req, res) => {
+      await db.run('DELETE FROM devices WHERE id = ?', [req.deviceRow!.id]);
+      res.status(204).send();
+    })
+  );
 
   // Ubicación actual + dirección inversa (Nominatim OSM libre)
-  router.get('/:id/location', auth, access, async (req, res) => {
-    const d = req.deviceRow!;
-    if (d.last_lat === null || d.last_lng === null) {
-      res.status(404).json({ error: 'Este dispositivo aún no ha reportado ninguna ubicación.' });
-      return;
-    }
+  router.get(
+    '/:id/location',
+    auth,
+    access,
+    asyncHandler(async (req, res) => {
+      const d = req.deviceRow!;
+      if (d.last_lat === null || d.last_lng === null) {
+        res.status(404).json({ error: 'Este dispositivo aún no ha reportado ninguna ubicación.' });
+        return;
+      }
 
-    let address = d.last_address;
-    if (!address) {
-      address = await geocoder.reverseGeocode(d.last_lat, d.last_lng);
-      db.run('UPDATE devices SET last_address = ? WHERE id = ?', [address, d.id]);
-    }
+      let address = d.last_address;
+      if (!address) {
+        address = await geocoder.reverseGeocode(d.last_lat, d.last_lng);
+        await db.run('UPDATE devices SET last_address = ? WHERE id = ?', [address, d.id]);
+      }
 
-    res.json({
-      deviceId: d.id,
-      name: d.name,
-      plate: d.plate,
-      lat: d.last_lat,
-      lng: d.last_lng,
-      speedKmh: d.last_speed_kmh,
-      course: d.last_course,
-      battery: d.last_battery,
-      ignition: d.last_ignition === 1,
-      engineLocked: d.engine_locked === 1,
-      pendingLock: d.pending_lock === 1,
-      address,
-      recordedAt: d.last_update,
-    });
-  });
+      res.json({
+        deviceId: d.id,
+        name: d.name,
+        plate: d.plate,
+        lat: d.last_lat,
+        lng: d.last_lng,
+        speedKmh: d.last_speed_kmh,
+        course: d.last_course,
+        battery: d.last_battery,
+        ignition: d.last_ignition === 1,
+        engineLocked: d.engine_locked === 1,
+        pendingLock: d.pending_lock === 1,
+        address,
+        recordedAt: d.last_update,
+      });
+    })
+  );
 
   // Bloquear motor (engineStop)
-  router.post('/:id/lock', auth, access, async (req, res) => {
-    const d = req.deviceRow!;
-    const forceImmediate = Boolean(req.body?.forceImmediate);
-    const now = new Date().toISOString();
+  router.post(
+    '/:id/lock',
+    auth,
+    access,
+    asyncHandler(async (req, res) => {
+      const d = req.deviceRow!;
+      const forceImmediate = Boolean(req.body?.forceImmediate);
+      const now = new Date().toISOString();
 
-    if (!forceImmediate && d.last_speed_kmh > 20) {
-      db.run('UPDATE devices SET pending_lock = 1 WHERE id = ?', [d.id]);
-      const detail = `Bloqueo manual puesto en espera de seguridad (velocidad actual ${d.last_speed_kmh} km/h > 20 km/h). Envía forceImmediate:true para forzarlo.`;
-      db.run(
+      if (!forceImmediate && d.last_speed_kmh > 20) {
+        await db.run('UPDATE devices SET pending_lock = 1 WHERE id = ?', [d.id]);
+        const detail = `Bloqueo manual puesto en espera de seguridad (velocidad actual ${d.last_speed_kmh} km/h > 20 km/h). Envía forceImmediate:true para forzarlo.`;
+        await db.run(
+          `INSERT INTO command_logs (device_id, user_id, command_type, source, status, detail, created_at)
+           VALUES (?, ?, 'engineStop', 'manual', 'pending_stop', ?, ?)`,
+          [d.id, req.user!.id, detail, now]
+        );
+        await alarmEngine.createNotification({
+          userId: d.owner_id,
+          deviceId: d.id,
+          type: 'lock_pending',
+          severity: 'warning',
+          title: `Bloqueo en espera — ${d.name}`,
+          message: detail,
+          lat: d.last_lat,
+          lng: d.last_lng,
+        });
+        const updated = toDeviceDTO((await getDeviceJoined(d.id))!);
+        wsHub.broadcastToDeviceSubscribers(d.owner_id, 'device_update', updated);
+        res.status(202).json({ status: 'pending_stop', detail, device: updated });
+        return;
+      }
+
+      const dispatch = await traccarClient.sendEngineCommand(d.traccar_device_id, 'engineStop');
+      await db.run('UPDATE devices SET engine_locked = 1, pending_lock = 0, last_ignition = 0 WHERE id = ?', [
+        d.id,
+      ]);
+      await db.run(
         `INSERT INTO command_logs (device_id, user_id, command_type, source, status, detail, created_at)
-         VALUES (?, ?, 'engineStop', 'manual', 'pending_stop', ?, ?)`,
-        [d.id, req.user!.id, detail, now]
+         VALUES (?, ?, 'engineStop', 'manual', ?, ?, ?)`,
+        [d.id, req.user!.id, dispatch.status, dispatch.detail, now]
       );
-      alarmEngine.createNotification({
+      await alarmEngine.createNotification({
         userId: d.owner_id,
         deviceId: d.id,
-        type: 'lock_pending',
+        type: 'engine_locked',
         severity: 'warning',
-        title: `Bloqueo en espera — ${d.name}`,
-        message: detail,
+        title: `Motor bloqueado — ${d.name}`,
+        message: `Se envió orden de corte de motor desde la cuenta ${req.user!.name}.`,
         lat: d.last_lat,
         lng: d.last_lng,
       });
-      const updated = toDeviceDTO(getDeviceJoined(d.id)!);
+
+      const updated = toDeviceDTO((await getDeviceJoined(d.id))!);
       wsHub.broadcastToDeviceSubscribers(d.owner_id, 'device_update', updated);
-      res.status(202).json({ status: 'pending_stop', detail, device: updated });
-      return;
-    }
-
-    const dispatch = await traccarClient.sendEngineCommand(d.traccar_device_id, 'engineStop');
-    db.run('UPDATE devices SET engine_locked = 1, pending_lock = 0, last_ignition = 0 WHERE id = ?', [d.id]);
-    db.run(
-      `INSERT INTO command_logs (device_id, user_id, command_type, source, status, detail, created_at)
-       VALUES (?, ?, 'engineStop', 'manual', ?, ?, ?)`,
-      [d.id, req.user!.id, dispatch.status, dispatch.detail, now]
-    );
-    alarmEngine.createNotification({
-      userId: d.owner_id,
-      deviceId: d.id,
-      type: 'engine_locked',
-      severity: 'warning',
-      title: `Motor bloqueado — ${d.name}`,
-      message: `Se envió orden de corte de motor desde la cuenta ${req.user!.name}.`,
-      lat: d.last_lat,
-      lng: d.last_lng,
-    });
-
-    const updated = toDeviceDTO(getDeviceJoined(d.id)!);
-    wsHub.broadcastToDeviceSubscribers(d.owner_id, 'device_update', updated);
-    res.json({ status: dispatch.status, mode: dispatch.mode, detail: dispatch.detail, device: updated });
-  });
+      res.json({ status: dispatch.status, mode: dispatch.mode, detail: dispatch.detail, device: updated });
+    })
+  );
 
   // Encender o apagar moto remotamente (ignition: 'start' | 'stop')
-  router.post('/:id/ignition', auth, access, async (req, res) => {
-    const d = req.deviceRow!;
-    const action = req.body?.action as 'start' | 'stop' | undefined;
-    const forceImmediate = Boolean(req.body?.forceImmediate);
-    const now = new Date().toISOString();
+  router.post(
+    '/:id/ignition',
+    auth,
+    access,
+    asyncHandler(async (req, res) => {
+      const d = req.deviceRow!;
+      const action = req.body?.action as 'start' | 'stop' | undefined;
+      const forceImmediate = Boolean(req.body?.forceImmediate);
+      const now = new Date().toISOString();
 
-    if (action !== 'start' && action !== 'stop') {
-      res.status(400).json({ error: 'Acción inválida. Usa { action: "start" | "stop" }.' });
-      return;
-    }
+      if (action !== 'start' && action !== 'stop') {
+        res.status(400).json({ error: 'Acción inválida. Usa { action: "start" | "stop" }.' });
+        return;
+      }
 
-    if (action === 'stop' && !forceImmediate && d.last_speed_kmh > 20) {
-      db.run('UPDATE devices SET pending_lock = 1 WHERE id = ?', [d.id]);
-      const detail = `Apagado puesto en espera de seguridad (velocidad actual ${d.last_speed_kmh} km/h > 20 km/h).`;
-      db.run(
+      if (action === 'stop' && !forceImmediate && d.last_speed_kmh > 20) {
+        await db.run('UPDATE devices SET pending_lock = 1 WHERE id = ?', [d.id]);
+        const detail = `Apagado puesto en espera de seguridad (velocidad actual ${d.last_speed_kmh} km/h > 20 km/h).`;
+        await db.run(
+          `INSERT INTO command_logs (device_id, user_id, command_type, source, status, detail, created_at)
+           VALUES (?, ?, 'engineStop', 'manual', 'pending_stop', ?, ?)`,
+          [d.id, req.user!.id, detail, now]
+        );
+        await alarmEngine.createNotification({
+          userId: d.owner_id,
+          deviceId: d.id,
+          type: 'lock_pending',
+          severity: 'warning',
+          title: `Apagado seguro en espera — ${d.name}`,
+          message: detail,
+          lat: d.last_lat,
+          lng: d.last_lng,
+        });
+        const updated = toDeviceDTO((await getDeviceJoined(d.id))!);
+        wsHub.broadcastToDeviceSubscribers(d.owner_id, 'device_update', updated);
+        res.status(202).json({ status: 'pending_stop', action, detail, device: updated });
+        return;
+      }
+
+      const commandType = action === 'start' ? 'engineStart' : 'engineStop';
+      const dispatch = await traccarClient.sendEngineCommand(d.traccar_device_id, commandType);
+
+      if (action === 'start') {
+        await db.run('UPDATE devices SET engine_locked = 0, pending_lock = 0, last_ignition = 1 WHERE id = ?', [
+          d.id,
+        ]);
+      } else {
+        await db.run('UPDATE devices SET engine_locked = 1, pending_lock = 0, last_ignition = 0 WHERE id = ?', [
+          d.id,
+        ]);
+      }
+
+      await db.run(
         `INSERT INTO command_logs (device_id, user_id, command_type, source, status, detail, created_at)
-         VALUES (?, ?, 'engineStop', 'manual', 'pending_stop', ?, ?)`,
-        [d.id, req.user!.id, detail, now]
+         VALUES (?, ?, ?, 'manual', ?, ?, ?)`,
+        [d.id, req.user!.id, commandType, dispatch.status, dispatch.detail, now]
       );
-      alarmEngine.createNotification({
+      await alarmEngine.createNotification({
         userId: d.owner_id,
         deviceId: d.id,
-        type: 'lock_pending',
-        severity: 'warning',
-        title: `Apagado seguro en espera — ${d.name}`,
-        message: detail,
+        type: action === 'start' ? 'engine_started' : 'engine_stopped',
+        severity: action === 'start' ? 'info' : 'warning',
+        title: action === 'start' ? `Moto encendida — ${d.name}` : `Moto apagada y bloqueada — ${d.name}`,
+        message:
+          action === 'start'
+            ? `${req.user!.name} envió señal de encendido y habilitación de motor.`
+            : `${req.user!.name} envió señal de apagado y bloqueo de motor.`,
         lat: d.last_lat,
         lng: d.last_lng,
       });
-      const updated = toDeviceDTO(getDeviceJoined(d.id)!);
+
+      const updated = toDeviceDTO((await getDeviceJoined(d.id))!);
       wsHub.broadcastToDeviceSubscribers(d.owner_id, 'device_update', updated);
-      res.status(202).json({ status: 'pending_stop', action, detail, device: updated });
-      return;
-    }
-
-    const commandType = action === 'start' ? 'engineStart' : 'engineStop';
-    const dispatch = await traccarClient.sendEngineCommand(d.traccar_device_id, commandType);
-
-    if (action === 'start') {
-      db.run('UPDATE devices SET engine_locked = 0, pending_lock = 0, last_ignition = 1 WHERE id = ?', [d.id]);
-    } else {
-      db.run('UPDATE devices SET engine_locked = 1, pending_lock = 0, last_ignition = 0 WHERE id = ?', [d.id]);
-    }
-
-    db.run(
-      `INSERT INTO command_logs (device_id, user_id, command_type, source, status, detail, created_at)
-       VALUES (?, ?, ?, 'manual', ?, ?, ?)`,
-      [d.id, req.user!.id, commandType, dispatch.status, dispatch.detail, now]
-    );
-    alarmEngine.createNotification({
-      userId: d.owner_id,
-      deviceId: d.id,
-      type: action === 'start' ? 'engine_started' : 'engine_stopped',
-      severity: action === 'start' ? 'info' : 'warning',
-      title: action === 'start' ? `Moto encendida — ${d.name}` : `Moto apagada y bloqueada — ${d.name}`,
-      message:
-        action === 'start'
-          ? `${req.user!.name} envió señal de encendido y habilitación de motor.`
-          : `${req.user!.name} envió señal de apagado y bloqueo de motor.`,
-      lat: d.last_lat,
-      lng: d.last_lng,
-    });
-
-    const updated = toDeviceDTO(getDeviceJoined(d.id)!);
-    wsHub.broadcastToDeviceSubscribers(d.owner_id, 'device_update', updated);
-    res.json({ status: dispatch.status, action, mode: dispatch.mode, detail: dispatch.detail, device: updated });
-  });
+      res.json({ status: dispatch.status, action, mode: dispatch.mode, detail: dispatch.detail, device: updated });
+    })
+  );
 
   // Desbloquear motor (engineResume)
-  router.post('/:id/unlock', auth, access, async (req, res) => {
-    const d = req.deviceRow!;
-    const now = new Date().toISOString();
-    const dispatch = await traccarClient.sendEngineCommand(d.traccar_device_id, 'engineResume');
+  router.post(
+    '/:id/unlock',
+    auth,
+    access,
+    asyncHandler(async (req, res) => {
+      const d = req.deviceRow!;
+      const now = new Date().toISOString();
+      const dispatch = await traccarClient.sendEngineCommand(d.traccar_device_id, 'engineResume');
 
-    db.run('UPDATE devices SET engine_locked = 0, pending_lock = 0 WHERE id = ?', [d.id]);
-    db.run(
-      `INSERT INTO command_logs (device_id, user_id, command_type, source, status, detail, created_at)
-       VALUES (?, ?, 'engineResume', 'manual', ?, ?, ?)`,
-      [d.id, req.user!.id, dispatch.status, dispatch.detail, now]
-    );
-    alarmEngine.createNotification({
-      userId: d.owner_id,
-      deviceId: d.id,
-      type: 'engine_unlocked',
-      severity: 'info',
-      title: `Motor desbloqueado — ${d.name}`,
-      message: `La moto fue habilitada nuevamente por ${req.user!.name}.`,
-      lat: d.last_lat,
-      lng: d.last_lng,
-    });
+      await db.run('UPDATE devices SET engine_locked = 0, pending_lock = 0 WHERE id = ?', [d.id]);
+      await db.run(
+        `INSERT INTO command_logs (device_id, user_id, command_type, source, status, detail, created_at)
+         VALUES (?, ?, 'engineResume', 'manual', ?, ?, ?)`,
+        [d.id, req.user!.id, dispatch.status, dispatch.detail, now]
+      );
+      await alarmEngine.createNotification({
+        userId: d.owner_id,
+        deviceId: d.id,
+        type: 'engine_unlocked',
+        severity: 'info',
+        title: `Motor desbloqueado — ${d.name}`,
+        message: `La moto fue habilitada nuevamente por ${req.user!.name}.`,
+        lat: d.last_lat,
+        lng: d.last_lng,
+      });
 
-    const updated = toDeviceDTO(getDeviceJoined(d.id)!);
-    wsHub.broadcastToDeviceSubscribers(d.owner_id, 'device_update', updated);
-    res.json({ status: dispatch.status, mode: dispatch.mode, detail: dispatch.detail, device: updated });
-  });
+      const updated = toDeviceDTO((await getDeviceJoined(d.id))!);
+      wsHub.broadcastToDeviceSubscribers(d.owner_id, 'device_update', updated);
+      res.json({ status: dispatch.status, mode: dispatch.mode, detail: dispatch.detail, device: updated });
+    })
+  );
 
   // Enviar comando personalizado e historial de comandos
-  router.post('/:id/commands', auth, access, async (req, res) => {
-    const d = req.deviceRow!;
-    const commandType = (req.body?.type || 'custom') as 'engineStop' | 'engineResume' | 'engineStart' | 'custom';
-    const customData = typeof req.body?.data === 'string' ? req.body.data : undefined;
-    if (!['engineStop', 'engineResume', 'engineStart', 'custom'].includes(commandType)) {
-      res.status(400).json({ error: 'Tipo de comando inválido.' });
-      return;
-    }
+  router.post(
+    '/:id/commands',
+    auth,
+    access,
+    asyncHandler(async (req, res) => {
+      const d = req.deviceRow!;
+      const commandType = (req.body?.type || 'custom') as
+        | 'engineStop'
+        | 'engineResume'
+        | 'engineStart'
+        | 'custom';
+      const customData = typeof req.body?.data === 'string' ? req.body.data : undefined;
+      if (!['engineStop', 'engineResume', 'engineStart', 'custom'].includes(commandType)) {
+        res.status(400).json({ error: 'Tipo de comando inválido.' });
+        return;
+      }
 
-    const dispatch = await traccarClient.sendEngineCommand(d.traccar_device_id, commandType, customData);
-    const now = new Date().toISOString();
-    const logRes = db.run(
-      `INSERT INTO command_logs (device_id, user_id, command_type, source, status, detail, created_at)
-       VALUES (?, ?, ?, 'manual', ?, ?, ?)`,
-      [d.id, req.user!.id, commandType, dispatch.status, dispatch.detail, now]
-    );
-    const row = db.get<CommandLogRow>('SELECT * FROM command_logs WHERE id = ?', [logRes.lastInsertId])!;
-    res.status(201).json(toCommandLogDTO(row));
-  });
+      const dispatch = await traccarClient.sendEngineCommand(d.traccar_device_id, commandType, customData);
+      const now = new Date().toISOString();
+      const logRes = await db.run(
+        `INSERT INTO command_logs (device_id, user_id, command_type, source, status, detail, created_at)
+         VALUES (?, ?, ?, 'manual', ?, ?, ?)`,
+        [d.id, req.user!.id, commandType, dispatch.status, dispatch.detail, now]
+      );
+      const row = (await db.get<CommandLogRow>('SELECT * FROM command_logs WHERE id = ?', [
+        logRes.lastInsertId,
+      ]))!;
+      res.status(201).json(toCommandLogDTO(row));
+    })
+  );
 
-  router.get('/:id/commands', auth, access, (req, res) => {
-    const rows = db.all<CommandLogRow>(
-      `SELECT * FROM command_logs WHERE device_id = ? ORDER BY created_at DESC LIMIT 100`,
-      [req.deviceRow!.id]
-    );
-    res.json(rows.map(toCommandLogDTO));
-  });
+  router.get(
+    '/:id/commands',
+    auth,
+    access,
+    asyncHandler(async (req, res) => {
+      const rows = await db.all<CommandLogRow>(
+        `SELECT * FROM command_logs WHERE device_id = ? ORDER BY created_at DESC LIMIT 100`,
+        [req.deviceRow!.id]
+      );
+      res.json(rows.map(toCommandLogDTO));
+    })
+  );
 
   // Consultar historial de ruta + resumen estadístico
-  const loadPositions = (deviceId: number, from?: string, to?: string) => {
+  const loadPositions = async (deviceId: number, from?: string, to?: string) => {
     const conditions: string[] = ['device_id = ?'];
     const params: (string | number)[] = [deviceId];
     if (from) {
@@ -548,236 +613,290 @@ export function createDevicesRouter(
       conditions.push('recorded_at <= ?');
       params.push(to);
     }
-    const rows = db.all<PositionRow>(
+    const rows = await db.all<PositionRow>(
       `SELECT * FROM positions WHERE ${conditions.join(' AND ')} ORDER BY recorded_at ASC`,
       params
     );
     return rows.map(toPositionDTO);
   };
 
-  router.get('/:id/route', auth, access, (req, res) => {
-    const from = typeof req.query.from === 'string' && req.query.from ? req.query.from : undefined;
-    const to = typeof req.query.to === 'string' && req.query.to ? req.query.to : undefined;
-    const positions = loadPositions(req.deviceRow!.id, from, to);
-    const summary = calculateRouteSummary(positions);
-    res.json({
-      device: toDeviceDTO(req.deviceRow!),
-      summary,
-      positions,
-    });
-  });
+  router.get(
+    '/:id/route',
+    auth,
+    access,
+    asyncHandler(async (req, res) => {
+      const from = typeof req.query.from === 'string' && req.query.from ? req.query.from : undefined;
+      const to = typeof req.query.to === 'string' && req.query.to ? req.query.to : undefined;
+      const positions = await loadPositions(req.deviceRow!.id, from, to);
+      const summary = calculateRouteSummary(positions);
+      res.json({
+        device: toDeviceDTO(req.deviceRow!),
+        summary,
+        positions,
+      });
+    })
+  );
 
   // Exportar ruta descargable en GPX, KML, CSV o GeoJSON
-  router.get('/:id/route/export', auth, access, (req, res) => {
-    const format = String(req.query.format || 'gpx').toLowerCase();
-    const from = typeof req.query.from === 'string' && req.query.from ? req.query.from : undefined;
-    const to = typeof req.query.to === 'string' && req.query.to ? req.query.to : undefined;
-    const deviceDTO = toDeviceDTO(req.deviceRow!);
-    const positions = loadPositions(deviceDTO.id, from, to);
-    const safeSlug = (deviceDTO.plate || deviceDTO.name).replace(/[^a-zA-Z0-9_-]/g, '_');
+  router.get(
+    '/:id/route/export',
+    auth,
+    access,
+    asyncHandler(async (req, res) => {
+      const format = String(req.query.format || 'gpx').toLowerCase();
+      const from = typeof req.query.from === 'string' && req.query.from ? req.query.from : undefined;
+      const to = typeof req.query.to === 'string' && req.query.to ? req.query.to : undefined;
+      const deviceDTO = toDeviceDTO(req.deviceRow!);
+      const positions = await loadPositions(deviceDTO.id, from, to);
+      const safeSlug = (deviceDTO.plate || deviceDTO.name).replace(/[^a-zA-Z0-9_-]/g, '_');
 
-    switch (format) {
-      case 'gpx':
-        res.setHeader('Content-Type', 'application/gpx+xml; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename="ruta-${safeSlug}.gpx"`);
-        res.send(exportRouteToGpx(deviceDTO, positions));
-        break;
-      case 'kml':
-        res.setHeader('Content-Type', 'application/vnd.google-earth.kml+xml; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename="ruta-${safeSlug}.kml"`);
-        res.send(exportRouteToKml(deviceDTO, positions));
-        break;
-      case 'csv':
-        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename="ruta-${safeSlug}.csv"`);
-        res.send(exportRouteToCsv(deviceDTO, positions));
-        break;
-      case 'geojson':
-        res.setHeader('Content-Type', 'application/geo+json; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename="ruta-${safeSlug}.geojson"`);
-        res.json(exportRouteToGeoJson(deviceDTO, positions));
-        break;
-      default:
-        res.status(400).json({ error: 'Formato no soportado. Usa: gpx, kml, csv o geojson.' });
-    }
-  });
+      switch (format) {
+        case 'gpx':
+          res.setHeader('Content-Type', 'application/gpx+xml; charset=utf-8');
+          res.setHeader('Content-Disposition', `attachment; filename="ruta-${safeSlug}.gpx"`);
+          res.send(exportRouteToGpx(deviceDTO, positions));
+          break;
+        case 'kml':
+          res.setHeader('Content-Type', 'application/vnd.google-earth.kml+xml; charset=utf-8');
+          res.setHeader('Content-Disposition', `attachment; filename="ruta-${safeSlug}.kml"`);
+          res.send(exportRouteToKml(deviceDTO, positions));
+          break;
+        case 'csv':
+          res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+          res.setHeader('Content-Disposition', `attachment; filename="ruta-${safeSlug}.csv"`);
+          res.send(exportRouteToCsv(deviceDTO, positions));
+          break;
+        case 'geojson':
+          res.setHeader('Content-Type', 'application/geo+json; charset=utf-8');
+          res.setHeader('Content-Disposition', `attachment; filename="ruta-${safeSlug}.geojson"`);
+          res.json(exportRouteToGeoJson(deviceDTO, positions));
+          break;
+        default:
+          res.status(400).json({ error: 'Formato no soportado. Usa: gpx, kml, csv o geojson.' });
+      }
+    })
+  );
 
   // =========================================================================
   // HORARIOS DE BLOQUEO Y DESBLOQUEO PROGRAMADO
   // =========================================================================
-  router.get('/:id/lock-schedules', auth, access, (req, res) => {
-    const rows = db.all<LockScheduleRow>(
-      `SELECT * FROM lock_schedules WHERE device_id = ? ORDER BY id DESC`,
-      [req.deviceRow!.id]
-    );
-    res.json(rows.map(toLockScheduleDTO));
-  });
+  router.get(
+    '/:id/lock-schedules',
+    auth,
+    access,
+    asyncHandler(async (req, res) => {
+      const rows = await db.all<LockScheduleRow>(
+        `SELECT * FROM lock_schedules WHERE device_id = ? ORDER BY id DESC`,
+        [req.deviceRow!.id]
+      );
+      res.json(rows.map(toLockScheduleDTO));
+    })
+  );
 
-  router.post('/:id/lock-schedules', auth, access, (req, res) => {
-    const parsed = lockScheduleSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: 'Datos inválidos', details: parsed.error.flatten() });
-      return;
-    }
+  router.post(
+    '/:id/lock-schedules',
+    auth,
+    access,
+    asyncHandler(async (req, res) => {
+      const parsed = lockScheduleSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Datos inválidos', details: parsed.error.flatten() });
+        return;
+      }
 
-    const now = new Date().toISOString();
-    const resInsert = db.run(
-      `INSERT INTO lock_schedules (
-        device_id, name, lock_time, unlock_time, days_of_week, timezone, safe_max_speed_kmh, enabled, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        req.deviceRow!.id,
-        parsed.data.name.trim(),
-        parsed.data.lockTime,
-        parsed.data.unlockTime ?? null,
-        JSON.stringify(parsed.data.daysOfWeek),
-        parsed.data.timezone || 'America/Bogota',
-        parsed.data.safeMaxSpeedKmh ?? 10,
-        parsed.data.enabled === false ? 0 : 1,
-        now,
-      ]
-    );
+      const now = new Date().toISOString();
+      const resInsert = await db.run(
+        `INSERT INTO lock_schedules (
+          device_id, name, lock_time, unlock_time, days_of_week, timezone, safe_max_speed_kmh, enabled, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          req.deviceRow!.id,
+          parsed.data.name.trim(),
+          parsed.data.lockTime,
+          parsed.data.unlockTime ?? null,
+          JSON.stringify(parsed.data.daysOfWeek),
+          parsed.data.timezone || 'America/Bogota',
+          parsed.data.safeMaxSpeedKmh ?? 10,
+          parsed.data.enabled === false ? 0 : 1,
+          now,
+        ]
+      );
 
-    const row = db.get<LockScheduleRow>('SELECT * FROM lock_schedules WHERE id = ?', [
-      resInsert.lastInsertId,
-    ])!;
-    res.status(201).json(toLockScheduleDTO(row));
-  });
+      const row = (await db.get<LockScheduleRow>('SELECT * FROM lock_schedules WHERE id = ?', [
+        resInsert.lastInsertId,
+      ]))!;
+      res.status(201).json(toLockScheduleDTO(row));
+    })
+  );
 
-  router.put('/:id/lock-schedules/:scheduleId', auth, access, (req, res) => {
-    const scheduleId = Number(req.params.scheduleId);
-    const existing = db.get<LockScheduleRow>(
-      'SELECT * FROM lock_schedules WHERE id = ? AND device_id = ?',
-      [scheduleId, req.deviceRow!.id]
-    );
-    if (!existing) {
-      res.status(404).json({ error: 'Horario de bloqueo no encontrado.' });
-      return;
-    }
+  router.put(
+    '/:id/lock-schedules/:scheduleId',
+    auth,
+    access,
+    asyncHandler(async (req, res) => {
+      const scheduleId = Number(req.params.scheduleId);
+      const existing = await db.get<LockScheduleRow>(
+        'SELECT * FROM lock_schedules WHERE id = ? AND device_id = ?',
+        [scheduleId, req.deviceRow!.id]
+      );
+      if (!existing) {
+        res.status(404).json({ error: 'Horario de bloqueo no encontrado.' });
+        return;
+      }
 
-    const parsed = lockScheduleSchema.partial().safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: 'Datos inválidos', details: parsed.error.flatten() });
-      return;
-    }
+      const parsed = lockScheduleSchema.partial().safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Datos inválidos', details: parsed.error.flatten() });
+        return;
+      }
 
-    db.run(
-      `UPDATE lock_schedules SET
-         name = ?, lock_time = ?, unlock_time = ?, days_of_week = ?,
-         timezone = ?, safe_max_speed_kmh = ?, enabled = ?
-       WHERE id = ?`,
-      [
-        parsed.data.name?.trim() ?? existing.name,
-        parsed.data.lockTime ?? existing.lock_time,
-        parsed.data.unlockTime !== undefined ? parsed.data.unlockTime : existing.unlock_time,
-        parsed.data.daysOfWeek ? JSON.stringify(parsed.data.daysOfWeek) : existing.days_of_week,
-        parsed.data.timezone ?? existing.timezone,
-        parsed.data.safeMaxSpeedKmh ?? existing.safe_max_speed_kmh,
-        parsed.data.enabled !== undefined ? (parsed.data.enabled ? 1 : 0) : existing.enabled,
+      await db.run(
+        `UPDATE lock_schedules SET
+           name = ?, lock_time = ?, unlock_time = ?, days_of_week = ?,
+           timezone = ?, safe_max_speed_kmh = ?, enabled = ?
+         WHERE id = ?`,
+        [
+          parsed.data.name?.trim() ?? existing.name,
+          parsed.data.lockTime ?? existing.lock_time,
+          parsed.data.unlockTime !== undefined ? parsed.data.unlockTime : existing.unlock_time,
+          parsed.data.daysOfWeek ? JSON.stringify(parsed.data.daysOfWeek) : existing.days_of_week,
+          parsed.data.timezone ?? existing.timezone,
+          parsed.data.safeMaxSpeedKmh ?? existing.safe_max_speed_kmh,
+          parsed.data.enabled !== undefined ? (parsed.data.enabled ? 1 : 0) : existing.enabled,
+          scheduleId,
+        ]
+      );
+
+      const updated = (await db.get<LockScheduleRow>('SELECT * FROM lock_schedules WHERE id = ?', [
         scheduleId,
-      ]
-    );
+      ]))!;
+      res.json(toLockScheduleDTO(updated));
+    })
+  );
 
-    const updated = db.get<LockScheduleRow>('SELECT * FROM lock_schedules WHERE id = ?', [scheduleId])!;
-    res.json(toLockScheduleDTO(updated));
-  });
-
-  router.delete('/:id/lock-schedules/:scheduleId', auth, access, (req, res) => {
-    const scheduleId = Number(req.params.scheduleId);
-    const existing = db.get<LockScheduleRow>(
-      'SELECT * FROM lock_schedules WHERE id = ? AND device_id = ?',
-      [scheduleId, req.deviceRow!.id]
-    );
-    if (!existing) {
-      res.status(404).json({ error: 'Horario de bloqueo no encontrado.' });
-      return;
-    }
-    db.run('DELETE FROM lock_schedules WHERE id = ?', [scheduleId]);
-    res.status(204).send();
-  });
+  router.delete(
+    '/:id/lock-schedules/:scheduleId',
+    auth,
+    access,
+    asyncHandler(async (req, res) => {
+      const scheduleId = Number(req.params.scheduleId);
+      const existing = await db.get<LockScheduleRow>(
+        'SELECT * FROM lock_schedules WHERE id = ? AND device_id = ?',
+        [scheduleId, req.deviceRow!.id]
+      );
+      if (!existing) {
+        res.status(404).json({ error: 'Horario de bloqueo no encontrado.' });
+        return;
+      }
+      await db.run('DELETE FROM lock_schedules WHERE id = ?', [scheduleId]);
+      res.status(204).send();
+    })
+  );
 
   // =========================================================================
   // REGLAS DE ALARMA POR DISPOSITIVO
   // =========================================================================
-  router.get('/:id/alarms', auth, access, (req, res) => {
-    const rows = db.all<AlarmRuleRow>(
-      `SELECT * FROM alarm_rules WHERE device_id = ? ORDER BY id ASC`,
-      [req.deviceRow!.id]
-    );
-    res.json(rows.map(toAlarmRuleDTO));
-  });
+  router.get(
+    '/:id/alarms',
+    auth,
+    access,
+    asyncHandler(async (req, res) => {
+      const rows = await db.all<AlarmRuleRow>(
+        `SELECT * FROM alarm_rules WHERE device_id = ? ORDER BY id ASC`,
+        [req.deviceRow!.id]
+      );
+      res.json(rows.map(toAlarmRuleDTO));
+    })
+  );
 
-  router.post('/:id/alarms', auth, access, (req, res) => {
-    const parsed = alarmRuleSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: 'Datos inválidos', details: parsed.error.flatten() });
-      return;
-    }
+  router.post(
+    '/:id/alarms',
+    auth,
+    access,
+    asyncHandler(async (req, res) => {
+      const parsed = alarmRuleSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Datos inválidos', details: parsed.error.flatten() });
+        return;
+      }
 
-    const now = new Date().toISOString();
-    const resInsert = db.run(
-      `INSERT INTO alarm_rules (device_id, type, enabled, threshold_value, notify_web, notify_push, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [
-        req.deviceRow!.id,
-        parsed.data.type,
-        parsed.data.enabled === false ? 0 : 1,
-        parsed.data.thresholdValue ?? null,
-        parsed.data.notifyWeb === false ? 0 : 1,
-        parsed.data.notifyPush === false ? 0 : 1,
-        now,
-      ]
-    );
+      const now = new Date().toISOString();
+      const resInsert = await db.run(
+        `INSERT INTO alarm_rules (device_id, type, enabled, threshold_value, notify_web, notify_push, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          req.deviceRow!.id,
+          parsed.data.type,
+          parsed.data.enabled === false ? 0 : 1,
+          parsed.data.thresholdValue ?? null,
+          parsed.data.notifyWeb === false ? 0 : 1,
+          parsed.data.notifyPush === false ? 0 : 1,
+          now,
+        ]
+      );
 
-    const row = db.get<AlarmRuleRow>('SELECT * FROM alarm_rules WHERE id = ?', [resInsert.lastInsertId])!;
-    res.status(201).json(toAlarmRuleDTO(row));
-  });
+      const row = (await db.get<AlarmRuleRow>('SELECT * FROM alarm_rules WHERE id = ?', [
+        resInsert.lastInsertId,
+      ]))!;
+      res.status(201).json(toAlarmRuleDTO(row));
+    })
+  );
 
-  router.put('/:id/alarms/:alarmId', auth, access, (req, res) => {
-    const alarmId = Number(req.params.alarmId);
-    const existing = db.get<AlarmRuleRow>(
-      'SELECT * FROM alarm_rules WHERE id = ? AND device_id = ?',
-      [alarmId, req.deviceRow!.id]
-    );
-    if (!existing) {
-      res.status(404).json({ error: 'Regla de alarma no encontrada.' });
-      return;
-    }
+  router.put(
+    '/:id/alarms/:alarmId',
+    auth,
+    access,
+    asyncHandler(async (req, res) => {
+      const alarmId = Number(req.params.alarmId);
+      const existing = await db.get<AlarmRuleRow>(
+        'SELECT * FROM alarm_rules WHERE id = ? AND device_id = ?',
+        [alarmId, req.deviceRow!.id]
+      );
+      if (!existing) {
+        res.status(404).json({ error: 'Regla de alarma no encontrada.' });
+        return;
+      }
 
-    const parsed = alarmRuleSchema.partial().safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: 'Datos inválidos', details: parsed.error.flatten() });
-      return;
-    }
+      const parsed = alarmRuleSchema.partial().safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Datos inválidos', details: parsed.error.flatten() });
+        return;
+      }
 
-    db.run(
-      `UPDATE alarm_rules SET enabled = ?, threshold_value = ?, notify_web = ?, notify_push = ? WHERE id = ?`,
-      [
-        parsed.data.enabled !== undefined ? (parsed.data.enabled ? 1 : 0) : existing.enabled,
-        parsed.data.thresholdValue !== undefined ? parsed.data.thresholdValue : existing.threshold_value,
-        parsed.data.notifyWeb !== undefined ? (parsed.data.notifyWeb ? 1 : 0) : existing.notify_web,
-        parsed.data.notifyPush !== undefined ? (parsed.data.notifyPush ? 1 : 0) : existing.notify_push,
-        alarmId,
-      ]
-    );
+      await db.run(
+        `UPDATE alarm_rules SET enabled = ?, threshold_value = ?, notify_web = ?, notify_push = ? WHERE id = ?`,
+        [
+          parsed.data.enabled !== undefined ? (parsed.data.enabled ? 1 : 0) : existing.enabled,
+          parsed.data.thresholdValue !== undefined ? parsed.data.thresholdValue : existing.threshold_value,
+          parsed.data.notifyWeb !== undefined ? (parsed.data.notifyWeb ? 1 : 0) : existing.notify_web,
+          parsed.data.notifyPush !== undefined ? (parsed.data.notifyPush ? 1 : 0) : existing.notify_push,
+          alarmId,
+        ]
+      );
 
-    const updated = db.get<AlarmRuleRow>('SELECT * FROM alarm_rules WHERE id = ?', [alarmId])!;
-    res.json(toAlarmRuleDTO(updated));
-  });
+      const updated = (await db.get<AlarmRuleRow>('SELECT * FROM alarm_rules WHERE id = ?', [alarmId]))!;
+      res.json(toAlarmRuleDTO(updated));
+    })
+  );
 
-  router.delete('/:id/alarms/:alarmId', auth, access, (req, res) => {
-    const alarmId = Number(req.params.alarmId);
-    const existing = db.get<AlarmRuleRow>(
-      'SELECT * FROM alarm_rules WHERE id = ? AND device_id = ?',
-      [alarmId, req.deviceRow!.id]
-    );
-    if (!existing) {
-      res.status(404).json({ error: 'Regla de alarma no encontrada.' });
-      return;
-    }
-    db.run('DELETE FROM alarm_rules WHERE id = ?', [alarmId]);
-    res.status(204).send();
-  });
+  router.delete(
+    '/:id/alarms/:alarmId',
+    auth,
+    access,
+    asyncHandler(async (req, res) => {
+      const alarmId = Number(req.params.alarmId);
+      const existing = await db.get<AlarmRuleRow>(
+        'SELECT * FROM alarm_rules WHERE id = ? AND device_id = ?',
+        [alarmId, req.deviceRow!.id]
+      );
+      if (!existing) {
+        res.status(404).json({ error: 'Regla de alarma no encontrada.' });
+        return;
+      }
+      await db.run('DELETE FROM alarm_rules WHERE id = ?', [alarmId]);
+      res.status(204).send();
+    })
+  );
 
   return router;
 }

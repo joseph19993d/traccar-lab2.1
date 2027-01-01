@@ -1370,13 +1370,19 @@ export const AdminPanel: React.FC<Props> = ({
                     <td style={{ minWidth: 195 }}>
                       <select
                         value={d.ownerId}
-                        onChange={(e) =>
-                          void handleAssign(d.id, Number(e.target.value), d.companyId)
-                        }
+                        onChange={(e) => {
+                          const nextOwnerId = Number(e.target.value);
+                          const nextOwner = users.find((u) => u.id === nextOwnerId);
+                          void handleAssign(
+                            d.id,
+                            nextOwnerId,
+                            nextOwner?.companyId ?? null
+                          );
+                        }}
                       >
                         {users.map((u) => (
                           <option key={u.id} value={u.id}>
-                            {u.name} ({u.role})
+                            {u.name} ({u.companyName ? u.companyName : 'Sin empresa'})
                           </option>
                         ))}
                       </select>

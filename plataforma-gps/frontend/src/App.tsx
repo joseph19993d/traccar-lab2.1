@@ -167,6 +167,7 @@ export const App: React.FC = () => {
   const [token, setToken] = useState<string | null>(() => getStoredToken());
   const [devices, setDevices] = useState<Device[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
+  const [adminUsers, setAdminUsers] = useState<User[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState<number | null>(null);
   const [wsOnline, setWsOnline] = useState(false);
@@ -185,6 +186,7 @@ export const App: React.FC = () => {
   const [eventDockSearch, setEventDockSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [companyFilter, setCompanyFilter] = useState<string>('');
+  const [ownerFilter, setOwnerFilter] = useState<string>('');
   const [hiddenDeviceIds, setHiddenDeviceIds] = useState<Set<number>>(new Set());
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
 
@@ -240,6 +242,7 @@ export const App: React.FC = () => {
   const [newDevImei, setNewDevImei] = useState('');
   const [newDevPlate, setNewDevPlate] = useState('');
   const [newDevCompanyId, setNewDevCompanyId] = useState('');
+  const [newDevOwnerId, setNewDevOwnerId] = useState('');
 
   const toastSeq = useRef(0);
   const topBarRef = useRef<HTMLDivElement>(null);
@@ -399,15 +402,17 @@ export const App: React.FC = () => {
       if (!getStoredToken()) return;
       try {
         const role = activeRole ?? user?.role;
-        const [devs, notifs, comps] = await Promise.all([
+        const [devs, notifs, comps, usersList] = await Promise.all([
           api.devices(),
           api.notifications(),
           role === 'admin' ? api.adminCompanies().catch(() => []) : Promise.resolve([]),
+          role === 'admin' ? api.adminUsers().catch(() => []) : Promise.resolve([]),
         ]);
         setDevices(devs);
         setNotifications(notifs);
         if (role === 'admin') {
           setCompanies(comps);
+          setAdminUsers(usersList);
           setClientBilling(null);
         } else {
           const billing = await api.billingMyStatus().catch(() => null);
@@ -548,6 +553,8 @@ export const App: React.FC = () => {
     setToken(null);
     setDevices([]);
     setCompanies([]);
+    setAdminUsers([]);
+    setOwnerFilter('');
     setNotifications([]);
     setClientBilling(null);
     setSelectedDeviceId(null);
@@ -571,8 +578,14 @@ export const App: React.FC = () => {
         plate: newDevPlate.trim() || undefined,
         vehicleType: iconMeta.vehicleType,
         iconKey: newDevIconKey,
+        ownerId:
+          user?.role === 'admin' && newDevOwnerId ? Number(newDevOwnerId) : undefined,
         companyId:
-          user?.role === 'admin' && newDevCompanyId ? Number(newDevCompanyId) : undefined,
+          user?.role === 'admin'
+            ? newDevCompanyId
+              ? Number(newDevCompanyId)
+              : null
+            : undefined,
         initialLat: 4.6533,
         initialLng: -74.0836,
       });
@@ -583,6 +596,7 @@ export const App: React.FC = () => {
       setNewDevImei('');
       setNewDevPlate('');
       setNewDevCompanyId('');
+      setNewDevOwnerId('');
       setNewDevIconKey('moto_urban');
       if (user?.role === 'admin') {
         void refreshAll('admin');
@@ -848,7 +862,9 @@ export const App: React.FC = () => {
   const filteredDevices = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return devices.filter((d) => {
-      if (companyFilter && String(d.companyId ?? '') !== companyFilter) return false;
+      if (companyFilter === 'none' && d.companyId !== null) return false;
+      if (companyFilter && companyFilter !== 'none' && String(d.companyId ?? '') !== companyFilter) return false;
+      if (ownerFilter && String(d.ownerId) !== ownerFilter) return false;
       const spd = d.lastPosition?.speedKmh ?? 0;
       if (statusFilter === 'active' && d.engineLocked) return false;
       if (statusFilter === 'moving' && (d.engineLocked || d.pendingLock || d.status !== 'online' || spd <= 0)) return false;
@@ -861,18 +877,22 @@ export const App: React.FC = () => {
         .filter(Boolean)
         .some((field) => String(field).toLowerCase().includes(q));
     });
-  }, [devices, searchQuery, statusFilter, companyFilter]);
+  }, [devices, searchQuery, statusFilter, companyFilter, ownerFilter]);
 
   const groupedDevices = useMemo(() => {
     const map = new Map<string, Device[]>();
     for (const d of filteredDevices) {
-      const key = d.companyName || 'Sin empresa / Personal';
+      const key =
+        d.companyName ||
+        (user?.role === 'admin' && d.ownerName
+          ? `Sin empresa · ${d.ownerName}`
+          : 'Sin empresa / Personal');
       const list = map.get(key);
       if (list) list.push(d);
       else map.set(key, [d]);
     }
     return Array.from(map.entries());
-  }, [filteredDevices]);
+  }, [filteredDevices, user?.role]);
 
   const visibleMapDevices = useMemo(() => {
     return filteredDevices.filter((d) => !hiddenDeviceIds.has(d.id));
@@ -1308,20 +1328,38 @@ export const App: React.FC = () => {
                   />
                 </div>
 
-                {user.role === 'admin' && companies.length > 0 && (
-                  <select
-                    className="pill-select"
-                    value={companyFilter}
-                    onChange={(e) => setCompanyFilter(e.target.value)}
-                    aria-label="Filtrar por empresa"
-                  >
-                    <option value="">Todas las empresas</option>
-                    {companies.map((c) => (
-                      <option key={c.id} value={String(c.id)}>
-                        {c.name} ({c.vehicleCount ?? 0}/{c.maxVehicles})
-                      </option>
-                    ))}
-                  </select>
+                {user.role === 'admin' && (
+                  <>
+                    <select
+                      className="pill-select"
+                      value={companyFilter}
+                      onChange={(e) => setCompanyFilter(e.target.value)}
+                      aria-label="Filtrar por empresa"
+                    >
+                      <option value="">Todas las empresas</option>
+                      <option value="none">Sin empresa / Particulares</option>
+                      {companies.map((c) => (
+                        <option key={c.id} value={String(c.id)}>
+                          {c.name} ({c.vehicleCount ?? 0}/{c.maxVehicles})
+                        </option>
+                      ))}
+                    </select>
+                    {adminUsers.length > 0 && (
+                      <select
+                        className="pill-select"
+                        value={ownerFilter}
+                        onChange={(e) => setOwnerFilter(e.target.value)}
+                        aria-label="Filtrar por cliente o dueño"
+                      >
+                        <option value="">Todos los clientes / dueños</option>
+                        {adminUsers.map((u) => (
+                          <option key={u.id} value={String(u.id)}>
+                            {u.name} {u.companyName ? `(${u.companyName})` : '(Sin empresa)'}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </>
                 )}
 
                 <div className="filter-pills">
@@ -2560,21 +2598,44 @@ export const App: React.FC = () => {
                       onChange={(e) => setNewDevPlate(e.target.value)}
                     />
                   </div>
-                  {user.role === 'admin' && companies.length > 0 && (
-                    <div>
-                      <label className="field-label">Empresa asignada (opcional)</label>
-                      <select
-                        value={newDevCompanyId}
-                        onChange={(e) => setNewDevCompanyId(e.target.value)}
-                      >
-                        <option value="">Sin empresa</option>
-                        {companies.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name} ({c.vehicleCount ?? 0}/{c.maxVehicles})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                  {user.role === 'admin' && (
+                    <>
+                      <div>
+                        <label className="field-label">Cliente / Dueño asignado</label>
+                        <select
+                          value={newDevOwnerId}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setNewDevOwnerId(val);
+                            if (val) {
+                              const picked = adminUsers.find((u) => String(u.id) === val);
+                              setNewDevCompanyId(picked?.companyId ? String(picked.companyId) : '');
+                            }
+                          }}
+                        >
+                          <option value="">Mi cuenta (Administrador)</option>
+                          {adminUsers.map((u) => (
+                            <option key={u.id} value={String(u.id)}>
+                              {u.name} — {u.companyName ? u.companyName : 'Sin empresa (Particular)'}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="field-label">Empresa asignada (opcional)</label>
+                        <select
+                          value={newDevCompanyId}
+                          onChange={(e) => setNewDevCompanyId(e.target.value)}
+                        >
+                          <option value="">Sin empresa (Particular)</option>
+                          {companies.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name} ({c.vehicleCount ?? 0}/{c.maxVehicles})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </>
                   )}
                   <div>
                     <label className="field-label">Tipo de vehículo (motos, adventure, scooter, carros)</label>

@@ -75,7 +75,7 @@ export const SettingsPanel: React.FC<Props> = ({
 
   const handleReset = () => {
     onChangeSettings({ ...DEFAULT_SETTINGS });
-    onFeedback('Preferencias restauradas (mapa Calles OSM por defecto)', 'info');
+    onFeedback('Preferencias restauradas (Google Híbrido por defecto)', 'info');
   };
 
   return (

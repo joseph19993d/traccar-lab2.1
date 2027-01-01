@@ -26,14 +26,13 @@ export interface MapLayerConfig {
 export const MAP_LAYERS: Record<MapLayerKey, MapLayerConfig> = {
   osm: {
     key: 'osm',
-    label: 'Calles (OSM · Por defecto)',
+    label: 'Calles (OSM)',
     shortLabel: 'Calles',
     provider: 'OpenStreetMap',
     description: 'Mapa estándar abierto, rápido y sin API Key.',
     url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     attribution: '&copy; OpenStreetMap contributors',
     maxZoom: 19,
-    isDefault: true,
   },
   osm_dark: {
     key: 'osm_dark',
@@ -70,7 +69,7 @@ export const MAP_LAYERS: Record<MapLayerKey, MapLayerConfig> = {
   },
   google_hybrid: {
     key: 'google_hybrid',
-    label: 'Google Híbrido',
+    label: 'Google Híbrido (Por defecto)',
     shortLabel: 'G. Híbrido',
     provider: 'Google Maps',
     description: 'Satélite con nombres de calles y barrios.',
@@ -78,6 +77,7 @@ export const MAP_LAYERS: Record<MapLayerKey, MapLayerConfig> = {
     attribution: '&copy; Google Maps',
     subdomains: ['0', '1', '2', '3'],
     maxZoom: 20,
+    isDefault: true,
   },
   google_terrain: {
     key: 'google_terrain',
@@ -136,10 +136,10 @@ export interface AppSettings {
   confirmBeforeLock: boolean;
 }
 
-export const SETTINGS_STORAGE_KEY = 'mototrack_settings_v1';
+export const SETTINGS_STORAGE_KEY = 'mototrack_settings_v2';
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  mapLayer: 'osm',
+  mapLayer: 'google_hybrid',
   showLabelsOnMap: true,
   showGeofences: true,
   autoFollowSelected: true,

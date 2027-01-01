@@ -5,7 +5,7 @@ import { Crosshair } from 'lucide-react';
 import { MAP_LAYERS, MAP_LAYER_LIST, MapLayerKey, formatSpeed } from '../mapLayers';
 import { Device, RoutePoint } from '../types';
 
-const QUICK_LAYERS: MapLayerKey[] = ['osm', 'osm_dark', 'google_streets', 'google_satellite'];
+const QUICK_LAYERS: MapLayerKey[] = ['google_hybrid', 'google_streets', 'osm', 'osm_dark'];
 
 function escapeHtml(text: string): string {
   return text
@@ -47,7 +47,7 @@ export const MapView: React.FC<Props> = ({
   const tileRef = useRef<L.TileLayer | null>(null);
   const markersRef = useRef<Map<number, L.Marker>>(new Map());
   const overlayGroupRef = useRef<L.LayerGroup | null>(null);
-  const [localLayer, setLocalLayer] = useState<MapLayerKey>('osm');
+  const [localLayer, setLocalLayer] = useState<MapLayerKey>('google_hybrid');
   const didFitInitial = useRef(false);
 
   const activeLayer: MapLayerKey = mapLayer && mapLayer in MAP_LAYERS ? mapLayer : localLayer;

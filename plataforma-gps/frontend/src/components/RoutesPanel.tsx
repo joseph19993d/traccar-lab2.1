@@ -1,15 +1,25 @@
 import React, { useEffect, useState } from 'react';
 import { Download, Map, Route } from 'lucide-react';
 import { api } from '../api';
+import { MapLayerKey } from '../mapLayers';
 import { Device, RouteResponse } from '../types';
 import { MapView } from './MapView';
 
 interface Props {
   devices: Device[];
+  mapLayer?: MapLayerKey;
+  onChangeMapLayer?: (layer: MapLayerKey) => void;
+  speedUnit?: 'kmh' | 'mph';
   onFeedback: (msg: string, severity?: 'info' | 'warning' | 'critical') => void;
 }
 
-export const RoutesPanel: React.FC<Props> = ({ devices, onFeedback }) => {
+export const RoutesPanel: React.FC<Props> = ({
+  devices,
+  mapLayer,
+  onChangeMapLayer,
+  speedUnit,
+  onFeedback,
+}) => {
   const [deviceId, setDeviceId] = useState<number>(devices[0]?.id || 0);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -131,6 +141,9 @@ export const RoutesPanel: React.FC<Props> = ({ devices, onFeedback }) => {
               devices={selectedDevice ? [selectedDevice] : []}
               selectedDeviceId={deviceId}
               routePoints={routeData.positions}
+              mapLayer={mapLayer}
+              onChangeMapLayer={onChangeMapLayer}
+              speedUnit={speedUnit}
               onSelectDevice={() => {}}
             />
           </div>

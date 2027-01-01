@@ -2,39 +2,10 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Crosshair } from 'lucide-react';
+import { MAP_LAYERS, MAP_LAYER_LIST, MapLayerKey, formatSpeed } from '../mapLayers';
 import { Device, RoutePoint } from '../types';
 
-type BaseLayerKey = 'dark' | 'osm' | 'satellite' | 'topo';
-
-const TILE_LAYERS: Record<
-  BaseLayerKey,
-  { url: string; label: string; attribution: string; maxZoom?: number }
-> = {
-  dark: {
-    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    label: 'Oscuro',
-    attribution: '&copy; OpenStreetMap contributors',
-    maxZoom: 19,
-  },
-  osm: {
-    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    label: 'Calles',
-    attribution: '&copy; OpenStreetMap contributors',
-    maxZoom: 19,
-  },
-  satellite: {
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    label: 'Satélite',
-    attribution: '&copy; Esri',
-    maxZoom: 19,
-  },
-  topo: {
-    url: 'https://tile.opentopomap.org/{z}/{x}/{y}.png',
-    label: 'Relieve',
-    attribution: '&copy; OpenTopoMap (CC-BY-SA)',
-    maxZoom: 17,
-  },
-};
+const QUICK_LAYERS: MapLayerKey[] = ['osm', 'osm_dark', 'google_streets', 'google_satellite'];
 
 function escapeHtml(text: string): string {
   return text
@@ -48,7 +19,12 @@ interface Props {
   devices: Device[];
   selectedDeviceId: number | null;
   routePoints?: RoutePoint[];
-  theme?: 'dark' | 'light';
+  mapLayer?: MapLayerKey;
+  onChangeMapLayer?: (layer: MapLayerKey) => void;
+  showLabels?: boolean;
+  showGeofences?: boolean;
+  autoFollow?: boolean;
+  speedUnit?: 'kmh' | 'mph';
   onSelectDevice: (id: number) => void;
   onQuickToggleLock?: (device: Device) => void;
 }
@@ -57,7 +33,12 @@ export const MapView: React.FC<Props> = ({
   devices,
   selectedDeviceId,
   routePoints,
-  theme = 'dark',
+  mapLayer,
+  onChangeMapLayer,
+  showLabels = true,
+  showGeofences = true,
+  autoFollow = true,
+  speedUnit = 'kmh',
   onSelectDevice,
   onQuickToggleLock,
 }) => {
@@ -66,16 +47,19 @@ export const MapView: React.FC<Props> = ({
   const tileRef = useRef<L.TileLayer | null>(null);
   const markersRef = useRef<Map<number, L.Marker>>(new Map());
   const overlayGroupRef = useRef<L.LayerGroup | null>(null);
-  const [layerKey, setLayerKey] = useState<BaseLayerKey>(theme === 'light' ? 'osm' : 'dark');
+  const [localLayer, setLocalLayer] = useState<MapLayerKey>('osm');
   const didFitInitial = useRef(false);
 
-  // Sincronizar capa Oscuro / Calles con el tema global sin pisar Satélite o Relieve
-  useEffect(() => {
-    setLayerKey((prev) => {
-      if (prev === 'satellite' || prev === 'topo') return prev;
-      return theme === 'light' ? 'osm' : 'dark';
-    });
-  }, [theme]);
+  const activeLayer: MapLayerKey = mapLayer && mapLayer in MAP_LAYERS ? mapLayer : localLayer;
+  const activeConfig = MAP_LAYERS[activeLayer];
+
+  const handleSelectLayer = (next: MapLayerKey) => {
+    if (onChangeMapLayer) {
+      onChangeMapLayer(next);
+    } else {
+      setLocalLayer(next);
+    }
+  };
 
   // Inicializar mapa Leaflet una sola vez
   useEffect(() => {
@@ -85,11 +69,13 @@ export const MapView: React.FC<Props> = ({
       zoom: 12,
       zoomControl: true,
     });
-    const layer = TILE_LAYERS[layerKey];
-    tileRef.current = L.tileLayer(layer.url, {
-      attribution: layer.attribution,
-      maxZoom: layer.maxZoom ?? 19,
-    }).addTo(map);
+    const cfg = MAP_LAYERS[activeLayer];
+    const opts: L.TileLayerOptions = {
+      attribution: cfg.attribution,
+      maxZoom: cfg.maxZoom ?? 19,
+    };
+    if (cfg.subdomains) opts.subdomains = cfg.subdomains;
+    tileRef.current = L.tileLayer(cfg.url, opts).addTo(map);
     overlayGroupRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
 
@@ -102,20 +88,22 @@ export const MapView: React.FC<Props> = ({
     };
   }, []);
 
-  // Cambiar capa de mapa 100% libre (OSM Oscuro CSS / OSM Calles / Esri Satélite / OpenTopoMap)
+  // Cambiar capa de mapa (OSM por defecto / OSM Oscuro / Google / Esri / OpenTopoMap)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     if (tileRef.current) {
       map.removeLayer(tileRef.current);
     }
-    const cfg = TILE_LAYERS[layerKey];
-    tileRef.current = L.tileLayer(cfg.url, {
+    const cfg = MAP_LAYERS[activeLayer];
+    const opts: L.TileLayerOptions = {
       attribution: cfg.attribution,
       maxZoom: cfg.maxZoom ?? 19,
-    }).addTo(map);
+    };
+    if (cfg.subdomains) opts.subdomains = cfg.subdomains;
+    tileRef.current = L.tileLayer(cfg.url, opts).addTo(map);
     tileRef.current.bringToBack();
-  }, [layerKey]);
+  }, [activeLayer]);
 
   const handleFitFleet = useCallback(() => {
     const map = mapRef.current;
@@ -131,7 +119,7 @@ export const MapView: React.FC<Props> = ({
     }
   }, [devices]);
 
-  // Actualizar marcadores 2027 en tiempo real con placa visible
+  // Actualizar marcadores 2027 en tiempo real con placa visible opcional
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -170,10 +158,10 @@ export const MapView: React.FC<Props> = ({
                 <path d="M9 11 7.5 8H5"/>
               </svg>
             </div>
-            <span class="mt-pin-label">${label}</span>
+            ${showLabels ? `<span class="mt-pin-label">${label}</span>` : ''}
           </div>
         `,
-        iconSize: [96, 56],
+        iconSize: [96, showLabels ? 56 : 38],
         iconAnchor: [48, 20],
       });
 
@@ -184,13 +172,13 @@ export const MapView: React.FC<Props> = ({
         : 'ACTIVO';
 
       const popupHtml = `
-        <div style="min-width:200px;color:#0f172a;font-family:system-ui,sans-serif;line-height:1.45">
+        <div style="min-width:205px;color:#0f172a;font-family:system-ui,sans-serif;line-height:1.45">
           <div style="font-weight:700;font-size:0.95rem">${escapeHtml(dev.name)} ${
             dev.plate ? `<span style="color:#2563eb">(${escapeHtml(dev.plate)})</span>` : ''
           }</div>
           ${dev.companyName ? `<div style="font-size:0.75rem;color:#7e22ce;font-weight:600">${escapeHtml(dev.companyName)}</div>` : ''}
           <div style="font-size:0.8rem;margin-top:4px;color:#334155">
-            Velocidad: <b>${speedKmh} km/h</b> · Batería: <b>${battery}%</b><br/>
+            Velocidad: <b>${formatSpeed(speedKmh, speedUnit)}</b> · Batería: <b>${battery}%</b><br/>
             Ignición: <b>${ignition ? 'ENCENDIDA' : 'APAGADA'}</b> · Motor:
             <b style="color:${dev.engineLocked ? '#dc2626' : dev.pendingLock ? '#d97706' : '#059669'}">${statusText}</b>
           </div>
@@ -226,7 +214,7 @@ export const MapView: React.FC<Props> = ({
         map.fitBounds(L.latLngBounds(coordsForBounds), { padding: [55, 55] });
       }
     }
-  }, [devices, selectedDeviceId, onSelectDevice, onQuickToggleLock]);
+  }, [devices, selectedDeviceId, showLabels, speedUnit, onSelectDevice, onQuickToggleLock]);
 
   // Centrar al seleccionar dispositivo + dibujar geocerca y ruta histórica
   useEffect(() => {
@@ -236,7 +224,7 @@ export const MapView: React.FC<Props> = ({
     group.clearLayers();
 
     const selected = devices.find((d) => d.id === selectedDeviceId);
-    if (selected?.geofence) {
+    if (showGeofences && selected?.geofence) {
       L.circle([selected.geofence.lat, selected.geofence.lng], {
         radius: selected.geofence.radiusMeters,
         color: '#3b82f6',
@@ -257,24 +245,39 @@ export const MapView: React.FC<Props> = ({
         .bindTooltip('Fin de ruta')
         .addTo(group);
       map.fitBounds(line.getBounds(), { padding: [45, 45] });
-    } else if (selected?.lastPosition) {
+    } else if (autoFollow && selected?.lastPosition) {
       map.panTo([selected.lastPosition.lat, selected.lastPosition.lng], { animate: true });
     }
-  }, [selectedDeviceId, routePoints, devices.length]);
+  }, [selectedDeviceId, routePoints, showGeofences, autoFollow, devices.length]);
 
   return (
-    <div className={`map-container-wrap ${layerKey === 'dark' ? 'map-dark-tiles' : ''}`}>
+    <div className={`map-container-wrap ${activeConfig.darkFilter ? 'map-dark-tiles' : ''}`}>
       <div className="map-layer-switcher">
-        {(Object.keys(TILE_LAYERS) as BaseLayerKey[]).map((key) => (
+        {QUICK_LAYERS.map((key) => (
           <button
             key={key}
             type="button"
-            className={`btn btn-sm ${layerKey === key ? 'btn-primary' : 'btn-outline'}`}
-            onClick={() => setLayerKey(key)}
+            className={`btn btn-sm ${activeLayer === key ? 'btn-primary' : 'btn-outline'}`}
+            onClick={() => handleSelectLayer(key)}
           >
-            {TILE_LAYERS[key].label}
+            {MAP_LAYERS[key].shortLabel}
           </button>
         ))}
+
+        <select
+          className="map-select"
+          value={activeLayer}
+          onChange={(e) => handleSelectLayer(e.target.value as MapLayerKey)}
+          aria-label="Seleccionar proveedor de mapa"
+          title="Cambiar entre todos los tipos de mapa (OSM, Google, Esri, Relieve)"
+        >
+          {MAP_LAYER_LIST.map((layer) => (
+            <option key={layer.key} value={layer.key}>
+              {layer.label}
+            </option>
+          ))}
+        </select>
+
         <button
           type="button"
           className="btn btn-outline btn-sm"

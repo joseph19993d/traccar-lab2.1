@@ -16,6 +16,7 @@ import {
   Power,
   Route,
   Search,
+  Settings,
   ShieldCheck,
   SlidersHorizontal,
   Sun,
@@ -39,10 +40,19 @@ import { LoginPage } from './components/LoginPage';
 import { MapView } from './components/MapView';
 import { ProfilePanel } from './components/ProfilePanel';
 import { RoutesPanel } from './components/RoutesPanel';
+import { SettingsPanel } from './components/SettingsPanel';
 import { TestSandboxPanel } from './components/TestSandboxPanel';
+import {
+  AppSettings,
+  MapLayerKey,
+  formatSpeed,
+  loadSettings,
+  playAlertBeep,
+  saveSettings,
+} from './mapLayers';
 import { AppNotification, Company, Device, User } from './types';
 
-type TabKey = 'map' | 'routes' | 'schedules' | 'alarms' | 'admin' | 'test' | 'profile';
+type TabKey = 'map' | 'routes' | 'schedules' | 'alarms' | 'admin' | 'test' | 'settings' | 'profile';
 type StatusFilter = 'all' | 'active' | 'locked';
 type ThemeMode = 'dark' | 'light';
 
@@ -58,6 +68,13 @@ export const App: React.FC = () => {
   const [theme, setTheme] = useState<ThemeMode>(() =>
     localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'
   );
+  const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const settingsRef = useRef<AppSettings>(settings);
+  useEffect(() => {
+    settingsRef.current = settings;
+    saveSettings(settings);
+  }, [settings]);
+
   const [user, setUser] = useState<User | null>(() => getStoredUser());
   const [token, setToken] = useState<string | null>(() => getStoredToken());
   const [tab, setTab] = useState<TabKey>('map');
@@ -91,6 +108,7 @@ export const App: React.FC = () => {
 
   const pushToast = useCallback(
     (message: string, severity: 'info' | 'warning' | 'critical' = 'info') => {
+      if (!settingsRef.current.showToasts && severity !== 'critical') return;
       const id = ++toastSeq.current;
       setToasts((prev) => [{ id, message, severity }, ...prev].slice(0, 4));
       setTimeout(() => {
@@ -161,6 +179,9 @@ export const App: React.FC = () => {
         } else if (msg.event === 'notification_new') {
           const n = msg.data as AppNotification;
           setNotifications((prev) => [n, ...prev]);
+          if (n.severity === 'critical' && settingsRef.current.soundAlerts) {
+            playAlertBeep();
+          }
           pushToast(`${n.title}: ${n.message}`, n.severity);
         }
       } catch {
@@ -213,6 +234,13 @@ export const App: React.FC = () => {
   };
 
   const handleQuickLockToggle = async (d: Device) => {
+    if (
+      !d.engineLocked &&
+      settingsRef.current.confirmBeforeLock &&
+      !confirm(`¿Seguro que deseas bloquear el motor de "${d.name}"${d.plate ? ` (${d.plate})` : ''}?`)
+    ) {
+      return;
+    }
     setBusyDeviceId(d.id);
     try {
       const res = d.engineLocked
@@ -231,6 +259,13 @@ export const App: React.FC = () => {
   };
 
   const handleQuickIgnition = async (d: Device, action: 'start' | 'stop') => {
+    if (
+      action === 'stop' &&
+      settingsRef.current.confirmBeforeLock &&
+      !confirm(`¿Seguro que deseas apagar y bloquear "${d.name}"${d.plate ? ` (${d.plate})` : ''}?`)
+    ) {
+      return;
+    }
     setBusyDeviceId(d.id);
     try {
       const res = await api.ignitionDevice(d.id, action, false);
@@ -349,6 +384,13 @@ export const App: React.FC = () => {
           </button>
           <button
             type="button"
+            className={`nav-item ${tab === 'settings' ? 'active' : ''}`}
+            onClick={() => setTab('settings')}
+          >
+            <span className="nav-item-left"><Settings size={17} /> Configuración</span>
+          </button>
+          <button
+            type="button"
             className={`nav-item ${tab === 'profile' ? 'active' : ''}`}
             onClick={() => setTab('profile')}
           >
@@ -388,6 +430,7 @@ export const App: React.FC = () => {
               {tab === 'alarms' && 'Alarmas y Centro de Notificaciones'}
               {tab === 'admin' && 'Panel Administrador — Empresas y Flota'}
               {tab === 'test' && 'Sandbox de Pruebas API y Simulador'}
+              {tab === 'settings' && 'Configuración de Mapas, Alertas y Sistema'}
               {tab === 'profile' && 'Configuración de Mi Perfil'}
             </strong>
             <span className="badge badge-company">
@@ -568,7 +611,9 @@ export const App: React.FC = () => {
                         ) : d.pendingLock ? (
                           <span className="badge badge-amber">ESPERANDO</span>
                         ) : (
-                          <span className="badge badge-green">{pos?.speedKmh || 0} km/h</span>
+                          <span className="badge badge-green">
+                            {formatSpeed(pos?.speedKmh || 0, settings.speedUnit)}
+                          </span>
                         )}
                       </div>
 
@@ -643,7 +688,14 @@ export const App: React.FC = () => {
               <MapView
                 devices={filteredDevices}
                 selectedDeviceId={selectedDeviceId}
-                theme={theme}
+                mapLayer={settings.mapLayer}
+                onChangeMapLayer={(next: MapLayerKey) =>
+                  setSettings((prev) => ({ ...prev, mapLayer: next }))
+                }
+                showLabels={settings.showLabelsOnMap}
+                showGeofences={settings.showGeofences}
+                autoFollow={settings.autoFollowSelected}
+                speedUnit={settings.speedUnit}
                 onSelectDevice={(id) => {
                   setSelectedDeviceId(id);
                   setDrawerOpen(true);
@@ -675,7 +727,10 @@ export const App: React.FC = () => {
                   {selectedDevice.lastPosition && (
                     <div className="hud-telemetry">
                       <span className="flex-row" style={{ gap: 4 }}>
-                        <Gauge size={14} /> <strong>{selectedDevice.lastPosition.speedKmh} km/h</strong>
+                        <Gauge size={14} />{' '}
+                        <strong>
+                          {formatSpeed(selectedDevice.lastPosition.speedKmh, settings.speedUnit)}
+                        </strong>
                       </span>
                       <span className="flex-row" style={{ gap: 4 }}>
                         <Battery size={14} /> <strong>{selectedDevice.lastPosition.battery}%</strong>
@@ -754,7 +809,17 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {tab === 'routes' && <RoutesPanel devices={devices} onFeedback={pushToast} />}
+        {tab === 'routes' && (
+          <RoutesPanel
+            devices={devices}
+            mapLayer={settings.mapLayer}
+            onChangeMapLayer={(next: MapLayerKey) =>
+              setSettings((prev) => ({ ...prev, mapLayer: next }))
+            }
+            speedUnit={settings.speedUnit}
+            onFeedback={pushToast}
+          />
+        )}
         {tab === 'schedules' && <LockSchedulePanel devices={devices} onFeedback={pushToast} />}
         {tab === 'alarms' && (
           <AlarmsPanel
@@ -775,6 +840,17 @@ export const App: React.FC = () => {
           <TestSandboxPanel
             devices={devices}
             onRefreshAll={() => void refreshAll()}
+            onFeedback={pushToast}
+          />
+        )}
+        {tab === 'settings' && (
+          <SettingsPanel
+            user={user}
+            theme={theme}
+            settings={settings}
+            onChangeTheme={setTheme}
+            onChangeSettings={setSettings}
+            onUserUpdated={setUser}
             onFeedback={pushToast}
           />
         )}

@@ -45,8 +45,23 @@ server {
         proxy_read_timeout 86400s;
     }
 
+    # Assets compilados con hash único (caché inmutable larga)
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+
+    # index.html sin caché para que cada auto-deploy se refleje de inmediato
+    location = /index.html {
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+        add_header Pragma "no-cache" always;
+    }
+
     # Rutas SPA React
     location / {
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+        add_header Pragma "no-cache" always;
         try_files $uri $uri/ /index.html;
     }
 }

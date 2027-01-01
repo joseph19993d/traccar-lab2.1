@@ -30,6 +30,9 @@ export const env = {
   TRACCAR_TOKEN: process.env.TRACCAR_TOKEN || '',
   TRACCAR_EMAIL: process.env.TRACCAR_EMAIL || '',
   TRACCAR_PASSWORD: process.env.TRACCAR_PASSWORD || '',
+  TRACCAR_WEBHOOK_SECRET: (process.env.TRACCAR_WEBHOOK_SECRET || '').trim(),
+  TRACCAR_SYNC_ENABLED: String(process.env.TRACCAR_SYNC_ENABLED || 'true').toLowerCase() !== 'false',
+  TRACCAR_SYNC_INTERVAL_MS: Number(process.env.TRACCAR_SYNC_INTERVAL_MS || 15000),
 
   SIMULATOR_AUTO_START: String(process.env.SIMULATOR_AUTO_START || 'false').toLowerCase() === 'true',
   SIMULATOR_INTERVAL_MS: Number(process.env.SIMULATOR_INTERVAL_MS || 5000),

@@ -7,6 +7,29 @@ export interface CommandDispatchResult {
   mode: 'simulator' | 'traccar_live';
 }
 
+export interface TraccarDeviceDTO {
+  id: number;
+  name: string;
+  uniqueId: string;
+  status?: string;
+  positionId?: number | null;
+  lastUpdate?: string | null;
+}
+
+export interface TraccarPositionDTO {
+  id?: number;
+  deviceId: number;
+  latitude: number;
+  longitude: number;
+  altitude?: number;
+  speed?: number; // nudos (knots) en la API oficial de Traccar
+  course?: number;
+  deviceTime?: string;
+  fixTime?: string;
+  address?: string | null;
+  attributes?: Record<string, unknown>;
+}
+
 /**
  * Cliente HTTP hacia la API REST real de Traccar (puerto 8082).
  * Soporta tres modos configurables vía TRACCAR_MODE:
@@ -26,6 +49,10 @@ export class TraccarClient {
     return null;
   }
 
+  hasCredentials(): boolean {
+    return this.getAuthHeader() !== null;
+  }
+
   async checkHealth(): Promise<{ reachable: boolean; mode: string; url: string; status?: number }> {
     if (env.TRACCAR_MODE === 'simulator') {
       return { reachable: true, mode: 'simulator', url: env.TRACCAR_URL };
@@ -38,6 +65,52 @@ export class TraccarClient {
       return { reachable: res.ok, mode: env.TRACCAR_MODE, url: env.TRACCAR_URL, status: res.status };
     } catch {
       return { reachable: false, mode: env.TRACCAR_MODE, url: env.TRACCAR_URL };
+    }
+  }
+
+  async fetchDevices(): Promise<TraccarDeviceDTO[]> {
+    const authHeader = this.getAuthHeader();
+    if (!authHeader) {
+      throw new Error('Faltan credenciales de Traccar (TRACCAR_TOKEN o TRACCAR_EMAIL/TRACCAR_PASSWORD).');
+    }
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const res = await fetch(`${env.TRACCAR_URL}/api/devices`, {
+        headers: { Authorization: authHeader, Accept: 'application/json' },
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        throw new Error(`Traccar GET /api/devices HTTP ${res.status}: ${text || res.statusText}`);
+      }
+      const data = await res.json();
+      return Array.isArray(data) ? (data as TraccarDeviceDTO[]) : [];
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  async fetchLatestPositions(): Promise<TraccarPositionDTO[]> {
+    const authHeader = this.getAuthHeader();
+    if (!authHeader) {
+      throw new Error('Faltan credenciales de Traccar (TRACCAR_TOKEN o TRACCAR_EMAIL/TRACCAR_PASSWORD).');
+    }
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const res = await fetch(`${env.TRACCAR_URL}/api/positions`, {
+        headers: { Authorization: authHeader, Accept: 'application/json' },
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        throw new Error(`Traccar GET /api/positions HTTP ${res.status}: ${text || res.statusText}`);
+      }
+      const data = await res.json();
+      return Array.isArray(data) ? (data as TraccarPositionDTO[]) : [];
+    } finally {
+      clearTimeout(timeout);
     }
   }
 

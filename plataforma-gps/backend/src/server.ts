@@ -19,6 +19,11 @@ async function main() {
     ctx.simulator.start(env.SIMULATOR_INTERVAL_MS);
   }
 
+  // Sincronización automática periódica con Traccar real (modo hybrid/live)
+  if (env.TRACCAR_SYNC_ENABLED && env.TRACCAR_MODE !== 'simulator') {
+    ctx.traccarSync.start(env.TRACCAR_SYNC_INTERVAL_MS);
+  }
+
   server.listen(env.PORT, () => {
     console.log(`========================================================`);
     console.log(`  MotoTrack GPS Backend corriendo en puerto ${env.PORT}`);
@@ -33,6 +38,7 @@ async function main() {
   const shutdown = () => {
     console.log('Deteniendo MotoTrack GPS Backend...');
     ctx.simulator.stop();
+    ctx.traccarSync.stop();
     ctx.lockScheduler.stop();
     ctx.wsHub.close();
     server.close(() => {

@@ -11,11 +11,13 @@ import { createAuthRouter } from './routes/auth.routes';
 import { createDevicesRouter } from './routes/devices.routes';
 import { createNotificationsRouter } from './routes/notifications.routes';
 import { createTestRouter } from './routes/test.routes';
+import { createWebhooksRouter } from './routes/webhooks.routes';
 import { AlarmEngine } from './services/alarmEngine';
 import { GeocoderService } from './services/geocoderService';
 import { GpsSimulator, PositionService } from './services/gpsSimulator';
 import { LockScheduler } from './services/lockScheduler';
 import { TraccarClient } from './services/traccarClient';
+import { TraccarSyncService } from './services/traccarSyncService';
 import { WsHub } from './services/wsHub';
 import { buildOpenApiSpec } from './swagger/openapi';
 import { asyncHandler } from './utils/asyncHandler';
@@ -30,16 +32,18 @@ export interface AppContext {
   positionService: PositionService;
   lockScheduler: LockScheduler;
   simulator: GpsSimulator;
+  traccarSync: TraccarSyncService;
 }
 
 /**
  * Crea la aplicación Express completa con todas sus dependencias inyectadas.
- * Permite inicializar fácilmente tanto en producción (archivo SQLite) como en tests (:memory:).
+ * Permite inicializar fácilmente tanto en producción (archivo SQLite / PostgreSQL) como en tests (:memory:).
  */
 export async function createApp(options?: {
   dbPath?: string;
   databaseUrl?: string;
   skipSeed?: boolean;
+  webhookSecret?: string;
 }): Promise<AppContext> {
   const db = new AppDatabase();
   if (options?.dbPath === ':memory:') {
@@ -62,6 +66,7 @@ export async function createApp(options?: {
   const positionService = new PositionService(db, geocoder, alarmEngine, wsHub);
   const lockScheduler = new LockScheduler(db, traccarClient, alarmEngine, wsHub);
   const simulator = new GpsSimulator(db, positionService);
+  const traccarSync = new TraccarSyncService(db, traccarClient, positionService, alarmEngine);
 
   const app = express();
   app.set('trust proxy', 1);
@@ -104,6 +109,14 @@ export async function createApp(options?: {
         timestamp: new Date().toISOString(),
         databaseEngine: db.getEngine(),
         traccar,
+        traccarSync: {
+          running: traccarSync.isRunning(),
+          webhookProtected: Boolean(
+            options?.webhookSecret !== undefined
+              ? options.webhookSecret
+              : env.TRACCAR_WEBHOOK_SECRET
+          ),
+        },
         simulatorRunning: simulator.isRunning(),
         wsClients: wsHub.getConnectedCount(),
         stats: { usersCount, devicesCount },
@@ -113,9 +126,10 @@ export async function createApp(options?: {
 
   // Rutas REST API v1
   app.use('/api/v1/auth', createAuthRouter(db));
-  app.use('/api/v1/admin', createAdminRouter(db));
+  app.use('/api/v1/admin', createAdminRouter(db, traccarSync));
   app.use('/api/v1/devices', createDevicesRouter(db, traccarClient, geocoder, alarmEngine, wsHub));
   app.use('/api/v1/notifications', createNotificationsRouter(db));
+  app.use('/api/v1/webhooks', createWebhooksRouter(traccarSync, options?.webhookSecret));
   app.use('/api/v1/test', createTestRouter(db, positionService, alarmEngine, lockScheduler, simulator));
 
   // Redirección amigable en raíz hacia Swagger
@@ -151,5 +165,6 @@ export async function createApp(options?: {
     positionService,
     lockScheduler,
     simulator,
+    traccarSync,
   };
 }

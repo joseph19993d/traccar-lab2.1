@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { AppDatabase } from '../db/database';
 import { requireAdmin, requireAuth } from '../middleware/auth';
+import { TraccarSyncService } from '../services/traccarSyncService';
 import { CompanyRow, DeviceRow, User, toCompanyDTO, toDeviceDTO, toPublicUser } from '../types/models';
 import { asyncHandler } from '../utils/asyncHandler';
 import { hashPassword } from '../utils/auth';
@@ -44,9 +45,22 @@ const assignDeviceSchema = z.object({
   companyId: z.number().int().positive().nullable().optional(),
 });
 
-export function createAdminRouter(db: AppDatabase): Router {
+export function createAdminRouter(db: AppDatabase, traccarSync?: TraccarSyncService): Router {
   const router = Router();
   router.use(requireAuth(db), requireAdmin);
+
+  // Sincronización manual de dispositivos y posiciones desde Traccar real (por IMEI)
+  router.post(
+    '/traccar/sync',
+    asyncHandler(async (_req, res) => {
+      if (!traccarSync) {
+        res.status(503).json({ error: 'Servicio de sincronización Traccar no disponible.' });
+        return;
+      }
+      const result = await traccarSync.syncNow();
+      res.json(result);
+    })
+  );
 
   // KPIs globales del servidor
   router.get(

@@ -31,6 +31,7 @@ export function buildOpenApiSpec(serverUrl = 'http://localhost:4000') {
       { name: 'Routes', description: 'Historial de rutas y descarga en GPX/KML/CSV/GeoJSON' },
       { name: 'Lock Schedules', description: 'Bloqueo y desbloqueo programado por horario' },
       { name: 'Alarms & Notifications', description: 'Reglas de alarma y bandeja de notificaciones' },
+      { name: 'Webhooks', description: 'Recepción de posiciones y alarmas reales desde Traccar Server (VL03, WanWay, GL06)' },
       { name: 'Testing', description: 'Endpoints de simulación y pruebas unitarias/manuales' },
     ],
     components: {
@@ -892,6 +893,31 @@ export function buildOpenApiSpec(serverUrl = 'http://localhost:4000') {
             },
           },
           responses: { '200': { description: 'Estado actualizado' } },
+        },
+      },
+      '/api/v1/webhooks/traccar': {
+        post: {
+          tags: ['Webhooks'],
+          summary: 'Recibir posiciones y alarmas en tiempo real desde Traccar Server',
+          description:
+            'Acepta el formato oficial `forward.json` de Traccar (`{ position, device, event }`) convirtiendo velocidad de nudos a km/h, o un JSON plano por `uniqueId` (IMEI). Auto-vincula `traccarDeviceId` si coincide el IMEI. Si `TRACCAR_WEBHOOK_SECRET` está definido, exige `X-Webhook-Secret`, `Authorization: Bearer <secret>` o `?secret=<secret>`.',
+          responses: {
+            '200': { description: 'Posición/alarma procesada correctamente' },
+            '202': { description: 'Dispositivo ignorado (IMEI no registrado en MotoTrack)' },
+            '400': { description: 'Payload inválido' },
+            '401': { description: 'Webhook secret inválido o ausente' },
+          },
+        },
+      },
+      '/api/v1/admin/traccar/sync': {
+        post: {
+          tags: ['Admin'],
+          summary: 'Sincronizar manualmente dispositivos y últimas posiciones desde Traccar real (por IMEI)',
+          security: [{ BearerAuth: [] }],
+          responses: {
+            '200': { description: 'Resumen de equipos revisados, auto-vinculados y posiciones ingeridas' },
+            '403': { description: 'Solo administrador' },
+          },
         },
       },
     },

@@ -1419,6 +1419,71 @@ paths:
       responses:
         "200":
           description: Estado actualizado
+  /api/v1/alarms:
+    get:
+      tags:
+        - Alarms & Notifications
+      summary: "Listar todas las reglas de alerta del usuario (admin: toda la flota)"
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Listado global de alertas con nombre personalizado y dispositivo
+  /api/v1/alarms/bulk:
+    post:
+      tags:
+        - Alarms & Notifications
+      summary: Crear una alerta con nombre personalizado sobre uno o varios dispositivos
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - deviceIds
+                - name
+                - type
+              properties:
+                deviceIds:
+                  type: array
+                  items:
+                    type: integer
+                  example:
+                    - 1
+                    - 2
+                name:
+                  type: string
+                  example: Entrada a Cartagena
+                type:
+                  type: string
+                  enum:
+                    - overspeed
+                    - geofence_exit
+                    - geofence_enter
+                    - unauthorized_movement
+                    - low_battery
+                    - power_cut
+                    - sos
+                    - ignition_on
+                    - ignition_off
+                    - movement_start
+                    - idle_time
+                    - offline
+                thresholdValue:
+                  type: number
+                  nullable: true
+                  example: 80
+                enabled:
+                  type: boolean
+                  example: true
+      responses:
+        "201":
+          description: Alertas creadas correctamente
+        "403":
+          description: Intento de crear alerta en un dispositivo ajeno
   /api/v1/webhooks/traccar:
     post:
       tags:

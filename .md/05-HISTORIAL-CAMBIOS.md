@@ -78,6 +78,9 @@ Resumen cronológico y ejecutivo de todas las funcionalidades, guías, configura
   - Nuevo `TraccarSyncService`, endpoint webhook `POST /api/v1/webhooks/traccar` (formato oficial `forward.json` con conversión de nudos a km/h, formato plano JSON, auto-vinculación de `traccarDeviceId` por IMEI y protección opcional `TRACCAR_WEBHOOK_SECRET`).
   - Sincronización periódica y endpoint `POST /api/v1/admin/traccar/sync` con botón **Sincronizar Traccar** en el panel Admin.
   - Guía SMS de equipos físicos en `despliegues/03-dokploy/guia-gps-fisicos-vl03-wanway-gl06.md` y documentación Swagger actualizada.
+- **Suite de Alertas, Eventos y UI estilo TrackeraX:**
+  - 12 tipos de alerta (`overspeed`, `geofence_exit`, `geofence_enter`, `unauthorized_movement`, `low_battery`, `power_cut`, `sos`, `ignition_on`, `ignition_off`, `movement_start`, `idle_time`, `offline`), nombres personalizados y endpoints `GET /api/v1/alarms` + `POST /api/v1/alarms/bulk` con migraciones automáticas en PostgreSQL y SQLite.
+  - 9 tipos de mapa con **Google Híbrido por defecto**, widget flotante de estados de flota, rutas coloreadas por velocidad con detección de paradas `P`, panel **Enviar Comando** con plantillas GT06 (`Relay,1#`, `Relay,0#`, `DYD`, `STATUS#`), centro de **Alertas y Eventos** filtrable y **Configuración** modular por sub-pestañas con interruptores switch.
 
 ---
 

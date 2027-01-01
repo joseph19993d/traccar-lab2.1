@@ -64,6 +64,7 @@ export async function createApp(options?: {
   const simulator = new GpsSimulator(db, positionService);
 
   const app = express();
+  app.set('trust proxy', 1);
 
   app.use(
     helmet({

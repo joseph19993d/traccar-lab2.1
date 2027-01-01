@@ -5,9 +5,14 @@ server {
     root /usr/share/nginx/html;
     index index.html;
 
+    # DNS embebido de Docker/Dokploy para re-resolver el hostname interno del Backend
+    # cada 10s tras auto-deploys y evitar errores 502 Bad Gateway por IP cacheada.
+    resolver 127.0.0.11 valid=10s ipv6=off;
+
     # Proxy hacia la API REST del backend (configurable via BACKEND_UPSTREAM)
     location /api/ {
-        proxy_pass ${BACKEND_UPSTREAM}/api/;
+        set $upstream_backend "${BACKEND_UPSTREAM}";
+        proxy_pass $upstream_backend;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
@@ -17,7 +22,8 @@ server {
 
     # Proxy Swagger UI
     location /docs {
-        proxy_pass ${BACKEND_UPSTREAM}/docs;
+        set $upstream_backend "${BACKEND_UPSTREAM}";
+        proxy_pass $upstream_backend;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
@@ -27,11 +33,15 @@ server {
 
     # Proxy WebSocket en tiempo real
     location /ws {
-        proxy_pass ${BACKEND_UPSTREAM}/ws;
+        set $upstream_backend "${BACKEND_UPSTREAM}";
+        proxy_pass $upstream_backend;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
         proxy_read_timeout 86400s;
     }
 

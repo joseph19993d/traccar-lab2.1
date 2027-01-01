@@ -1,13 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  Bell,
   Building2,
   Eye,
   EyeOff,
   Lock,
+  MapPin,
+  Moon,
   Navigation,
+  Route,
   ShieldCheck,
   Smartphone,
+  Sun,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -17,73 +22,94 @@ import { InstallAppView } from './InstallAppView';
 
 type LoginPortal = 'client' | 'demo';
 type AuthLang = 'es' | 'en';
-type InfoModalKey = 'terms' | 'privacy' | null;
+type ThemeMode = 'dark' | 'light';
+type InfoModalKey = 'terms' | 'privacy' | 'recover' | null;
 
 const LANG_KEY = 'mototrack_login_lang';
 const LEGAL_KEY = 'mototrack_legal_accepted';
+const THEME_KEY = 'mototrack_theme';
 
 const COPY = {
   es: {
-    brandSubtitle: 'Rastreo satelital y control inteligente',
-    headingLogin: 'Entra a tu cuenta',
-    headingRegister: 'Crea tu cuenta',
-    nameLabel: 'Nombre completo *',
+    liveBadge: 'EN VIVO',
+    heroTitle: 'Rastreo GPS y control total en tiempo real',
+    heroSubtitle:
+      'Motos, vehículos y flotas multi-empresa en un solo lugar, siempre a la vista.',
+    features: [
+      { key: 'pos', label: 'Posición en vivo 24/7' },
+      { key: 'lock', label: 'Bloqueo y encendido remoto' },
+      { key: 'alert', label: 'Alertas inteligentes al instante' },
+      { key: 'route', label: 'Historial, paradas y velocidad' },
+      { key: 'app', label: 'App instalable y multi-empresa' },
+    ],
+    brandTitle: 'MotoTrack — Plataforma GPS',
+    brandSubLogin: 'Control inteligente de flotas y vehículos',
+    brandSubRegister: 'Crea tu cuenta cliente en segundos',
+    nameLabel: 'Nombre completo',
     phoneLabel: 'Teléfono (opcional)',
-    emailLabel: 'Correo o usuario *',
-    passwordLabel: 'Contraseña *',
-    rememberTitle: 'Recordarme en este equipo',
-    rememberHelp:
-      'Mantendrás tu sesión abierta en este dispositivo. No la marques en un equipo ajeno.',
-    termsPrefix: 'Leí y acepto los ',
+    emailLabel: 'Email',
+    passwordLabel: 'Contraseña',
+    recoverLink: 'Recuperar contraseña',
+    rememberLabel: 'Recordarme en este equipo',
+    termsAccept: 'Acepto los ',
     termsLink: 'términos y condiciones',
-    privacyPrefix:
-      'Autorizo el tratamiento de mis datos personales, incluida la ubicación de mis vehículos, según la ',
+    and: ' y la ',
     privacyLink: 'política de tratamiento de datos',
     submitLogin: 'Iniciar sesión',
     submitRegister: 'Crear cuenta',
     submitting: 'Ingresando...',
+    installBtn: 'Instalar app en teléfono / PC',
     or: 'o',
-    googleBtn: 'Continuar con Google',
+    googleBtn: 'Iniciar sesión con Google',
     googleSoon:
-      'El inicio con Google estará disponible próximamente. Por ahora ingresa con tu correo y contraseña.',
-    installApp: 'Instalar la app en el teléfono',
-    toRegisterPrompt: '¿Nuevo en MotoTrack?',
+      'El inicio con Google estará disponible próximamente. Ingresa con tu correo y contraseña.',
+    toRegisterPrompt: '¿No tienes cuenta?',
     toRegisterLink: 'Crear cuenta',
     toLoginPrompt: '¿Ya tienes cuenta?',
     toLoginLink: 'Iniciar sesión',
-    demoLink: 'Acceso Demo / Pruebas (Admin y Clientes)',
-    legalRequired: 'Debes aceptar los términos y la política de tratamiento de datos para continuar.',
+    demoLink: 'Acceso Demo / Pruebas (/demo)',
+    legalRequired:
+      'Debes aceptar los términos y la política de tratamiento de datos para continuar.',
     close: 'Cerrar',
   },
   en: {
-    brandSubtitle: 'Satellite tracking and smart control',
-    headingLogin: 'Sign in to your account',
-    headingRegister: 'Create your account',
-    nameLabel: 'Full name *',
+    liveBadge: 'LIVE',
+    heroTitle: 'Real-time GPS tracking and total control',
+    heroSubtitle:
+      'Motorcycles, cars, and multi-company fleets in one place, always in sight.',
+    features: [
+      { key: 'pos', label: 'Live 24/7 position' },
+      { key: 'lock', label: 'Remote engine lock & start' },
+      { key: 'alert', label: 'Smart real-time alerts' },
+      { key: 'route', label: 'History, stops & speed scale' },
+      { key: 'app', label: 'Installable app & multi-company' },
+    ],
+    brandTitle: 'MotoTrack — GPS Platform',
+    brandSubLogin: 'Smart fleet & vehicle control',
+    brandSubRegister: 'Create your client account in seconds',
+    nameLabel: 'Full name',
     phoneLabel: 'Phone (optional)',
-    emailLabel: 'Email or username *',
-    passwordLabel: 'Password *',
-    rememberTitle: 'Remember me on this device',
-    rememberHelp:
-      'Keep your session signed in on this device. Do not check this on a shared computer.',
-    termsPrefix: 'I have read and accept the ',
+    emailLabel: 'Email',
+    passwordLabel: 'Password',
+    recoverLink: 'Forgot password?',
+    rememberLabel: 'Remember me on this device',
+    termsAccept: 'I accept the ',
     termsLink: 'terms and conditions',
-    privacyPrefix:
-      'I authorize the processing of my personal data, including vehicle locations, according to the ',
-    privacyLink: 'privacy & data policy',
+    and: ' and ',
+    privacyLink: 'data processing policy',
     submitLogin: 'Sign in',
     submitRegister: 'Create account',
     submitting: 'Signing in...',
+    installBtn: 'Install app on phone / PC',
     or: 'or',
-    googleBtn: 'Continue with Google',
+    googleBtn: 'Sign in with Google',
     googleSoon:
-      'Google sign-in will be available soon. Please sign in with your email and password for now.',
-    installApp: 'Install app on your phone',
-    toRegisterPrompt: 'New to MotoTrack?',
+      'Google sign-in will be available soon. Please sign in with your email and password.',
+    toRegisterPrompt: "Don't have an account?",
     toRegisterLink: 'Create account',
     toLoginPrompt: 'Already have an account?',
     toLoginLink: 'Sign in',
-    demoLink: 'Demo / Testing Access (Admin & Clients)',
+    demoLink: 'Demo / Testing Access (/demo)',
     legalRequired: 'Please accept the terms and data processing policy to continue.',
     close: 'Close',
   },
@@ -105,6 +131,9 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
   const [lang, setLang] = useState<AuthLang>(() =>
     localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'es'
   );
+  const [loginTheme, setLoginTheme] = useState<ThemeMode>(() =>
+    localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'
+  );
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -112,10 +141,7 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
   const [phone, setPhone] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
-  const [acceptedTerms, setAcceptedTerms] = useState<boolean>(
-    () => localStorage.getItem(LEGAL_KEY) === 'true'
-  );
-  const [acceptedPrivacy, setAcceptedPrivacy] = useState<boolean>(
+  const [acceptedLegal, setAcceptedLegal] = useState<boolean>(
     () => localStorage.getItem(LEGAL_KEY) === 'true'
   );
   const [infoModal, setInfoModal] = useState<InfoModalKey>(null);
@@ -134,6 +160,11 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
   useEffect(() => {
     localStorage.setItem(LANG_KEY, lang);
   }, [lang]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', loginTheme);
+    localStorage.setItem(THEME_KEY, loginTheme);
+  }, [loginTheme]);
 
   useEffect(() => {
     if (import.meta.env.VITE_SHOW_DEMO === 'false') return;
@@ -176,7 +207,7 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
     setError('');
     setNotice('');
 
-    if (portal === 'client' && (!acceptedTerms || !acceptedPrivacy)) {
+    if (portal === 'client' && !acceptedLegal) {
       setError(t.legalRequired);
       return;
     }
@@ -212,8 +243,12 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
     }
   };
 
-  const handleInstallClick = () => {
-    setShowInstallView(true);
+  const renderFeatureIcon = (key: string) => {
+    if (key === 'pos') return <MapPin size={17} />;
+    if (key === 'lock') return <Lock size={17} />;
+    if (key === 'alert') return <Bell size={17} />;
+    if (key === 'route') return <Route size={17} />;
+    return <Smartphone size={17} />;
   };
 
   // =========================================================================
@@ -386,268 +421,398 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
   }
 
   // =========================================================================
-  // PORTAL 1: Login Comercial Pantalla Dividida (Usuarios Reales)
+  // PORTAL 1: Login 2027 Pantalla Dividida (Telemetría + Radar + Mapa Vivo)
   // =========================================================================
   return (
-    <div className="auth-split-screen">
-      {/* Columna izquierda negra con marca MotoTrack */}
-      <aside className="auth-split-brand" aria-label="Marca MotoTrack GPS">
-        <div className="auth-brand-wordmark">
-          <span className="auth-brand-text">
-            M
-            <span className="auth-brand-pin" aria-hidden="true">
-              <svg viewBox="0 0 32 40" width="34" height="42" fill="none">
-                <path
-                  d="M16 1C7.716 1 1 7.716 1 16c0 10.6 15 23 15 23s15-12.4 15-23C31 7.716 24.284 1 16 1Z"
-                  fill="#d9655c"
-                />
-                <circle cx="16" cy="16" r="5.5" fill="#050507" />
-              </svg>
+    <div className="auth-v2-screen">
+      {/* Lado izquierdo: Escenario de mapa urbano oscuro animado con ruta brillante */}
+      <aside className="auth-v2-hero" aria-label="Presentación MotoTrack GPS">
+        {/* Fondo vectorial nítido de calles, cuadrícula y ruta GPS animada */}
+        <svg
+          className="auth-v2-map-svg"
+          viewBox="0 0 800 900"
+          preserveAspectRatio="xMidYMid slice"
+          aria-hidden="true"
+        >
+          <defs>
+            <linearGradient id="mtRouteGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#38bdf8" />
+              <stop offset="50%" stopColor="#2563eb" />
+              <stop offset="100%" stopColor="#10b981" />
+            </linearGradient>
+            <radialGradient id="mtBeaconGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="rgba(56,189,248,0.45)" />
+              <stop offset="100%" stopColor="rgba(56,189,248,0)" />
+            </radialGradient>
+            <filter id="mtGlow">
+              <feGaussianBlur stdDeviation="4" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+
+          {/* Cuadrícula y avenidas urbanas */}
+          <g stroke="rgba(148,163,184,0.10)" strokeWidth="1.2">
+            <path d="M0 120 L800 60 M0 230 L800 185 M0 350 L800 320 M0 470 L800 440 M0 600 L800 570 M0 740 L800 710" />
+            <path d="M90 0 L40 900 M210 0 L175 900 M350 0 L330 900 M485 0 L470 900 M620 0 L615 900 M740 0 L755 900" />
+          </g>
+          <g stroke="rgba(56,189,248,0.12)" strokeWidth="2.4" fill="none">
+            <path d="M-20 290 Q 260 220, 440 310 T 830 240" />
+            <path d="M120 -20 Q 190 290, 310 510 T 490 920" />
+            <path d="M590 -20 Q 520 240, 420 420 T 260 920" />
+          </g>
+
+          {/* Ruta secundaria atenuada */}
+          <path
+            d="M170 430 L215 350 L290 365 L350 280 L445 305 L505 235 L465 180 L345 190 L280 265 L195 275 Z"
+            fill="rgba(37,99,235,0.06)"
+            stroke="rgba(56,189,248,0.28)"
+            strokeWidth="2.5"
+            strokeLinejoin="round"
+          />
+
+          {/* Ruta principal brillante animada */}
+          <path
+            className="auth-v2-route-glow"
+            d="M170 430 L215 350 L290 365 L350 280 L445 305 L505 235"
+            fill="none"
+            stroke="url(#mtRouteGrad)"
+            strokeWidth="5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            filter="url(#mtGlow)"
+          />
+
+          {/* Punto de inicio verde */}
+          <circle cx="170" cy="430" r="7" fill="#10b981" stroke="#ffffff" strokeWidth="2.5" />
+
+          {/* Halo pulsante del vehículo activo */}
+          <circle cx="505" cy="235" r="46" fill="url(#mtBeaconGlow)" />
+          <circle
+            className="auth-v2-pulse-ring"
+            cx="505"
+            cy="235"
+            r="14"
+            fill="none"
+            stroke="#38bdf8"
+            strokeWidth="2"
+          />
+          <circle cx="505" cy="235" r="9" fill="#2563eb" stroke="#ffffff" strokeWidth="2.5" />
+        </svg>
+
+        {/* Píldora flotante simulando un vehículo real sobre el mapa */}
+        <div className="auth-v2-vehicle-pill" aria-hidden="true">
+          <span className="avp-dot" />
+          <strong>ABC-12F</strong>
+          <b>62 km/h</b>
+        </div>
+
+        {/* Degradado para legibilidad perfecta */}
+        <div className="auth-v2-hero-shade" aria-hidden="true" />
+
+        <div className="auth-v2-hero-content">
+          {/* Marca superior */}
+          <div className="auth-v2-brand-lockup">
+            <div className="auth-v2-logo-badge">
+              <Navigation size={22} />
+            </div>
+            <div className="auth-v2-brand-name">
+              <span>Moto</span>
+              <span className="auth-v2-accent-text">Track</span>
+            </div>
+            <span className="auth-v2-live-chip">
+              <i /> {t.liveBadge}
             </span>
-            TOTRACK
-          </span>
-          <span className="auth-brand-sub">{t.brandSubtitle}</span>
+          </div>
+
+          {/* Copy principal y 5 características */}
+          <div className="auth-v2-hero-bottom">
+            <h2 className="auth-v2-hero-title">{t.heroTitle}</h2>
+            <p className="auth-v2-hero-sub">{t.heroSubtitle}</p>
+
+            <ul className="auth-v2-features">
+              {t.features.map((f) => (
+                <li key={f.key}>
+                  <span className="auth-v2-feat-icon">{renderFeatureIcon(f.key)}</span>
+                  <span>{f.label}</span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="auth-v2-proto-bar">
+              <span>GT06</span>
+              <span>·</span>
+              <span>Concox VL03</span>
+              <span>·</span>
+              <span>WanWay</span>
+              <span>·</span>
+              <span>GL06</span>
+              <span>·</span>
+              <span>WebSocket 24/7</span>
+            </div>
+          </div>
         </div>
       </aside>
 
-      {/* Columna derecha carbón con formulario comercial */}
-      <main className="auth-split-main">
-        <div className="auth-top-lang">
-          <label className="auth-lang-pill" aria-label="Idioma">
-            <span className="auth-lang-flag" aria-hidden="true">
-              {lang === 'es' ? '🇪🇸' : '🇺🇸'}
-            </span>
-            <select
-              value={lang}
-              onChange={(e) => setLang(e.target.value as AuthLang)}
-            >
-              <option value="es">Español</option>
-              <option value="en">English</option>
+      {/* Lado derecho: Panel futurista con radar sutil + formulario limpio */}
+      <main className="auth-v2-main">
+        {/* Fondo sutil orbital / radar */}
+        <svg
+          className="auth-v2-radar-svg"
+          viewBox="0 0 600 600"
+          fill="none"
+          aria-hidden="true"
+        >
+          <circle cx="480" cy="140" r="190" stroke="currentColor" strokeWidth="1" opacity="0.14" />
+          <circle cx="480" cy="140" r="130" stroke="currentColor" strokeWidth="1" strokeDasharray="6 8" opacity="0.18" />
+          <circle cx="480" cy="140" r="70" stroke="currentColor" strokeWidth="1.2" opacity="0.22" />
+          <path d="M290 140 H670 M480 -50 V330" stroke="currentColor" strokeWidth="0.8" opacity="0.12" />
+          <path d="M0 440 L150 440 L210 380 L380 380" stroke="currentColor" strokeWidth="1.2" opacity="0.14" />
+          <circle cx="380" cy="380" r="4" fill="currentColor" opacity="0.32" />
+          <path d="M40 520 L210 520 L260 470 L560 470" stroke="currentColor" strokeWidth="1" opacity="0.1" />
+        </svg>
+
+        {/* Controles superiores derechos: Idioma + Tema Claro/Oscuro */}
+        <div className="auth-v2-topbar">
+          <label className="auth-v2-lang" aria-label="Idioma">
+            <span>{lang === 'es' ? '🇪🇸' : '🇺🇸'}</span>
+            <select value={lang} onChange={(e) => setLang(e.target.value as AuthLang)}>
+              <option value="es">ES</option>
+              <option value="en">EN</option>
             </select>
           </label>
+          <button
+            type="button"
+            className="auth-v2-theme-btn"
+            onClick={() => setLoginTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+            title={loginTheme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+            aria-label="Cambiar tema"
+          >
+            {loginTheme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+          </button>
         </div>
 
-        <div className="auth-split-box">
+        <div className="auth-v2-card">
           {showInstallView ? (
             <InstallAppView
               onSkip={() => setShowInstallView(false)}
-              skipLabel="Entrar sin instalar"
+              skipLabel={lang === 'es' ? 'Entrar sin instalar' : 'Continue without installing'}
             />
           ) : (
             <>
-          <h1 className="auth-split-title">
-            {mode === 'login' ? t.headingLogin : t.headingRegister}
-          </h1>
+              <div className="auth-v2-heading">
+                <h1>{t.brandTitle}</h1>
+                <p>{mode === 'login' ? t.brandSubLogin : t.brandSubRegister}</p>
+              </div>
 
-          {error && <div className="auth-inline-alert auth-inline-error">{error}</div>}
-          {notice && <div className="auth-inline-alert auth-inline-info">{notice}</div>}
+              {error && <div className="auth-v2-alert err">{error}</div>}
+              {notice && <div className="auth-v2-alert info">{notice}</div>}
 
-          <form onSubmit={handleSubmit} className="auth-split-form">
-            {mode === 'register' && (
-              <>
-                <div className="outlined-field">
-                  <label htmlFor="mt-name">{t.nameLabel}</label>
+              <form onSubmit={handleSubmit} className="auth-v2-form">
+                {mode === 'register' && (
+                  <div className="auth-v2-row2">
+                    <div className="auth-v2-field">
+                      <label htmlFor="v2-name">{t.nameLabel}</label>
+                      <input
+                        id="v2-name"
+                        type="text"
+                        autoComplete="name"
+                        required
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="Andrés Torres"
+                      />
+                    </div>
+                    <div className="auth-v2-field">
+                      <label htmlFor="v2-phone">{t.phoneLabel}</label>
+                      <input
+                        id="v2-phone"
+                        type="tel"
+                        autoComplete="tel"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="+57 300 000 0000"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="auth-v2-field">
+                  <label htmlFor="v2-email">{t.emailLabel}</label>
                   <input
-                    id="mt-name"
-                    type="text"
-                    autoComplete="name"
+                    id="v2-email"
+                    type="email"
+                    autoComplete="email"
                     required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Andrés Torres"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="correo@ejemplo.com"
                   />
                 </div>
-                <div className="outlined-field">
-                  <label htmlFor="mt-phone">{t.phoneLabel}</label>
-                  <input
-                    id="mt-phone"
-                    type="tel"
-                    autoComplete="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+57 300 000 0000"
-                  />
+
+                <div className="auth-v2-field">
+                  <div className="auth-v2-label-row">
+                    <label htmlFor="v2-password">{t.passwordLabel}</label>
+                    {mode === 'login' && (
+                      <button
+                        type="button"
+                        className="auth-v2-link-blue"
+                        onClick={() => setInfoModal('recover')}
+                      >
+                        {t.recoverLink}
+                      </button>
+                    )}
+                  </div>
+                  <div className="auth-v2-pass-wrap">
+                    <input
+                      id="v2-password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                      required
+                      minLength={6}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                    />
+                    <button
+                      type="button"
+                      className="auth-v2-eye"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
+                    >
+                      {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                    </button>
+                  </div>
                 </div>
-              </>
-            )}
 
-            <div className="outlined-field">
-              <label htmlFor="mt-email">{t.emailLabel}</label>
-              <input
-                id="mt-email"
-                type="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="correo@ejemplo.com"
-              />
-            </div>
+                <div className="auth-v2-checks">
+                  <label className="auth-v2-check">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                    />
+                    <span>{t.rememberLabel}</span>
+                  </label>
+                  <label className="auth-v2-check">
+                    <input
+                      type="checkbox"
+                      checked={acceptedLegal}
+                      onChange={(e) => setAcceptedLegal(e.target.checked)}
+                    />
+                    <span>
+                      {t.termsAccept}
+                      <button
+                        type="button"
+                        className="auth-v2-inline-btn"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          setInfoModal('terms');
+                        }}
+                      >
+                        {t.termsLink}
+                      </button>
+                      {t.and}
+                      <button
+                        type="button"
+                        className="auth-v2-inline-btn"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          setInfoModal('privacy');
+                        }}
+                      >
+                        {t.privacyLink}
+                      </button>
+                      .
+                    </span>
+                  </label>
+                </div>
 
-            <div className="outlined-field">
-              <label htmlFor="mt-password">{t.passwordLabel}</label>
-              <input
-                id="mt-password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-              />
-              <button
-                type="button"
-                className="outlined-eye-btn"
-                onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
-                title={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
-              >
-                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
-            </div>
+                <button type="submit" disabled={loading} className="btn-v2-primary">
+                  {loading
+                    ? t.submitting
+                    : mode === 'login'
+                    ? t.submitLogin
+                    : t.submitRegister}
+                </button>
 
-            {/* Checkboxes de sesión y consentimiento legal */}
-            <div className="auth-checks-group">
-              <label className="auth-check-row">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                />
-                <span>
-                  <strong className="auth-check-title">{t.rememberTitle}</strong>
-                  <small className="auth-check-help">{t.rememberHelp}</small>
-                </span>
-              </label>
+                <button
+                  type="button"
+                  className="btn-v2-outline-accent"
+                  onClick={() => setShowInstallView(true)}
+                >
+                  <Smartphone size={17} />
+                  <span>{t.installBtn}</span>
+                </button>
 
-              <label className="auth-check-row">
-                <input
-                  type="checkbox"
-                  checked={acceptedTerms}
-                  onChange={(e) => setAcceptedTerms(e.target.checked)}
-                />
-                <span>
-                  {t.termsPrefix}
+                <div className="auth-v2-divider">
+                  <span>{t.or}</span>
+                </div>
+
+                <button
+                  type="button"
+                  className="btn-v2-google"
+                  onClick={() => {
+                    setError('');
+                    setNotice(t.googleSoon);
+                  }}
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="#4285F4"
+                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                    />
+                  </svg>
+                  <span>{t.googleBtn}</span>
+                </button>
+              </form>
+
+              <div className="auth-v2-footer">
+                <p>
+                  {mode === 'login' ? t.toRegisterPrompt : t.toLoginPrompt}{' '}
                   <button
                     type="button"
-                    className="auth-link-inline"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setInfoModal('terms');
+                    className="auth-v2-link-blue"
+                    onClick={() => {
+                      setMode((m) => (m === 'login' ? 'register' : 'login'));
+                      setError('');
+                      setNotice('');
                     }}
                   >
-                    {t.termsLink}
+                    {mode === 'login' ? t.toRegisterLink : t.toLoginLink}
                   </button>
-                  .
-                </span>
-              </label>
+                </p>
 
-              <label className="auth-check-row">
-                <input
-                  type="checkbox"
-                  checked={acceptedPrivacy}
-                  onChange={(e) => setAcceptedPrivacy(e.target.checked)}
-                />
-                <span>
-                  {t.privacyPrefix}
+                {showDemo && (
                   <button
                     type="button"
-                    className="auth-link-inline"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setInfoModal('privacy');
-                    }}
+                    className="auth-v2-demo-pill"
+                    onClick={() => switchPortal('demo')}
                   >
-                    {t.privacyLink}
+                    {t.demoLink}
                   </button>
-                  .
-                </span>
-              </label>
-            </div>
-
-            <button type="submit" disabled={loading} className="btn-auth-coral">
-              {loading
-                ? t.submitting
-                : mode === 'login'
-                ? t.submitLogin
-                : t.submitRegister}
-            </button>
-
-            <div className="auth-divider">
-              <span>{t.or}</span>
-            </div>
-
-            <button
-              type="button"
-              className="btn-auth-google"
-              onClick={() => {
-                setError('');
-                setNotice(t.googleSoon);
-              }}
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  fill="#4285F4"
-                  d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"
-                />
-                <path
-                  fill="#EA4335"
-                  d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-                />
-              </svg>
-              <span>{t.googleBtn}</span>
-            </button>
-          </form>
-
-          <div className="auth-footer-links">
-            <button
-              type="button"
-              className="auth-text-action"
-              onClick={() => void handleInstallClick()}
-            >
-              <Smartphone size={14} /> {t.installApp}
-            </button>
-
-            <p className="auth-mode-switch">
-              {mode === 'login' ? t.toRegisterPrompt : t.toLoginPrompt}{' '}
-              <button
-                type="button"
-                className="auth-link-inline"
-                onClick={() => {
-                  setMode((m) => (m === 'login' ? 'register' : 'login'));
-                  setError('');
-                  setNotice('');
-                }}
-              >
-                {mode === 'login' ? t.toRegisterLink : t.toLoginLink}
-              </button>
-            </p>
-
-            {showDemo && (
-              <button
-                type="button"
-                className="auth-demo-switch"
-                onClick={() => switchPortal('demo')}
-              >
-                {t.demoLink}
-              </button>
-            )}
-          </div>
+                )}
+              </div>
             </>
           )}
         </div>
       </main>
 
-      {/* Modales ligeros de Términos, Política de Datos e Instalación móvil */}
+      {/* Modales informativos: Términos, Política de datos, Recuperar contraseña */}
       {infoModal && (
         <div
           className="modal-backdrop"
@@ -655,11 +820,12 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
           role="dialog"
           aria-modal="true"
         >
-          <div className="modal-dialog modal-sm auth-info-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-dialog modal-sm" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3>
                 {infoModal === 'terms' && 'Términos y Condiciones'}
                 {infoModal === 'privacy' && 'Política de Tratamiento de Datos'}
+                {infoModal === 'recover' && 'Recuperar contraseña'}
               </h3>
               <button
                 type="button"
@@ -670,32 +836,43 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
                 <X size={16} />
               </button>
             </div>
-            <div className="modal-body auth-info-body">
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: '0.88rem', lineHeight: 1.55 }}>
               {infoModal === 'terms' && (
                 <>
                   <p>
-                    Al usar <strong>MotoTrack GPS</strong> aceptas utilizar los servicios de rastreo
-                    satelital, alertas y bloqueo remoto únicamente sobre vehículos de tu propiedad o
-                    con autorización expresa de su propietario o empresa.
+                    Al usar <strong>MotoTrack GPS</strong> aceptas utilizar el rastreo satelital,
+                    las alertas y el bloqueo remoto únicamente sobre vehículos propios o con
+                    autorización expresa de su titular o empresa.
                   </p>
                   <p>
-                    La función de bloqueo/apagado remoto incluye protección de seguridad vial; sin
-                    embargo, el titular es responsable de su ejecución oportuna y de mantener su
-                    equipo GPS, línea SIM y plan de servicio activos.
+                    El bloqueo remoto incluye protección de seguridad vial; el usuario es
+                    responsable de mantener su GPS, línea SIM y plan de servicio activos.
                   </p>
                 </>
               )}
               {infoModal === 'privacy' && (
                 <>
                   <p>
-                    De conformidad con la normativa de protección de datos personales (Ley 1581 de
-                    2012), los datos de contacto y las coordenadas GPS de tus vehículos se tratan
-                    únicamente para prestarte monitoreo en tiempo real, alertas de seguridad,
+                    De acuerdo con la Ley 1581 de 2012, los datos de contacto y la ubicación GPS de
+                    tus vehículos se tratan únicamente para monitoreo en vivo, alertas de seguridad,
                     historial de rutas y soporte técnico.
                   </p>
                   <p>
                     No vendemos ni cedemos tu información de ubicación a terceros. Puedes solicitar
-                    actualización o eliminación de tus datos con el administrador de la plataforma.
+                    actualización o eliminación de tus datos con el administrador.
+                  </p>
+                </>
+              )}
+              {infoModal === 'recover' && (
+                <>
+                  <p>
+                    Por seguridad de tu flota y del control de motor, el restablecimiento de
+                    contraseña se realiza directamente a través del <strong>administrador de tu
+                    empresa</strong> o soporte de <strong>MotoTrack GPS</strong>.
+                  </p>
+                  <p className="text-muted">
+                    Una vez te asignen una contraseña temporal, podrás cambiarla al instante desde{' '}
+                    <strong>Mi perfil</strong>.
                   </p>
                 </>
               )}

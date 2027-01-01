@@ -159,6 +159,9 @@ export const App: React.FC = () => {
 
   // Historial de rutas en el dock izquierdo (dibuja directo sobre el mapa principal)
   const [historyDeviceId, setHistoryDeviceId] = useState<number>(0);
+  const [historyPreset, setHistoryPreset] = useState<
+    'all' | 'today' | 'yesterday' | '3d' | '7d' | 'month' | 'custom'
+  >('all');
   const [historyFrom, setHistoryFrom] = useState('');
   const [historyTo, setHistoryTo] = useState('');
   const [historyStopMinSec, setHistoryStopMinSec] = useState(180);
@@ -597,7 +600,12 @@ export const App: React.FC = () => {
     });
   };
 
-  const loadHistoryRoute = async () => {
+  const toLocalDateTimeInput = (d: Date) => {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const loadHistoryRoute = async (overrideFrom?: string, overrideTo?: string) => {
     const targetId = historyDeviceId || selectedDeviceId || devices[0]?.id;
     if (!targetId) {
       pushToast('Selecciona un vehículo para ver el historial', 'warning');
@@ -605,8 +613,10 @@ export const App: React.FC = () => {
     }
     setHistoryLoading(true);
     try {
-      const fromIso = historyFrom ? new Date(historyFrom).toISOString() : undefined;
-      const toIso = historyTo ? new Date(historyTo).toISOString() : undefined;
+      const effectiveFrom = overrideFrom !== undefined ? overrideFrom : historyFrom;
+      const effectiveTo = overrideTo !== undefined ? overrideTo : historyTo;
+      const fromIso = effectiveFrom ? new Date(effectiveFrom).toISOString() : undefined;
+      const toIso = effectiveTo ? new Date(effectiveTo).toISOString() : undefined;
       const data = await api.route(targetId, fromIso, toIso);
       setHistoryRoute(data);
       setSelectedDeviceId(targetId);
@@ -629,6 +639,47 @@ export const App: React.FC = () => {
     } finally {
       setHistoryLoading(false);
     }
+  };
+
+  const applyHistoryPreset = (
+    preset: 'all' | 'today' | 'yesterday' | '3d' | '7d' | 'month'
+  ) => {
+    setHistoryPreset(preset);
+    const now = new Date();
+    const startOfDay = (d: Date) =>
+      new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0);
+    const endOfDay = (d: Date) =>
+      new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 0);
+
+    let nextFrom = '';
+    let nextTo = '';
+    if (preset === 'today') {
+      nextFrom = toLocalDateTimeInput(startOfDay(now));
+      nextTo = toLocalDateTimeInput(endOfDay(now));
+    } else if (preset === 'yesterday') {
+      const y = new Date(now);
+      y.setDate(now.getDate() - 1);
+      nextFrom = toLocalDateTimeInput(startOfDay(y));
+      nextTo = toLocalDateTimeInput(endOfDay(y));
+    } else if (preset === '3d') {
+      const d = new Date(now);
+      d.setDate(now.getDate() - 2);
+      nextFrom = toLocalDateTimeInput(startOfDay(d));
+      nextTo = toLocalDateTimeInput(endOfDay(now));
+    } else if (preset === '7d') {
+      const d = new Date(now);
+      d.setDate(now.getDate() - 6);
+      nextFrom = toLocalDateTimeInput(startOfDay(d));
+      nextTo = toLocalDateTimeInput(endOfDay(now));
+    } else if (preset === 'month') {
+      const first = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
+      nextFrom = toLocalDateTimeInput(first);
+      nextTo = toLocalDateTimeInput(endOfDay(now));
+    }
+
+    setHistoryFrom(nextFrom);
+    setHistoryTo(nextTo);
+    void loadHistoryRoute(nextFrom, nextTo);
   };
 
   const handleExportHistory = async (format: 'gpx' | 'kml' | 'csv' | 'geojson') => {
@@ -1430,11 +1481,39 @@ export const App: React.FC = () => {
                 </div>
 
                 <div>
+                  <label className="field-label">Rango rápido</label>
+                  <div className="history-preset-chips">
+                    {(
+                      [
+                        ['today', 'Hoy'],
+                        ['yesterday', 'Ayer'],
+                        ['3d', '3 días'],
+                        ['7d', '7 días'],
+                        ['month', 'Este mes'],
+                        ['all', 'Todo'],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        className={`history-preset-chip ${historyPreset === key ? 'active' : ''}`}
+                        onClick={() => applyHistoryPreset(key)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
                   <label className="field-label">Desde (opcional)</label>
                   <input
                     type="datetime-local"
                     value={historyFrom}
-                    onChange={(e) => setHistoryFrom(e.target.value)}
+                    onChange={(e) => {
+                      setHistoryPreset('custom');
+                      setHistoryFrom(e.target.value);
+                    }}
                   />
                 </div>
 
@@ -1443,7 +1522,10 @@ export const App: React.FC = () => {
                   <input
                     type="datetime-local"
                     value={historyTo}
-                    onChange={(e) => setHistoryTo(e.target.value)}
+                    onChange={(e) => {
+                      setHistoryPreset('custom');
+                      setHistoryTo(e.target.value);
+                    }}
                   />
                 </div>
 

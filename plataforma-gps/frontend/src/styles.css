@@ -2343,6 +2343,31 @@ label.field-label {
   flex-direction: column;
   gap: 10px;
 }
+.history-preset-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.history-preset-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-solid);
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.history-preset-chip:hover {
+  border-color: var(--primary);
+  color: var(--text);
+}
+.history-preset-chip.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
 .history-check-row {
   display: flex;
   align-items: center;

@@ -2810,20 +2810,39 @@ label.field-label {
 }
 .geofence-picker-bar {
   position: absolute;
-  top: 76px;
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: 18px;
+  left: 390px;
+  right: 68px;
+  max-width: 780px;
+  margin: 0 auto;
   z-index: 790;
   background: var(--surface-solid);
   border: 1.5px solid var(--success);
   border-radius: 14px;
-  padding: 10px 14px;
+  padding: 9px 14px;
   box-shadow: 0 14px 38px rgba(0, 0, 0, 0.38);
   display: flex;
   align-items: center;
-  gap: 14px;
+  justify-content: space-between;
+  gap: 12px;
   flex-wrap: wrap;
-  max-width: calc(100vw - 32px);
+  transition: left 0.24s ease;
+}
+.geofence-picker-bar.dock-collapsed {
+  left: 16px;
+}
+[data-layout='pro'] .geofence-picker-bar {
+  left: 446px;
+}
+[data-layout='pro'] .geofence-picker-bar.dock-collapsed {
+  left: 80px;
+}
+[data-layout='monitor'] .geofence-picker-bar {
+  left: 16px;
+  right: 430px;
+}
+[data-layout='monitor'] .geofence-picker-bar.dock-collapsed {
+  right: 68px;
 }
 .gpb-title {
   display: flex;
@@ -2854,29 +2873,38 @@ label.field-label {
 /* Reproductor animado de historial de rutas (Playback) */
 .playback-bar {
   position: absolute;
-  left: 374px;
-  right: 62px;
-  bottom: 98px;
-  max-width: 620px;
+  left: 390px;
+  right: 68px;
+  bottom: 18px;
+  max-width: 680px;
   margin: 0 auto;
-  z-index: 655;
+  z-index: 675;
   background: var(--surface);
   backdrop-filter: blur(16px);
   border: 1px solid var(--border-strong);
   border-radius: 999px;
-  padding: 6px 12px;
+  padding: 8px 13px;
   box-shadow: var(--shadow);
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   transition: left 0.24s ease;
 }
 .playback-bar.dock-collapsed {
   left: 16px;
 }
+[data-layout='pro'] .playback-bar {
+  left: 446px;
+}
+[data-layout='pro'] .playback-bar.dock-collapsed {
+  left: 80px;
+}
 [data-layout='monitor'] .playback-bar {
   left: 16px;
-  right: 424px;
+  right: 430px;
+}
+[data-layout='monitor'] .playback-bar.dock-collapsed {
+  right: 68px;
 }
 .playback-scrubber {
   flex: 1;
@@ -2945,6 +2973,18 @@ label.field-label {
 }
 
 @media (max-width: 860px) {
+  .geofence-picker-bar,
+  .geofence-picker-bar.dock-collapsed,
+  .playback-bar,
+  .playback-bar.dock-collapsed,
+  [data-layout='pro'] .geofence-picker-bar,
+  [data-layout='pro'] .playback-bar,
+  [data-layout='monitor'] .geofence-picker-bar,
+  [data-layout='monitor'] .playback-bar {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+  }
   .pro-icon-rail,
   .kiosk-clock-pill {
     display: none;

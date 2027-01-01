@@ -886,7 +886,11 @@ export const App: React.FC = () => {
 
       {/* Barra interactiva para dibujar geocerca haciendo clic directo en el mapa */}
       {geofencePick && (
-        <div className="geofence-picker-bar" role="region" aria-label="Editor visual de geocerca">
+        <div
+          className={`geofence-picker-bar ${leftDockCollapsed ? 'dock-collapsed' : ''}`}
+          role="region"
+          aria-label="Editor visual de geocerca"
+        >
           <div className="gpb-title">
             <MapPin size={15} color="var(--success)" />
             <strong>Geocerca: {geofencePick.deviceName}</strong>
@@ -1247,13 +1251,18 @@ export const App: React.FC = () => {
                                       <div className="vr-line-1">
                                         <span className={`status-led ${getLedClass(d)}`} />
                                         <strong title={d.name}>{d.name}</strong>
-                                        {d.plate && <span className="vr-plate">{d.plate}</span>}
                                         {d.isExpired && (
                                           <span className="badge badge-red badge-mini">VENC</span>
                                         )}
                                       </div>
                                       <div className="vr-line-2">
                                         <span>
+                                          {d.plate ? (
+                                            <>
+                                              <b className="vr-plate">{d.plate}</b>
+                                              {' · '}
+                                            </>
+                                          ) : null}
                                           {pos ? `Bat ${pos.battery}%` : d.uniqueId}
                                           {' · '}
                                           <span
@@ -1864,11 +1873,20 @@ export const App: React.FC = () => {
               )}
             </small>
           </span>
+          <button
+            type="button"
+            className="btn btn-outline btn-xs icon-pill-btn"
+            onClick={clearHistoryRoute}
+            title="Cerrar reproductor y limpiar ruta"
+            aria-label="Cerrar reproductor"
+          >
+            <X size={13} />
+          </button>
         </div>
       )}
 
-      {/* 6. HUD flotante inferior sobre el mapa al seleccionar un vehículo */}
-      {selectedDevice && settings.showMapHud && (
+      {/* 6. HUD flotante inferior sobre el mapa al seleccionar un vehículo (se oculta en playback/geocerca) */}
+      {selectedDevice && settings.showMapHud && !activePlaybackPoint && !geofencePick && (
         <div className={`map-hud ${leftDockCollapsed ? 'dock-collapsed' : ''}`}>
           <div className="hud-vehicle">
             <span className={`status-led ${getLedClass(selectedDevice)}`} />

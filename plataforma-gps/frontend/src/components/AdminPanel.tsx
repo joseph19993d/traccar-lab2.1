@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  BookOpen,
   Building2,
   Calendar,
   ClipboardList,
@@ -22,6 +23,7 @@ import {
 import { api } from '../api';
 import { AdminDashboard, AuditLog, Company, Device, User } from '../types';
 import { renderVehicleIconSvg } from '../vehicleIcons';
+import { AdminGuidePanel } from './AdminGuidePanel';
 import { AdminProBillingPanel } from './AdminProBillingPanel';
 import { PaginationBar } from './PaginationBar';
 import { SearchableSelect } from './SearchableSelect';
@@ -54,6 +56,7 @@ export const AdminPanel: React.FC<Props> = ({
       return false;
     }
   });
+  const [showAdminGuide, setShowAdminGuide] = useState(false);
   const [dashboard, setDashboard] = useState<AdminDashboard | null>(null);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [users, setUsers] = useState<User[]>([]);
@@ -1295,6 +1298,11 @@ export const AdminPanel: React.FC<Props> = ({
                 />
               </div>
             </div>
+            <div className="alert-box alert-warn" style={{ marginBottom: 0, fontSize: '0.78rem' }}>
+              <strong>Tip IMEI / Traccar:</strong> Solo el Admin puede editar el IMEI (se valida que no esté duplicado).
+              Si cambias el GPS físico de una moto ya vinculada, deja vacío <code>Traccar Device ID</code>, registra
+              el nuevo IMEI en Traccar (<code>:8082</code>) y pulsa <strong>Sincronizar Traccar</strong>.
+            </div>
             <div className="flex-row" style={{ justifyContent: 'flex-end' }}>
               <button type="submit" className="btn btn-primary btn-sm">
                 <Save size={14} /> Guardar dispositivo
@@ -1637,6 +1645,14 @@ export const AdminPanel: React.FC<Props> = ({
             <Crown size={15} />
             <span>{proMode ? 'Modo Profesional: ACTIVO' : 'Activar Modo Profesional'}</span>
           </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${showAdminGuide ? 'btn-primary' : 'btn-outline'}`}
+            onClick={() => setShowAdminGuide((v) => !v)}
+            title="Ver guía completa sobre IMEI, empresas, cobranza, n8n, filtros y producción"
+          >
+            <BookOpen size={14} /> {showAdminGuide ? 'Ocultar guía' : 'Guía del Admin'}
+          </button>
           {onOpenInstallManual && (
             <button
               type="button"
@@ -1657,6 +1673,16 @@ export const AdminPanel: React.FC<Props> = ({
           </button>
         </div>
       </div>
+
+      {showAdminGuide && (
+        <AdminGuidePanel
+          proMode={proMode}
+          onClose={() => setShowAdminGuide(false)}
+          onToggleProMode={toggleProMode}
+          onOpenInstallManual={onOpenInstallManual}
+          onSyncTraccar={() => void handleSyncTraccar()}
+        />
+      )}
 
       {proMode ? (
         <AdminProBillingPanel

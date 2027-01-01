@@ -132,6 +132,12 @@ EVENT_FORWARD_HEADER=X-Webhook-Secret: <TU_SECRETO_WEBHOOK>
    - Estado **IGNICIÓN ON / OFF** al girar la llave.
    - Prueba de **Bloquear / Desbloquear motor** con la moto completamente detenida.
 
+### 2.5 Cambiar o corregir el IMEI desde Admin
+1. Abre **`Herramientas → Administración`** *(si usas Modo Profesional, entra a la pestaña **Flota / Empresas**)*.
+2. En **Asignar / Reasignar Dispositivos y Suscripciones**, pulsa **`Editar`** en la fila del vehículo.
+3. Edita **`IMEI / uniqueId`** (solo Admin; el backend rechaza duplicados con `409`).
+4. **Si reemplazaste el GPS físico de una moto ya vinculada:** deja vacío **`Traccar Device ID`**, registra/actualiza el mismo IMEI en Traccar (`:8082`) y pulsa **`Sincronizar Traccar`**.
+
 ---
 
 ## Parte 3 — Solución rápida de fallas

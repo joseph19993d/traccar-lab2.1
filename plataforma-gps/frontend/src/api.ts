@@ -3,14 +3,17 @@ import {
   AlarmRule,
   AlarmType,
   AppNotification,
+  AuditLog,
   CommandLog,
   Company,
   DayOfWeek,
   Device,
   Geofence,
+  HealthInfo,
   LockSchedule,
   RouteResponse,
   User,
+  VehicleIconKey,
 } from './types';
 
 export const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
@@ -70,6 +73,9 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  // Salud y banderas de entorno
+  health: () => request<HealthInfo>('/health'),
+
   // Auth
   login: (email: string, password: string) =>
     request<{ accessToken: string; refreshToken: string; user: User }>('/auth/login', {
@@ -86,6 +92,7 @@ export const api = {
     name?: string;
     phone?: string | null;
     timezone?: string;
+    avatarData?: string | null;
     currentPassword?: string;
     newPassword?: string;
   }) =>
@@ -140,6 +147,15 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ ownerId, companyId }),
     }),
+  adminUpdateSubscription: (
+    deviceId: number,
+    payload: { planName?: string | null; expiresAt?: string | null }
+  ) =>
+    request<Device>(`/admin/devices/${deviceId}/subscription`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  adminAuditLogs: (limit = 40) => request<AuditLog[]>(`/admin/audit-logs?limit=${limit}`),
   adminSyncTraccar: () =>
     request<{
       skipped: boolean;
@@ -160,6 +176,10 @@ export const api = {
     plate?: string;
     brand?: string;
     model?: string;
+    vehicleType?: 'moto' | 'car' | 'truck';
+    iconKey?: VehicleIconKey;
+    iconColor?: string | null;
+    photoData?: string | null;
     speedLimitKmh?: number;
     initialLat?: number;
     initialLng?: number;
@@ -176,6 +196,10 @@ export const api = {
       plate?: string | null;
       brand?: string | null;
       model?: string | null;
+      vehicleType?: 'moto' | 'car' | 'truck';
+      iconKey?: VehicleIconKey;
+      iconColor?: string | null;
+      photoData?: string | null;
       speedLimitKmh?: number;
       traccarDeviceId?: number | null;
       geofence?: Geofence | null;

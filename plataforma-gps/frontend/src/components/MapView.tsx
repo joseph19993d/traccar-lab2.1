@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import { BarChart3, Check, CircleDot, Crosshair, Layers, Minus, Plus, Route, Tag } from 'lucide-react';
 import { MAP_LAYERS, MAP_LAYER_LIST, MapLayerKey, formatSpeed } from '../mapLayers';
 import { Device, RoutePoint } from '../types';
+import { renderVehicleIconSvg } from '../vehicleIcons';
 
 function escapeHtml(text: string): string {
   return text
@@ -13,11 +14,20 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
+export interface GeofenceDraft {
+  lat: number;
+  lng: number;
+  radiusMeters: number;
+  deviceName?: string;
+}
+
 interface Props {
   devices: Device[];
   selectedDeviceId: number | null;
   routePoints?: RoutePoint[];
   liveTrails?: Record<number, RoutePoint[]>;
+  geofenceDraft?: GeofenceDraft | null;
+  playbackPoint?: RoutePoint | null;
   mapLayer?: MapLayerKey;
   onChangeMapLayer?: (layer: MapLayerKey) => void;
   showLabels?: boolean;
@@ -31,6 +41,7 @@ interface Props {
   leftOffsetPx?: number;
   rightOffsetPx?: number;
   onSelectDevice: (id: number) => void;
+  onMapClick?: (lat: number, lng: number) => void;
   onQuickToggleLock?: (device: Device) => void;
   onToggleLabels?: () => void;
   onToggleGeofences?: () => void;
@@ -58,6 +69,8 @@ export const MapView: React.FC<Props> = ({
   selectedDeviceId,
   routePoints,
   liveTrails,
+  geofenceDraft,
+  playbackPoint,
   mapLayer,
   onChangeMapLayer,
   showLabels = true,
@@ -71,6 +84,7 @@ export const MapView: React.FC<Props> = ({
   leftOffsetPx = 370,
   rightOffsetPx = 80,
   onSelectDevice,
+  onMapClick,
   onQuickToggleLock,
   onToggleLabels,
   onToggleGeofences,
@@ -84,6 +98,12 @@ export const MapView: React.FC<Props> = ({
   const markersRef = useRef<Map<number, L.Marker>>(new Map());
   const overlayGroupRef = useRef<L.LayerGroup | null>(null);
   const liveTrailGroupRef = useRef<L.LayerGroup | null>(null);
+  const geofenceDraftGroupRef = useRef<L.LayerGroup | null>(null);
+  const playbackMarkerRef = useRef<L.Marker | null>(null);
+  const onMapClickRef = useRef(onMapClick);
+  useEffect(() => {
+    onMapClickRef.current = onMapClick;
+  }, [onMapClick]);
   const [localLayer, setLocalLayer] = useState<MapLayerKey>('google_hybrid');
   const [layersOpen, setLayersOpen] = useState(false);
   const didFitInitial = useRef(false);
@@ -136,6 +156,12 @@ export const MapView: React.FC<Props> = ({
     tileRef.current = L.tileLayer(cfg.url, opts).addTo(map);
     liveTrailGroupRef.current = L.layerGroup().addTo(map);
     overlayGroupRef.current = L.layerGroup().addTo(map);
+    geofenceDraftGroupRef.current = L.layerGroup().addTo(map);
+    map.on('click', (evt: L.LeafletMouseEvent) => {
+      if (onMapClickRef.current) {
+        onMapClickRef.current(evt.latlng.lat, evt.latlng.lng);
+      }
+    });
     mapRef.current = map;
 
     const resizeTimer = window.setTimeout(() => map.invalidateSize(), 120);
@@ -154,6 +180,8 @@ export const MapView: React.FC<Props> = ({
       markersRef.current.clear();
       liveTrailGroupRef.current = null;
       overlayGroupRef.current = null;
+      geofenceDraftGroupRef.current = null;
+      playbackMarkerRef.current = null;
     };
   }, []);
 
@@ -203,21 +231,24 @@ export const MapView: React.FC<Props> = ({
 
     for (const dev of devices) {
       if (!dev.lastPosition) continue;
-      const { lat, lng, speedKmh, battery, ignition } = dev.lastPosition;
+      const { lat, lng, speedKmh, course, battery, ignition } = dev.lastPosition;
       coordsForBounds.push([lat, lng]);
       existingIds.delete(dev.id);
 
       const isSelected = dev.id === selectedDeviceId;
       const isMoving = !dev.engineLocked && !dev.pendingLock && speedKmh > 0;
-      const color = dev.engineLocked
+      const statusColor = dev.engineLocked
         ? '#ef4444'
         : dev.pendingLock
         ? '#f59e0b'
         : speedKmh > 0
         ? '#10b981'
         : '#3b82f6';
+      const coreColor = dev.iconColor || statusColor;
       const label = escapeHtml(dev.plate || dev.name);
       const speedLabel = escapeHtml(formatSpeed(speedKmh, speedUnit));
+      const vehicleSvg = renderVehicleIconSvg(dev.iconKey, 17, '#ffffff', dev.vehicleType);
+      const courseDeg = Number.isFinite(course) ? Math.round(course) : 0;
 
       const icon = L.divIcon({
         className: 'mototrack-marker',
@@ -225,19 +256,18 @@ export const MapView: React.FC<Props> = ({
           <div class="mt-pin-wrap ${isSelected ? 'selected' : ''}">
             ${
               showLabels
-                ? `<div class="mt-pin-pill"><span class="mt-pill-dot" style="background:${color}"></span><span>${label}</span><b>${speedLabel}</b></div>`
+                ? `<div class="mt-pin-pill"><span class="mt-pill-dot" style="background:${statusColor}"></span><span>${label}</span><b>${speedLabel}</b></div>`
                 : ''
             }
             <div class="mt-pin-anchor">
-              ${isMoving || isSelected ? `<span class="mt-pin-ring" style="border-color:${color}"></span>` : ''}
-              <div class="mt-pin-core" style="background:${color};box-shadow:0 6px 16px ${color}88">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="5.5" cy="17.5" r="3.5"/>
-                  <circle cx="18.5" cy="17.5" r="3.5"/>
-                  <path d="M15 6h3l2 5h-5"/>
-                  <path d="M5.5 17.5 9 11h6l3.5 6.5"/>
-                  <path d="M9 11 7.5 8H5"/>
-                </svg>
+              ${isMoving || isSelected ? `<span class="mt-pin-ring" style="border-color:${statusColor}"></span>` : ''}
+              ${
+                isMoving
+                  ? `<span class="mt-pin-course" style="transform:rotate(${courseDeg}deg)"><i style="border-bottom-color:${statusColor}"></i></span>`
+                  : ''
+              }
+              <div class="mt-pin-core" style="background:${coreColor};box-shadow:0 6px 16px ${coreColor}88">
+                ${vehicleSvg}
               </div>
             </div>
           </div>
@@ -252,16 +282,31 @@ export const MapView: React.FC<Props> = ({
         ? 'ESPERANDO FRENO'
         : 'ACTIVO';
 
+      const gmapsUrl = `https://www.google.com/maps?q=${lat},${lng}`;
+      const streetUrl = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lng}`;
+      const photoHtml = dev.photoData
+        ? `<img src="${dev.photoData}" alt="" style="width:44px;height:44px;border-radius:10px;object-fit:cover;border:1px solid #cbd5e1;flex-shrink:0" />`
+        : '';
+
       const popupHtml = `
-        <div style="min-width:205px;color:#0f172a;font-family:system-ui,sans-serif;line-height:1.45">
-          <div style="font-weight:700;font-size:0.95rem">${escapeHtml(dev.name)} ${
-            dev.plate ? `<span style="color:#2563eb">(${escapeHtml(dev.plate)})</span>` : ''
-          }</div>
-          ${dev.companyName ? `<div style="font-size:0.75rem;color:#7e22ce;font-weight:600">${escapeHtml(dev.companyName)}</div>` : ''}
-          <div style="font-size:0.8rem;margin-top:4px;color:#334155">
+        <div style="min-width:225px;color:#0f172a;font-family:system-ui,sans-serif;line-height:1.45">
+          <div style="display:flex;align-items:center;gap:9px;margin-bottom:5px">
+            ${photoHtml}
+            <div>
+              <div style="font-weight:700;font-size:0.95rem">${escapeHtml(dev.name)} ${
+                dev.plate ? `<span style="color:#2563eb">(${escapeHtml(dev.plate)})</span>` : ''
+              }</div>
+              ${dev.companyName ? `<div style="font-size:0.75rem;color:#7e22ce;font-weight:600">${escapeHtml(dev.companyName)}</div>` : ''}
+            </div>
+          </div>
+          <div style="font-size:0.8rem;color:#334155">
             Velocidad: <b>${formatSpeed(speedKmh, speedUnit)}</b> · Batería: <b>${battery}%</b><br/>
             Ignición: <b>${ignition ? 'ENCENDIDA' : 'APAGADA'}</b> · Motor:
             <b style="color:${dev.engineLocked ? '#dc2626' : dev.pendingLock ? '#d97706' : '#059669'}">${statusText}</b>
+          </div>
+          <div style="display:flex;gap:6px;margin-top:8px">
+            <a href="${gmapsUrl}" target="_blank" rel="noreferrer" style="flex:1;text-align:center;font-size:0.74rem;font-weight:700;padding:4px 6px;border-radius:7px;background:#eff6ff;color:#1d4ed8;text-decoration:none;border:1px solid #bfdbfe">Google Maps</a>
+            <a href="${streetUrl}" target="_blank" rel="noreferrer" style="flex:1;text-align:center;font-size:0.74rem;font-weight:700;padding:4px 6px;border-radius:7px;background:#f0fdf4;color:#15803d;text-decoration:none;border:1px solid #bbf7d0">Street View</a>
           </div>
         </div>
       `;
@@ -471,12 +516,78 @@ export const MapView: React.FC<Props> = ({
     }
   }, [liveTrails, devices, selectedDeviceId, showLiveTrail, routePoints, speedUnit]);
 
+  // Vista previa interactiva de geocerca al hacer clic en el mapa
+  useEffect(() => {
+    const group = geofenceDraftGroupRef.current;
+    if (!group) return;
+    group.clearLayers();
+    if (!geofenceDraft) return;
+
+    L.circle([geofenceDraft.lat, geofenceDraft.lng], {
+      radius: geofenceDraft.radiusMeters,
+      color: '#10b981',
+      weight: 2.5,
+      fillColor: '#10b981',
+      fillOpacity: 0.14,
+      dashArray: '8 6',
+    }).addTo(group);
+
+    L.circleMarker([geofenceDraft.lat, geofenceDraft.lng], {
+      radius: 7,
+      color: '#ffffff',
+      weight: 2.5,
+      fillColor: '#10b981',
+      fillOpacity: 1,
+    })
+      .bindTooltip(
+        `Centro geocerca${geofenceDraft.deviceName ? ` (${escapeHtml(geofenceDraft.deviceName)})` : ''} · ${geofenceDraft.radiusMeters} m`,
+        { direction: 'top' }
+      )
+      .addTo(group);
+  }, [geofenceDraft]);
+
+  // Marcador animado para el reproductor de historial (Playback)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (!playbackPoint) {
+      if (playbackMarkerRef.current) {
+        map.removeLayer(playbackMarkerRef.current);
+        playbackMarkerRef.current = null;
+      }
+      return;
+    }
+
+    const speedTxt = escapeHtml(formatSpeed(playbackPoint.speedKmh, speedUnit));
+    const icon = L.divIcon({
+      className: 'playback-marker-wrap',
+      html: `<div class="playback-marker"><span class="pb-ring"></span><span class="pb-dot"></span><span class="pb-speed">${speedTxt}</span></div>`,
+      iconSize: [72, 42],
+      iconAnchor: [36, 21],
+    });
+
+    if (playbackMarkerRef.current) {
+      playbackMarkerRef.current.setLatLng([playbackPoint.lat, playbackPoint.lng]);
+      playbackMarkerRef.current.setIcon(icon);
+    } else {
+      playbackMarkerRef.current = L.marker([playbackPoint.lat, playbackPoint.lng], {
+        icon,
+        zIndexOffset: 1000,
+      }).addTo(map);
+    }
+  }, [playbackPoint, speedUnit]);
+
   const hasQuickToggles = Boolean(
     onToggleLabels || onToggleGeofences || onToggleLiveTrail || onToggleStatusWidget
   );
 
   return (
-    <div className={`map-container-wrap ${activeConfig.darkFilter ? 'map-dark-tiles' : ''}`}>
+    <div
+      className={`map-container-wrap ${activeConfig.darkFilter ? 'map-dark-tiles' : ''} ${
+        geofenceDraft ? 'map-picking-cursor' : ''
+      }`}
+    >
       <div className="right-map-toolbar" aria-label="Herramientas de mapa">
         <div className="rmt-group">
           <button

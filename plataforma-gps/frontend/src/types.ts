@@ -1,3 +1,6 @@
+import { VehicleIconKey } from './vehicleIcons';
+
+export type { VehicleIconKey };
 export type UserRole = 'admin' | 'client';
 export type AlarmType =
   | 'overspeed'
@@ -37,6 +40,7 @@ export interface User {
   phone: string | null;
   timezone: string;
   active: boolean;
+  avatarData?: string | null;
   deviceCount?: number;
   createdAt: string;
   updatedAt: string;
@@ -73,6 +77,12 @@ export interface Device {
   brand: string | null;
   model: string | null;
   vehicleType: 'moto' | 'car' | 'truck';
+  iconKey?: VehicleIconKey;
+  iconColor?: string | null;
+  photoData?: string | null;
+  planName?: string | null;
+  expiresAt?: string | null;
+  isExpired?: boolean;
   status: 'online' | 'offline';
   engineLocked: boolean;
   pendingLock: boolean;
@@ -175,7 +185,29 @@ export interface AdminDashboard {
   onlineDevices: number;
   lockedDevices: number;
   pendingLockDevices: number;
+  expiredDevices?: number;
   unreadNotifications: number;
   activeSchedules: number;
   totalPositions: number;
+}
+
+export interface AuditLog {
+  id: number;
+  userId: number | null;
+  userName: string | null;
+  action: string;
+  targetType: string;
+  targetId: number | null;
+  detail: string | null;
+  ipAddress: string | null;
+  createdAt: string;
+}
+
+export interface HealthInfo {
+  status: string;
+  databaseEngine?: string;
+  features?: {
+    showDemoAccounts: boolean;
+    clientSandbox: boolean;
+  };
 }

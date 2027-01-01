@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Building2, Lock, Navigation, ShieldCheck, UserPlus } from 'lucide-react';
 import { api, setStoredSession } from '../api';
 import { User } from '../types';
@@ -15,6 +15,21 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
   const [phone, setPhone] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [showDemo, setShowDemo] = useState<boolean>(
+    () => import.meta.env.VITE_SHOW_DEMO !== 'false'
+  );
+
+  useEffect(() => {
+    if (import.meta.env.VITE_SHOW_DEMO === 'false') return;
+    api
+      .health()
+      .then((h) => {
+        if (h.features && h.features.showDemoAccounts === false) {
+          setShowDemo(false);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -144,60 +159,62 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
           </button>
         </form>
 
-        <div className="demo-box">
-          <p className="login-subtitle" style={{ textAlign: 'center', marginBottom: 8 }}>
-            Acceso rápido de demostración (1 clic):
-          </p>
-          <div className="demo-grid">
-            <button
-              type="button"
-              disabled={loading}
-              className="demo-btn"
-              onClick={() => void quickLogin('admin@mototrack.gps', 'Admin1234!')}
-            >
-              <span className="flex-row" style={{ flexWrap: 'nowrap' }}>
-                <ShieldCheck size={17} color="#60a5fa" />
-                <span>
-                  <strong style={{ display: 'block', fontSize: '0.84rem' }}>Administrador Global</strong>
-                  <small>admin@mototrack.gps · Toda la flota y empresas</small>
+        {showDemo && (
+          <div className="demo-box">
+            <p className="login-subtitle" style={{ textAlign: 'center', marginBottom: 8 }}>
+              Acceso rápido de demostración (1 clic):
+            </p>
+            <div className="demo-grid">
+              <button
+                type="button"
+                disabled={loading}
+                className="demo-btn"
+                onClick={() => void quickLogin('admin@mototrack.gps', 'Admin1234!')}
+              >
+                <span className="flex-row" style={{ flexWrap: 'nowrap' }}>
+                  <ShieldCheck size={17} color="#60a5fa" />
+                  <span>
+                    <strong style={{ display: 'block', fontSize: '0.84rem' }}>Administrador Global</strong>
+                    <small>admin@mototrack.gps · Toda la flota y empresas</small>
+                  </span>
                 </span>
-              </span>
-              <span className="badge badge-blue">ADMIN</span>
-            </button>
+                <span className="badge badge-blue">ADMIN</span>
+              </button>
 
-            <button
-              type="button"
-              disabled={loading}
-              className="demo-btn"
-              onClick={() => void quickLogin('carlos@cliente.gps', 'Cliente1234!')}
-            >
-              <span className="flex-row" style={{ flexWrap: 'nowrap' }}>
-                <Building2 size={17} color="#34d399" />
-                <span>
-                  <strong style={{ display: 'block', fontSize: '0.84rem' }}>Carlos Méndez (2 motos)</strong>
-                  <small>carlos@cliente.gps · Domicilios Rápidos S.A.S.</small>
+              <button
+                type="button"
+                disabled={loading}
+                className="demo-btn"
+                onClick={() => void quickLogin('carlos@cliente.gps', 'Cliente1234!')}
+              >
+                <span className="flex-row" style={{ flexWrap: 'nowrap' }}>
+                  <Building2 size={17} color="#34d399" />
+                  <span>
+                    <strong style={{ display: 'block', fontSize: '0.84rem' }}>Carlos Méndez (2 motos)</strong>
+                    <small>carlos@cliente.gps · Domicilios Rápidos S.A.S.</small>
+                  </span>
                 </span>
-              </span>
-              <span className="badge badge-green">CLIENTE</span>
-            </button>
+                <span className="badge badge-green">CLIENTE</span>
+              </button>
 
-            <button
-              type="button"
-              disabled={loading}
-              className="demo-btn"
-              onClick={() => void quickLogin('laura@cliente.gps', 'Cliente1234!')}
-            >
-              <span className="flex-row" style={{ flexWrap: 'nowrap' }}>
-                <Building2 size={17} color="#c084fc" />
-                <span>
-                  <strong style={{ display: 'block', fontSize: '0.84rem' }}>Laura Gómez (1 moto)</strong>
-                  <small>laura@cliente.gps · MotoExpress Medellín</small>
+              <button
+                type="button"
+                disabled={loading}
+                className="demo-btn"
+                onClick={() => void quickLogin('laura@cliente.gps', 'Cliente1234!')}
+              >
+                <span className="flex-row" style={{ flexWrap: 'nowrap' }}>
+                  <Building2 size={17} color="#c084fc" />
+                  <span>
+                    <strong style={{ display: 'block', fontSize: '0.84rem' }}>Laura Gómez (1 moto)</strong>
+                    <small>laura@cliente.gps · MotoExpress Medellín</small>
+                  </span>
                 </span>
-              </span>
-              <span className="badge badge-company">CLIENTE</span>
-            </button>
+                <span className="badge badge-company">CLIENTE</span>
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

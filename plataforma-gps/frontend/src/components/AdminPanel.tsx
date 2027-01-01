@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Building2, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
+import { Building2, Calendar, ClipboardList, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
 import { api } from '../api';
-import { AdminDashboard, Company, Device, User } from '../types';
+import { AdminDashboard, AuditLog, Company, Device, User } from '../types';
+import { renderVehicleIconSvg } from '../vehicleIcons';
 
 interface Props {
   devices: Device[];
@@ -13,6 +14,7 @@ export const AdminPanel: React.FC<Props> = ({ devices, onRefreshAll, onFeedback 
   const [dashboard, setDashboard] = useState<AdminDashboard | null>(null);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [users, setUsers] = useState<User[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
 
   // Formulario nueva empresa
   const [compName, setCompName] = useState('');
@@ -32,14 +34,40 @@ export const AdminPanel: React.FC<Props> = ({ devices, onRefreshAll, onFeedback 
 
   const loadData = async () => {
     try {
-      const [d, c, u] = await Promise.all([
+      const [d, c, u, logs] = await Promise.all([
         api.adminDashboard(),
         api.adminCompanies(),
         api.adminUsers(),
+        api.adminAuditLogs(30).catch(() => []),
       ]);
       setDashboard(d);
       setCompanies(c);
       setUsers(u);
+      setAuditLogs(logs);
+    } catch (err) {
+      onFeedback((err as Error).message, 'critical');
+    }
+  };
+
+  const handleEditSubscription = async (d: Device) => {
+    const planName = prompt('Nombre del plan (ej: Plan Pro Mensual):', d.planName || 'Plan Pro Mensual');
+    if (planName === null) return;
+    const currentDate = d.expiresAt ? d.expiresAt.slice(0, 10) : '';
+    const rawDate = prompt(
+      'Fecha de vencimiento (YYYY-MM-DD, vacío = sin vencimiento):',
+      currentDate
+    );
+    if (rawDate === null) return;
+    const trimmed = rawDate.trim();
+    const expiresAt = trimmed ? `${trimmed}T23:59:59.000Z` : null;
+    try {
+      await api.adminUpdateSubscription(d.id, {
+        planName: planName.trim() || null,
+        expiresAt,
+      });
+      await loadData();
+      onRefreshAll();
+      onFeedback(`Suscripción actualizada para ${d.name}`, 'info');
     } catch (err) {
       onFeedback((err as Error).message, 'critical');
     }
@@ -226,6 +254,12 @@ export const AdminPanel: React.FC<Props> = ({ devices, onRefreshAll, onFeedback 
           <div className="kpi-card">
             <small>Alarmas sin leer</small>
             <strong style={{ color: 'var(--warning)' }}>{dashboard.unreadNotifications}</strong>
+          </div>
+          <div className="kpi-card">
+            <small>Suscrip. vencidas</small>
+            <strong style={{ color: (dashboard.expiredDevices || 0) > 0 ? 'var(--danger)' : 'var(--success)' }}>
+              {dashboard.expiredDevices || 0}
+            </strong>
           </div>
         </div>
       )}
@@ -481,68 +515,158 @@ export const AdminPanel: React.FC<Props> = ({ devices, onRefreshAll, onFeedback 
         </div>
       </div>
 
-      {/* Asignación de empresa y dueño por vehículo */}
-      <div className="card">
-        <h3 className="mb-12">Asignar / Reasignar Dispositivos (Empresa y Dueño)</h3>
+      {/* Asignación de empresa, dueño y suscripción por vehículo */}
+      <div className="card mb-12">
+        <h3 className="mb-12">Asignar / Reasignar Dispositivos y Suscripciones</h3>
         <div className="table-wrap">
           <table className="data-table">
             <thead>
               <tr>
-                <th>Moto</th>
+                <th>Vehículo</th>
                 <th>Placa / IMEI</th>
                 <th>Estado</th>
+                <th>Suscripción</th>
                 <th>Empresa</th>
                 <th>Cliente dueño</th>
               </tr>
             </thead>
             <tbody>
-              {devices.map((d) => (
-                <tr key={d.id}>
-                  <td><strong>{d.name}</strong></td>
-                  <td>
-                    {d.plate || '-'}
-                    <div className="text-muted">{d.uniqueId}</div>
-                  </td>
-                  <td>
-                    <span className={`badge ${d.engineLocked ? 'badge-red' : 'badge-green'}`}>
-                      {d.engineLocked ? 'BLOQUEADA' : 'ACTIVA'}
-                    </span>
-                  </td>
-                  <td style={{ minWidth: 200 }}>
-                    <select
-                      value={d.companyId ?? ''}
-                      onChange={(e) =>
-                        void handleAssign(
-                          d.id,
-                          d.ownerId,
-                          e.target.value ? Number(e.target.value) : null
-                        )
-                      }
-                    >
-                      <option value="">Sin empresa</option>
-                      {companies.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} ({c.vehicleCount ?? 0}/{c.maxVehicles})
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td style={{ minWidth: 210 }}>
-                    <select
-                      value={d.ownerId}
-                      onChange={(e) =>
-                        void handleAssign(d.id, Number(e.target.value), d.companyId)
-                      }
-                    >
-                      {users.map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.name} ({u.role})
-                        </option>
-                      ))}
-                    </select>
+              {devices.map((d) => {
+                const daysLeft = d.expiresAt
+                  ? Math.ceil((Date.parse(d.expiresAt) - Date.now()) / 86_400_000)
+                  : null;
+                return (
+                  <tr key={d.id}>
+                    <td>
+                      <div className="flex-row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+                        <span
+                          className="vehicle-row-icon"
+                          style={{ background: d.iconColor || 'var(--primary)' }}
+                          dangerouslySetInnerHTML={{
+                            __html: renderVehicleIconSvg(d.iconKey, 15, '#ffffff', d.vehicleType),
+                          }}
+                        />
+                        <strong>{d.name}</strong>
+                      </div>
+                    </td>
+                    <td>
+                      {d.plate || '-'}
+                      <div className="text-muted">{d.uniqueId}</div>
+                    </td>
+                    <td>
+                      <span className={`badge ${d.engineLocked ? 'badge-red' : 'badge-green'}`}>
+                        {d.engineLocked ? 'BLOQUEADA' : 'ACTIVA'}
+                      </span>
+                    </td>
+                    <td style={{ minWidth: 165 }}>
+                      <div className="stack" style={{ gap: 4 }}>
+                        {d.isExpired ? (
+                          <span className="badge badge-red">VENCIDO</span>
+                        ) : daysLeft !== null && daysLeft <= 7 ? (
+                          <span className="badge badge-amber">Vence en {daysLeft}d</span>
+                        ) : d.expiresAt ? (
+                          <span className="badge badge-green">
+                            {new Date(d.expiresAt).toLocaleDateString('es-CO')}
+                          </span>
+                        ) : (
+                          <span className="text-muted" style={{ fontSize: '0.75rem' }}>Sin límite</span>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-xs"
+                          onClick={() => void handleEditSubscription(d)}
+                        >
+                          <Calendar size={11} /> Plan / Vence
+                        </button>
+                      </div>
+                    </td>
+                    <td style={{ minWidth: 190 }}>
+                      <select
+                        value={d.companyId ?? ''}
+                        onChange={(e) =>
+                          void handleAssign(
+                            d.id,
+                            d.ownerId,
+                            e.target.value ? Number(e.target.value) : null
+                          )
+                        }
+                      >
+                        <option value="">Sin empresa</option>
+                        {companies.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} ({c.vehicleCount ?? 0}/{c.maxVehicles})
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td style={{ minWidth: 195 }}>
+                      <select
+                        value={d.ownerId}
+                        onChange={(e) =>
+                          void handleAssign(d.id, Number(e.target.value), d.companyId)
+                        }
+                      >
+                        {users.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.name} ({u.role})
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Auditoría de acciones sensibles */}
+      <div className="card">
+        <div className="flex-between mb-12">
+          <div className="flex-row">
+            <ClipboardList size={18} color="var(--primary)" />
+            <h3>Auditoría de Acciones Sensibles ({auditLogs.length})</h3>
+          </div>
+          <button
+            type="button"
+            className="btn btn-outline btn-xs"
+            onClick={() => void loadData()}
+          >
+            <RefreshCw size={12} /> Actualizar
+          </button>
+        </div>
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Usuario</th>
+                <th>Acción</th>
+                <th>Detalle</th>
+                <th>IP</th>
+              </tr>
+            </thead>
+            <tbody>
+              {auditLogs.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="text-muted" style={{ textAlign: 'center', padding: 16 }}>
+                    Aún no hay eventos de auditoría registrados.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                auditLogs.map((log) => (
+                  <tr key={log.id}>
+                    <td style={{ whiteSpace: 'nowrap', fontSize: '0.78rem' }}>
+                      {new Date(log.createdAt).toLocaleString('es-CO')}
+                    </td>
+                    <td>{log.userName || '-'}</td>
+                    <td><span className="badge badge-blue">{log.action}</span></td>
+                    <td style={{ fontSize: '0.8rem' }}>{log.detail || '-'}</td>
+                    <td style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>{log.ipAddress || '-'}</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

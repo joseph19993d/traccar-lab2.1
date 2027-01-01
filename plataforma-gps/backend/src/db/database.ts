@@ -194,6 +194,7 @@ export class AppDatabase {
         phone TEXT,
         timezone TEXT NOT NULL DEFAULT 'America/Bogota',
         active INTEGER NOT NULL DEFAULT 1,
+        avatar_data TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )`,
@@ -208,6 +209,11 @@ export class AppDatabase {
         brand TEXT,
         model TEXT,
         vehicle_type TEXT NOT NULL DEFAULT 'moto' CHECK (vehicle_type IN ('moto', 'car', 'truck')),
+        icon_key TEXT NOT NULL DEFAULT 'moto_urban',
+        icon_color TEXT,
+        photo_data TEXT,
+        plan_name TEXT,
+        expires_at TEXT,
         status TEXT NOT NULL DEFAULT 'offline' CHECK (status IN ('online', 'offline')),
         engine_locked INTEGER NOT NULL DEFAULT 0,
         pending_lock INTEGER NOT NULL DEFAULT 0,
@@ -297,6 +303,18 @@ export class AppDatabase {
         created_at TEXT NOT NULL
       )`,
       `CREATE INDEX IF NOT EXISTS idx_commands_device ON command_logs(device_id, created_at)`,
+      `CREATE TABLE IF NOT EXISTS audit_logs (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        user_name TEXT,
+        action TEXT NOT NULL,
+        target_type TEXT NOT NULL,
+        target_id INTEGER,
+        detail TEXT,
+        ip_address TEXT,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at)`,
     ];
 
     for (const stmt of statements) {
@@ -314,6 +332,30 @@ export class AppDatabase {
     );
     await this.pool.query('CREATE INDEX IF NOT EXISTS idx_devices_company ON devices(company_id)');
     await this.pool.query('ALTER TABLE alarm_rules ADD COLUMN IF NOT EXISTS name TEXT');
+    await this.pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_data TEXT');
+    await this.pool.query(
+      "ALTER TABLE devices ADD COLUMN IF NOT EXISTS icon_key TEXT NOT NULL DEFAULT 'moto_urban'"
+    );
+    await this.pool.query('ALTER TABLE devices ADD COLUMN IF NOT EXISTS icon_color TEXT');
+    await this.pool.query('ALTER TABLE devices ADD COLUMN IF NOT EXISTS photo_data TEXT');
+    await this.pool.query('ALTER TABLE devices ADD COLUMN IF NOT EXISTS plan_name TEXT');
+    await this.pool.query('ALTER TABLE devices ADD COLUMN IF NOT EXISTS expires_at TEXT');
+    await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS audit_logs (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        user_name TEXT,
+        action TEXT NOT NULL,
+        target_type TEXT NOT NULL,
+        target_id INTEGER,
+        detail TEXT,
+        ip_address TEXT,
+        created_at TEXT NOT NULL
+      )
+    `);
+    await this.pool.query(
+      'CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at)'
+    );
     await this.pool.query(`
       DO $$
       DECLARE
@@ -360,6 +402,7 @@ export class AppDatabase {
         phone TEXT,
         timezone TEXT NOT NULL DEFAULT 'America/Bogota',
         active INTEGER NOT NULL DEFAULT 1,
+        avatar_data TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE SET NULL
@@ -376,6 +419,11 @@ export class AppDatabase {
         brand TEXT,
         model TEXT,
         vehicle_type TEXT NOT NULL DEFAULT 'moto' CHECK (vehicle_type IN ('moto', 'car', 'truck')),
+        icon_key TEXT NOT NULL DEFAULT 'moto_urban',
+        icon_color TEXT,
+        photo_data TEXT,
+        plan_name TEXT,
+        expires_at TEXT,
         status TEXT NOT NULL DEFAULT 'offline' CHECK (status IN ('online', 'offline')),
         engine_locked INTEGER NOT NULL DEFAULT 0,
         pending_lock INTEGER NOT NULL DEFAULT 0,
@@ -484,6 +532,21 @@ export class AppDatabase {
       );
 
       CREATE INDEX IF NOT EXISTS idx_commands_device ON command_logs(device_id, created_at);
+
+      CREATE TABLE IF NOT EXISTS audit_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER,
+        user_name TEXT,
+        action TEXT NOT NULL,
+        target_type TEXT NOT NULL,
+        target_id INTEGER,
+        detail TEXT,
+        ip_address TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at);
     `);
   }
 
@@ -511,6 +574,9 @@ export class AppDatabase {
         'ALTER TABLE users ADD COLUMN company_id INTEGER REFERENCES companies(id) ON DELETE SET NULL;'
       );
     }
+    if (!userCols.includes('avatar_data')) {
+      this.db.run('ALTER TABLE users ADD COLUMN avatar_data TEXT;');
+    }
 
     const deviceCols = this.sqliteAllSync<{ name: string }>('PRAGMA table_info(devices)').map(
       (c) => c.name
@@ -520,6 +586,37 @@ export class AppDatabase {
         'ALTER TABLE devices ADD COLUMN company_id INTEGER REFERENCES companies(id) ON DELETE SET NULL;'
       );
     }
+    if (!deviceCols.includes('icon_key')) {
+      this.db.run("ALTER TABLE devices ADD COLUMN icon_key TEXT NOT NULL DEFAULT 'moto_urban';");
+    }
+    if (!deviceCols.includes('icon_color')) {
+      this.db.run('ALTER TABLE devices ADD COLUMN icon_color TEXT;');
+    }
+    if (!deviceCols.includes('photo_data')) {
+      this.db.run('ALTER TABLE devices ADD COLUMN photo_data TEXT;');
+    }
+    if (!deviceCols.includes('plan_name')) {
+      this.db.run('ALTER TABLE devices ADD COLUMN plan_name TEXT;');
+    }
+    if (!deviceCols.includes('expires_at')) {
+      this.db.run('ALTER TABLE devices ADD COLUMN expires_at TEXT;');
+    }
+
+    this.db.run(`
+      CREATE TABLE IF NOT EXISTS audit_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER,
+        user_name TEXT,
+        action TEXT NOT NULL,
+        target_type TEXT NOT NULL,
+        target_id INTEGER,
+        detail TEXT,
+        ip_address TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at);
+    `);
 
     this.db.run('CREATE INDEX IF NOT EXISTS idx_devices_company ON devices(company_id);');
 

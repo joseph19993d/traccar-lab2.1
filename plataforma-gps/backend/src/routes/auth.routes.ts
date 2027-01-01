@@ -4,6 +4,7 @@ import { AppDatabase } from '../db/database';
 import { requireAuth } from '../middleware/auth';
 import { User, toPublicUser } from '../types/models';
 import { asyncHandler } from '../utils/asyncHandler';
+import { isValidImageDataUrl } from '../utils/audit';
 import {
   hashPassword,
   signAccessToken,
@@ -29,6 +30,12 @@ const updateProfileSchema = z.object({
   name: z.string().min(2).max(120).optional(),
   phone: z.string().max(40).optional().nullable(),
   timezone: z.string().max(64).optional(),
+  avatarData: z
+    .string()
+    .max(140000)
+    .refine(isValidImageDataUrl, 'Formato de imagen inválido (usa WebP, JPEG o PNG)')
+    .nullable()
+    .optional(),
   currentPassword: z.string().optional(),
   newPassword: z.string().min(6).max(128).optional(),
 });
@@ -186,11 +193,12 @@ export function createAuthRouter(db: AppDatabase): Router {
 
       const now = new Date().toISOString();
       await db.run(
-        `UPDATE users SET name = ?, phone = ?, timezone = ?, password_hash = ?, updated_at = ? WHERE id = ?`,
+        `UPDATE users SET name = ?, phone = ?, timezone = ?, avatar_data = ?, password_hash = ?, updated_at = ? WHERE id = ?`,
         [
           parsed.data.name?.trim() ?? user.name,
           parsed.data.phone !== undefined ? parsed.data.phone : user.phone,
           parsed.data.timezone ?? user.timezone,
+          parsed.data.avatarData !== undefined ? parsed.data.avatarData : (user.avatar_data ?? null),
           passwordHash,
           now,
           user.id,

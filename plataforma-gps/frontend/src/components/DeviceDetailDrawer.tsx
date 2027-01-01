@@ -1,7 +1,30 @@
-import React, { useEffect, useState } from 'react';
-import { Battery, Building2, Gauge, Lock, MapPin, Power, Save, Trash2, Unlock, User, X, Zap } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Battery,
+  Building2,
+  Camera,
+  Crosshair,
+  ExternalLink,
+  Gauge,
+  Lock,
+  MapPin,
+  Power,
+  Save,
+  Share2,
+  Trash2,
+  Unlock,
+  User,
+  X,
+  Zap,
+} from 'lucide-react';
 import { api } from '../api';
-import { CommandLog, Device } from '../types';
+import { CommandLog, Device, VehicleIconKey } from '../types';
+import {
+  ICON_COLOR_SWATCHES,
+  VEHICLE_ICON_LIST,
+  compressImageToDataUrl,
+  getVehicleIcon,
+} from '../vehicleIcons';
 
 interface Props {
   device: Device;
@@ -9,6 +32,7 @@ interface Props {
   onClose: () => void;
   onUpdated: (device: Device) => void;
   onDeleted: (deviceId: number) => void;
+  onStartGeofencePick?: (device: Device) => void;
   onFeedback: (msg: string, severity?: 'info' | 'warning' | 'critical') => void;
 }
 
@@ -18,24 +42,34 @@ export const DeviceDetailDrawer: React.FC<Props> = ({
   onClose,
   onUpdated,
   onDeleted,
+  onStartGeofencePick,
   onFeedback,
 }) => {
   const [name, setName] = useState(device.name);
   const [plate, setPlate] = useState(device.plate || '');
   const [brand, setBrand] = useState(device.brand || '');
   const [model, setModel] = useState(device.model || '');
+  const [iconKey, setIconKey] = useState<VehicleIconKey>(
+    getVehicleIcon(device.iconKey, device.vehicleType).key
+  );
+  const [iconColor, setIconColor] = useState<string | null>(device.iconColor ?? null);
+  const [photoData, setPhotoData] = useState<string | null>(device.photoData ?? null);
   const [speedLimit, setSpeedLimit] = useState(String(device.speedLimitKmh));
   const [geoLat, setGeoLat] = useState(device.geofence ? String(device.geofence.lat) : '');
   const [geoLng, setGeoLng] = useState(device.geofence ? String(device.geofence.lng) : '');
   const [geoRadius, setGeoRadius] = useState(device.geofence ? String(device.geofence.radiusMeters) : '3000');
   const [commands, setCommands] = useState<CommandLog[]>([]);
   const [busy, setBusy] = useState(false);
+  const photoFileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setName(device.name);
     setPlate(device.plate || '');
     setBrand(device.brand || '');
     setModel(device.model || '');
+    setIconKey(getVehicleIcon(device.iconKey, device.vehicleType).key);
+    setIconColor(device.iconColor ?? null);
+    setPhotoData(device.photoData ?? null);
     setSpeedLimit(String(device.speedLimitKmh));
     setGeoLat(device.geofence ? String(device.geofence.lat) : '');
     setGeoLng(device.geofence ? String(device.geofence.lng) : '');
@@ -43,16 +77,35 @@ export const DeviceDetailDrawer: React.FC<Props> = ({
     api.commands(device.id).then(setCommands).catch(() => {});
   }, [device]);
 
+  const handlePhotoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImageToDataUrl(file, 160);
+      setPhotoData(compressed);
+      onFeedback('Foto del vehículo lista (comprimida). Pulsa "Guardar cambios".', 'info');
+    } catch (err) {
+      onFeedback((err as Error).message, 'warning');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     try {
       const hasGeo = geoLat.trim() !== '' && geoLng.trim() !== '' && Number(geoRadius) >= 50;
+      const iconMeta = getVehicleIcon(iconKey, device.vehicleType);
       const updated = await api.updateDevice(device.id, {
         name: name.trim(),
         plate: plate.trim() || null,
         brand: brand.trim() || null,
         model: model.trim() || null,
+        vehicleType: iconMeta.vehicleType,
+        iconKey,
+        iconColor,
+        photoData,
         speedLimitKmh: Number(speedLimit) || 80,
         geofence: hasGeo
           ? { lat: Number(geoLat), lng: Number(geoLng), radiusMeters: Number(geoRadius) }
@@ -155,6 +208,13 @@ export const DeviceDetailDrawer: React.FC<Props> = ({
             <User size={12} /> {device.ownerName}
           </span>
         )}
+        {device.isExpired ? (
+          <span className="badge badge-red">SUSCRIPCIÓN VENCIDA</span>
+        ) : device.expiresAt ? (
+          <span className="badge badge-green">
+            {device.planName || 'Plan'} · vence {new Date(device.expiresAt).toLocaleDateString('es-CO')}
+          </span>
+        ) : null}
       </div>
 
       {/* Panel de Control de Motor y Encendido Remoto */}
@@ -252,13 +312,137 @@ export const DeviceDetailDrawer: React.FC<Props> = ({
             <div className="flex-row">
               <MapPin size={14} /> <span>{pos.address || `${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}`}</span>
             </div>
+            <div className="flex-row" style={{ marginTop: 4 }}>
+              <a
+                href={`https://www.google.com/maps?q=${pos.lat},${pos.lng}`}
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-outline btn-xs"
+              >
+                <ExternalLink size={12} /> Google Maps
+              </a>
+              <a
+                href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${pos.lat},${pos.lng}`}
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-outline btn-xs"
+              >
+                <MapPin size={12} /> Street View
+              </a>
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(
+                  `Ubicación actual de ${device.name}${device.plate ? ` (${device.plate})` : ''}: https://www.google.com/maps?q=${pos.lat},${pos.lng}`
+                )}`}
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-outline btn-xs"
+              >
+                <Share2 size={12} /> WhatsApp
+              </a>
+            </div>
           </div>
         )}
       </div>
 
-      {/* Formulario Editar Dispositivo y Geocerca */}
+      {/* Formulario Editar Dispositivo, Icono, Foto y Geocerca */}
       <form onSubmit={handleSave} className="stack">
-        <h4 style={{ fontSize: '0.9rem' }}>Editar información y geocerca</h4>
+        <h4 style={{ fontSize: '0.9rem' }}>Personalización visual (ícono, color y foto)</h4>
+
+        <div className="avatar-upload-row" style={{ padding: '8px 10px' }}>
+          <div className="avatar-circle" style={{ background: iconColor || 'var(--primary)' }}>
+            {photoData ? (
+              <img src={photoData} alt={device.name} />
+            ) : (
+              <span
+                className="icon-svg-inline"
+                dangerouslySetInnerHTML={{
+                  __html: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${getVehicleIcon(iconKey, device.vehicleType).svgInner}</svg>`,
+                }}
+              />
+            )}
+          </div>
+          <div className="stack" style={{ gap: 5 }}>
+            <strong style={{ fontSize: '0.82rem' }}>Foto del vehículo (opcional)</strong>
+            <div className="flex-row">
+              <input
+                ref={photoFileRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                style={{ display: 'none' }}
+                onChange={(e) => void handlePhotoFile(e)}
+              />
+              <button
+                type="button"
+                className="btn btn-outline btn-xs"
+                onClick={() => photoFileRef.current?.click()}
+              >
+                <Camera size={12} /> Subir foto
+              </button>
+              {photoData && (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-xs"
+                  onClick={() => setPhotoData(null)}
+                >
+                  <Trash2 size={12} /> Quitar
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <label className="field-label" style={{ marginBottom: 0 }}>
+          Tipo de ícono (motos y carros)
+        </label>
+        <div className="icon-picker-grid">
+          {VEHICLE_ICON_LIST.map((item) => {
+            const active = iconKey === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                className={`icon-picker-btn ${active ? 'active' : ''}`}
+                onClick={() => setIconKey(item.key)}
+                title={item.label}
+              >
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  dangerouslySetInnerHTML={{ __html: item.svgInner }}
+                />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <label className="field-label" style={{ marginBottom: 0 }}>
+          Color del marcador en el mapa
+        </label>
+        <div className="color-swatch-row">
+          {ICON_COLOR_SWATCHES.map((sw) => {
+            const active = iconColor === sw.value;
+            return (
+              <button
+                key={sw.label}
+                type="button"
+                className={`color-swatch-btn ${active ? 'active' : ''}`}
+                style={{ background: sw.preview }}
+                onClick={() => setIconColor(sw.value)}
+                title={sw.label}
+                aria-label={sw.label}
+              />
+            );
+          })}
+        </div>
+
+        <h4 style={{ fontSize: '0.9rem', marginTop: 4 }}>Editar información y geocerca</h4>
         <div>
           <label className="field-label">Nombre del vehículo / moto</label>
           <input value={name} onChange={(e) => setName(e.target.value)} required />
@@ -286,18 +470,29 @@ export const DeviceDetailDrawer: React.FC<Props> = ({
 
         <div className="flex-between mt-8">
           <label className="field-label" style={{ margin: 0 }}>Geocerca circular</label>
-          {pos && (
-            <button
-              type="button"
-              className="btn btn-outline btn-xs"
-              onClick={() => {
-                setGeoLat(String(pos.lat));
-                setGeoLng(String(pos.lng));
-              }}
-            >
-              Usar posición actual
-            </button>
-          )}
+          <div className="flex-row" style={{ gap: 6 }}>
+            {onStartGeofencePick && (
+              <button
+                type="button"
+                className="btn btn-primary btn-xs"
+                onClick={() => onStartGeofencePick(device)}
+              >
+                <Crosshair size={12} /> Elegir en el mapa
+              </button>
+            )}
+            {pos && (
+              <button
+                type="button"
+                className="btn btn-outline btn-xs"
+                onClick={() => {
+                  setGeoLat(String(pos.lat));
+                  setGeoLng(String(pos.lng));
+                }}
+              >
+                Usar posición actual
+              </button>
+            )}
+          </div>
         </div>
         <div className="flex-row">
           <div style={{ flex: 1 }}>

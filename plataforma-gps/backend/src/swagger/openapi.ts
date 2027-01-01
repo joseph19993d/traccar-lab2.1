@@ -77,6 +77,7 @@ export function buildOpenApiSpec(serverUrl = 'http://localhost:4000') {
             phone: { type: 'string', nullable: true, example: '+57 310 555 1234' },
             timezone: { type: 'string', example: 'America/Bogota' },
             active: { type: 'boolean', example: true },
+            avatarData: { type: 'string', nullable: true, description: 'Data URL comprimido (WebP/JPEG/PNG)' },
             createdAt: { type: 'string', format: 'date-time' },
             updatedAt: { type: 'string', format: 'date-time' },
           },
@@ -112,6 +113,26 @@ export function buildOpenApiSpec(serverUrl = 'http://localhost:4000') {
             brand: { type: 'string', nullable: true, example: 'Yamaha' },
             model: { type: 'string', nullable: true, example: 'MT-03 2024' },
             vehicleType: { type: 'string', enum: ['moto', 'car', 'truck'] },
+            iconKey: {
+              type: 'string',
+              enum: [
+                'moto_urban',
+                'moto_sport',
+                'moto_touring',
+                'moto_scooter',
+                'car_sedan',
+                'car_suv',
+                'car_pickup',
+                'van',
+                'truck',
+                'ebike',
+              ],
+            },
+            iconColor: { type: 'string', nullable: true, example: '#10b981' },
+            photoData: { type: 'string', nullable: true },
+            planName: { type: 'string', nullable: true, example: 'Plan Pro Mensual' },
+            expiresAt: { type: 'string', format: 'date-time', nullable: true },
+            isExpired: { type: 'boolean', example: false },
             status: { type: 'string', enum: ['online', 'offline'] },
             engineLocked: { type: 'boolean', example: false },
             pendingLock: { type: 'boolean', example: false },
@@ -446,6 +467,38 @@ export function buildOpenApiSpec(serverUrl = 'http://localhost:4000') {
             '200': { description: 'Dispositivo reasignado' },
             '409': { description: 'La empresa alcanzó su límite máximo de vehículos' },
           },
+        },
+      },
+      '/api/v1/admin/devices/{id}/subscription': {
+        put: {
+          tags: ['Admin'],
+          summary: 'Actualizar plan y fecha de vencimiento de suscripción de un vehículo',
+          security: [{ BearerAuth: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    planName: { type: 'string', nullable: true, example: 'Plan Pro Anual' },
+                    expiresAt: { type: 'string', format: 'date-time', nullable: true },
+                  },
+                },
+              },
+            },
+          },
+          responses: { '200': { description: 'Suscripción actualizada' } },
+        },
+      },
+      '/api/v1/admin/audit-logs': {
+        get: {
+          tags: ['Admin'],
+          summary: 'Listar registros de auditoría de acciones sensibles (solo admin)',
+          security: [{ BearerAuth: [] }],
+          parameters: [{ name: 'limit', in: 'query', schema: { type: 'integer', default: 50 } }],
+          responses: { '200': { description: 'Lista de eventos de auditoría' } },
         },
       },
       '/api/v1/devices': {

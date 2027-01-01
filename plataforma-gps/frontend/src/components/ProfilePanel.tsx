@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
-import { Save, UserCircle } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Camera, Save, Trash2, UserCircle } from 'lucide-react';
 import { api } from '../api';
 import { User } from '../types';
+import { compressImageToDataUrl, getUserInitials } from '../vehicleIcons';
 
 interface Props {
   user: User;
@@ -13,9 +14,25 @@ export const ProfilePanel: React.FC<Props> = ({ user, onUserUpdated, onFeedback 
   const [name, setName] = useState(user.name);
   const [phone, setPhone] = useState(user.phone || '');
   const [timezone, setTimezone] = useState(user.timezone || 'America/Bogota');
+  const [avatarData, setAvatarData] = useState<string | null>(user.avatarData ?? null);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const handleAvatarFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImageToDataUrl(file, 160);
+      setAvatarData(compressed);
+      onFeedback('Foto lista (comprimida para cargar rápido). Pulsa "Guardar perfil".', 'info');
+    } catch (err) {
+      onFeedback((err as Error).message, 'warning');
+    } finally {
+      e.target.value = '';
+    }
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -25,6 +42,7 @@ export const ProfilePanel: React.FC<Props> = ({ user, onUserUpdated, onFeedback 
         name: name.trim(),
         phone: phone.trim() || null,
         timezone,
+        avatarData,
         currentPassword: currentPassword || undefined,
         newPassword: newPassword || undefined,
       });
@@ -43,14 +61,57 @@ export const ProfilePanel: React.FC<Props> = ({ user, onUserUpdated, onFeedback 
     <div className="page-scroll">
       <div className="card" style={{ maxWidth: 640 }}>
         <div className="flex-row mb-12">
-          <UserCircle size={24} color="#3b82f6" />
+          <UserCircle size={24} color="var(--primary)" />
           <div>
             <h2>Mi Perfil</h2>
-            <span className="text-muted">{user.email} · Rol: <strong>{user.role.toUpperCase()}</strong></span>
+            <span className="text-muted">
+              {user.email} · Rol: <strong>{user.role.toUpperCase()}</strong>
+            </span>
           </div>
         </div>
 
         <form onSubmit={handleSave} className="stack">
+          <div className="avatar-upload-row">
+            <div className="avatar-circle avatar-lg">
+              {avatarData ? (
+                <img src={avatarData} alt={user.name} />
+              ) : (
+                <span>{getUserInitials(name || user.name)}</span>
+              )}
+            </div>
+            <div className="stack" style={{ gap: 6 }}>
+              <strong style={{ fontSize: '0.88rem' }}>Foto de perfil (opcional)</strong>
+              <span className="text-muted" style={{ fontSize: '0.76rem' }}>
+                Se comprime automáticamente a 160×160 WebP (~15 KB) para no pesar.
+              </span>
+              <div className="flex-row">
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  style={{ display: 'none' }}
+                  onChange={(e) => void handleAvatarFile(e)}
+                />
+                <button
+                  type="button"
+                  className="btn btn-outline btn-xs"
+                  onClick={() => fileRef.current?.click()}
+                >
+                  <Camera size={13} /> Subir foto
+                </button>
+                {avatarData && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-xs"
+                    onClick={() => setAvatarData(null)}
+                  >
+                    <Trash2 size={13} /> Quitar
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
           <div>
             <label className="field-label">Nombre completo</label>
             <input required value={name} onChange={(e) => setName(e.target.value)} />

@@ -51,7 +51,13 @@ export function createTestRouter(
   simulator: GpsSimulator
 ): Router {
   const router = Router();
-  router.use(requireAuth(db));
+  router.use(requireAuth(db), (req, res, next) => {
+    if (!env.ALLOW_CLIENT_SANDBOX && req.user!.role !== 'admin') {
+      res.status(403).json({ error: 'El simulador está restringido a administradores en producción.' });
+      return;
+    }
+    next();
+  });
 
   const checkOwner = async (reqUser: { id: number; role: string }, deviceId: number) => {
     const device = await db.get<DeviceRow>('SELECT * FROM devices WHERE id = ?', [deviceId]);

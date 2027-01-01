@@ -21,6 +21,7 @@ import {
   LockScheduleRow,
   PositionRow,
   User,
+  VEHICLE_ICON_KEYS,
   toAlarmRuleDTO,
   toCommandLogDTO,
   toDeviceDTO,
@@ -28,6 +29,12 @@ import {
   toPositionDTO,
 } from '../types/models';
 import { asyncHandler } from '../utils/asyncHandler';
+import { isValidImageDataUrl, logAudit } from '../utils/audit';
+
+const imageDataSchema = z
+  .string()
+  .max(140000)
+  .refine(isValidImageDataUrl, 'Formato de imagen inválido (usa WebP, JPEG o PNG)');
 
 const createDeviceSchema = z.object({
   ownerId: z.number().int().positive().optional(),
@@ -39,6 +46,15 @@ const createDeviceSchema = z.object({
   brand: z.string().max(50).nullable().optional(),
   model: z.string().max(60).nullable().optional(),
   vehicleType: z.enum(['moto', 'car', 'truck']).optional(),
+  iconKey: z.enum(VEHICLE_ICON_KEYS).optional(),
+  iconColor: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/, 'Color hexadecimal inválido (#RRGGBB)')
+    .nullable()
+    .optional(),
+  photoData: imageDataSchema.nullable().optional(),
+  planName: z.string().max(60).nullable().optional(),
+  expiresAt: z.string().max(40).nullable().optional(),
   speedLimitKmh: z.number().min(10).max(250).optional(),
   geofence: z
     .object({
@@ -58,6 +74,15 @@ const updateDeviceSchema = z.object({
   brand: z.string().max(50).nullable().optional(),
   model: z.string().max(60).nullable().optional(),
   vehicleType: z.enum(['moto', 'car', 'truck']).optional(),
+  iconKey: z.enum(VEHICLE_ICON_KEYS).optional(),
+  iconColor: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/, 'Color hexadecimal inválido (#RRGGBB)')
+    .nullable()
+    .optional(),
+  photoData: imageDataSchema.nullable().optional(),
+  planName: z.string().max(60).nullable().optional(),
+  expiresAt: z.string().max(40).nullable().optional(),
   traccarDeviceId: z.number().int().positive().nullable().optional(),
   speedLimitKmh: z.number().min(10).max(250).optional(),
   geofence: z
@@ -230,14 +255,19 @@ export function createDevicesRouter(
 
       const now = new Date().toISOString();
       const hasCoords = parsed.data.initialLat !== undefined && parsed.data.initialLng !== undefined;
+      const vType = parsed.data.vehicleType || 'moto';
+      const defaultIcon = vType === 'car' ? 'car_sedan' : vType === 'truck' ? 'truck' : 'moto_urban';
+      const iconKey = parsed.data.iconKey || defaultIcon;
+      const isAdmin = req.user!.role === 'admin';
       const inserted = await db.run(
         `INSERT INTO devices (
           owner_id, company_id, traccar_device_id, unique_id, name, plate, brand, model, vehicle_type,
+          icon_key, icon_color, photo_data, plan_name, expires_at,
           status, engine_locked, pending_lock, speed_limit_kmh,
           geofence_lat, geofence_lng, geofence_radius_m,
           last_lat, last_lng, last_speed_kmh, last_course, last_battery, last_ignition,
           last_address, last_update, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, 0, 0, 100, 0, NULL, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, 0, 0, 100, 0, NULL, ?, ?)`,
         [
           ownerId,
           companyId,
@@ -247,7 +277,12 @@ export function createDevicesRouter(
           parsed.data.plate ?? null,
           parsed.data.brand ?? null,
           parsed.data.model ?? null,
-          parsed.data.vehicleType || 'moto',
+          vType,
+          iconKey,
+          parsed.data.iconColor ?? null,
+          parsed.data.photoData ?? null,
+          isAdmin ? (parsed.data.planName ?? null) : null,
+          isAdmin ? (parsed.data.expiresAt ?? null) : null,
           hasCoords ? 'online' : 'offline',
           parsed.data.speedLimitKmh ?? 80,
           parsed.data.geofence?.lat ?? null,
@@ -283,6 +318,15 @@ export function createDevicesRouter(
       }
 
       const dto = toDeviceDTO((await getDeviceJoined(inserted.lastInsertId))!);
+      await logAudit(db, {
+        userId: req.user!.id,
+        userName: req.user!.name,
+        action: 'device_create',
+        targetType: 'device',
+        targetId: dto.id,
+        detail: `Vehículo creado: ${dto.name} (${dto.uniqueId})`,
+        ipAddress: req.ip,
+      });
       wsHub.broadcastToDeviceSubscribers(ownerId, 'device_update', dto);
       res.status(201).json(dto);
     })
@@ -317,9 +361,11 @@ export function createDevicesRouter(
               radius: parsed.data.geofence.radiusMeters,
             };
 
+      const isAdmin = req.user!.role === 'admin';
       await db.run(
         `UPDATE devices SET
            name = ?, plate = ?, brand = ?, model = ?, vehicle_type = ?,
+           icon_key = ?, icon_color = ?, photo_data = ?, plan_name = ?, expires_at = ?,
            traccar_device_id = ?, speed_limit_kmh = ?,
            geofence_lat = ?, geofence_lng = ?, geofence_radius_m = ?
          WHERE id = ?`,
@@ -329,6 +375,11 @@ export function createDevicesRouter(
           parsed.data.brand !== undefined ? parsed.data.brand : d.brand,
           parsed.data.model !== undefined ? parsed.data.model : d.model,
           parsed.data.vehicleType ?? d.vehicle_type,
+          parsed.data.iconKey ?? d.icon_key ?? 'moto_urban',
+          parsed.data.iconColor !== undefined ? parsed.data.iconColor : (d.icon_color ?? null),
+          parsed.data.photoData !== undefined ? parsed.data.photoData : (d.photo_data ?? null),
+          isAdmin && parsed.data.planName !== undefined ? parsed.data.planName : (d.plan_name ?? null),
+          isAdmin && parsed.data.expiresAt !== undefined ? parsed.data.expiresAt : (d.expires_at ?? null),
           parsed.data.traccarDeviceId !== undefined ? parsed.data.traccarDeviceId : d.traccar_device_id,
           parsed.data.speedLimitKmh ?? d.speed_limit_kmh,
           geo.lat,
@@ -350,10 +401,27 @@ export function createDevicesRouter(
     auth,
     access,
     asyncHandler(async (req, res) => {
-      await db.run('DELETE FROM devices WHERE id = ?', [req.deviceRow!.id]);
+      const d = req.deviceRow!;
+      await db.run('DELETE FROM devices WHERE id = ?', [d.id]);
+      await logAudit(db, {
+        userId: req.user!.id,
+        userName: req.user!.name,
+        action: 'device_delete',
+        targetType: 'device',
+        targetId: d.id,
+        detail: `Vehículo eliminado: ${d.name} (${d.unique_id})`,
+        ipAddress: req.ip,
+      });
       res.status(204).send();
     })
   );
+
+  // Helper de control de vencimiento de suscripción para comandos remotos
+  const isSubscriptionExpired = (d: DeviceRow, role: string): boolean => {
+    if (role === 'admin' || !d.expires_at) return false;
+    const ms = Date.parse(d.expires_at);
+    return Number.isFinite(ms) && ms < Date.now();
+  };
 
   // Ubicación actual + dirección inversa (Nominatim OSM libre)
   router.get(
@@ -398,6 +466,13 @@ export function createDevicesRouter(
     access,
     asyncHandler(async (req, res) => {
       const d = req.deviceRow!;
+      if (isSubscriptionExpired(d, req.user!.role)) {
+        res.status(402).json({
+          error: 'La suscripción de este vehículo venció. Contacta al administrador para renovar.',
+          expiredAt: d.expires_at,
+        });
+        return;
+      }
       const forceImmediate = Boolean(req.body?.forceImmediate);
       const now = new Date().toISOString();
 
@@ -446,6 +521,15 @@ export function createDevicesRouter(
       });
 
       const updated = toDeviceDTO((await getDeviceJoined(d.id))!);
+      await logAudit(db, {
+        userId: req.user!.id,
+        userName: req.user!.name,
+        action: 'engine_lock',
+        targetType: 'device',
+        targetId: d.id,
+        detail: `Motor bloqueado: ${d.name}${forceImmediate ? ' (forzado)' : ''}`,
+        ipAddress: req.ip,
+      });
       wsHub.broadcastToDeviceSubscribers(d.owner_id, 'device_update', updated);
       res.json({ status: dispatch.status, mode: dispatch.mode, detail: dispatch.detail, device: updated });
     })
@@ -458,6 +542,13 @@ export function createDevicesRouter(
     access,
     asyncHandler(async (req, res) => {
       const d = req.deviceRow!;
+      if (isSubscriptionExpired(d, req.user!.role)) {
+        res.status(402).json({
+          error: 'La suscripción de este vehículo venció. Contacta al administrador para renovar.',
+          expiredAt: d.expires_at,
+        });
+        return;
+      }
       const action = req.body?.action as 'start' | 'stop' | undefined;
       const forceImmediate = Boolean(req.body?.forceImmediate);
       const now = new Date().toISOString();
@@ -524,6 +615,15 @@ export function createDevicesRouter(
       });
 
       const updated = toDeviceDTO((await getDeviceJoined(d.id))!);
+      await logAudit(db, {
+        userId: req.user!.id,
+        userName: req.user!.name,
+        action: 'engine_ignition',
+        targetType: 'device',
+        targetId: d.id,
+        detail: `Ignición (${action}): ${d.name}${forceImmediate ? ' (forzado)' : ''}`,
+        ipAddress: req.ip,
+      });
       wsHub.broadcastToDeviceSubscribers(d.owner_id, 'device_update', updated);
       res.json({ status: dispatch.status, action, mode: dispatch.mode, detail: dispatch.detail, device: updated });
     })
@@ -536,6 +636,13 @@ export function createDevicesRouter(
     access,
     asyncHandler(async (req, res) => {
       const d = req.deviceRow!;
+      if (isSubscriptionExpired(d, req.user!.role)) {
+        res.status(402).json({
+          error: 'La suscripción de este vehículo venció. Contacta al administrador para renovar.',
+          expiredAt: d.expires_at,
+        });
+        return;
+      }
       const now = new Date().toISOString();
       const dispatch = await traccarClient.sendEngineCommand(d.traccar_device_id, 'engineResume');
 
@@ -557,6 +664,15 @@ export function createDevicesRouter(
       });
 
       const updated = toDeviceDTO((await getDeviceJoined(d.id))!);
+      await logAudit(db, {
+        userId: req.user!.id,
+        userName: req.user!.name,
+        action: 'engine_unlock',
+        targetType: 'device',
+        targetId: d.id,
+        detail: `Motor desbloqueado: ${d.name}`,
+        ipAddress: req.ip,
+      });
       wsHub.broadcastToDeviceSubscribers(d.owner_id, 'device_update', updated);
       res.json({ status: dispatch.status, mode: dispatch.mode, detail: dispatch.detail, device: updated });
     })
@@ -569,6 +685,13 @@ export function createDevicesRouter(
     access,
     asyncHandler(async (req, res) => {
       const d = req.deviceRow!;
+      if (isSubscriptionExpired(d, req.user!.role)) {
+        res.status(402).json({
+          error: 'La suscripción de este vehículo venció. Contacta al administrador para renovar.',
+          expiredAt: d.expires_at,
+        });
+        return;
+      }
       const commandType = (req.body?.type || 'custom') as
         | 'engineStop'
         | 'engineResume'
@@ -590,6 +713,15 @@ export function createDevicesRouter(
       const row = (await db.get<CommandLogRow>('SELECT * FROM command_logs WHERE id = ?', [
         logRes.lastInsertId,
       ]))!;
+      await logAudit(db, {
+        userId: req.user!.id,
+        userName: req.user!.name,
+        action: 'command_custom',
+        targetType: 'device',
+        targetId: d.id,
+        detail: `Comando ${commandType}${customData ? ` (${customData})` : ''} en ${d.name}`,
+        ipAddress: req.ip,
+      });
       res.status(201).json(toCommandLogDTO(row));
     })
   );

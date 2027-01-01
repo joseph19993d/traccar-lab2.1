@@ -2664,6 +2664,286 @@ label.field-label {
   flex-shrink: 0;
 }
 
+/* ==========================================================================
+   Personalización visual: íconos, colores, avatares, rumbo, geocerca y playback
+   ========================================================================== */
+.avatar-circle {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 0.85rem;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+}
+.avatar-circle img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.avatar-circle.avatar-sm {
+  width: 26px;
+  height: 26px;
+  font-size: 0.68rem;
+  border-width: 1.5px;
+}
+.avatar-circle.avatar-lg {
+  width: 62px;
+  height: 62px;
+  font-size: 1.25rem;
+}
+.avatar-upload-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.vehicle-row-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+}
+.icon-svg-inline {
+  display: grid;
+  place-items: center;
+}
+
+.icon-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+@media (max-width: 620px) {
+  .icon-picker-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.icon-picker-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-solid);
+  color: var(--muted);
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.icon-picker-btn span {
+  font-size: 0.66rem;
+  font-weight: 600;
+  text-align: center;
+  line-height: 1.15;
+}
+.icon-picker-btn:hover {
+  border-color: var(--primary);
+  color: var(--text);
+}
+.icon-picker-btn.active {
+  border-color: var(--primary);
+  background: rgba(59, 130, 246, 0.14);
+  color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.color-swatch-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.color-swatch-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 2px solid var(--border-strong);
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.color-swatch-btn:hover {
+  transform: scale(1.12);
+}
+.color-swatch-btn.active {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px var(--primary);
+  transform: scale(1.14);
+}
+
+/* Flecha de rumbo (course) rotada alrededor del pin del vehículo */
+.mt-pin-course {
+  position: absolute;
+  inset: -6px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  pointer-events: none;
+  z-index: 4;
+}
+.mt-pin-course i {
+  display: block;
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-bottom: 8px solid #10b981;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+}
+
+/* Cursor interactivo para seleccionar geocerca en el mapa */
+.map-picking-cursor .leaflet-container {
+  cursor: crosshair !important;
+}
+.geofence-picker-bar {
+  position: absolute;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 790;
+  background: var(--surface-solid);
+  border: 1.5px solid var(--success);
+  border-radius: 14px;
+  padding: 10px 14px;
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.38);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  max-width: calc(100vw - 32px);
+}
+.gpb-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.84rem;
+}
+.gpb-title small {
+  color: var(--muted);
+  font-family: monospace;
+  font-size: 0.74rem;
+}
+.gpb-slider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+.gpb-slider input[type='range'] {
+  width: 140px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  accent-color: var(--success);
+}
+
+/* Reproductor animado de historial de rutas (Playback) */
+.playback-bar {
+  position: absolute;
+  left: 374px;
+  right: 62px;
+  bottom: 98px;
+  max-width: 620px;
+  margin: 0 auto;
+  z-index: 655;
+  background: var(--surface);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 6px 12px;
+  box-shadow: var(--shadow);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  transition: left 0.24s ease;
+}
+.playback-bar.dock-collapsed {
+  left: 16px;
+}
+[data-layout='monitor'] .playback-bar {
+  left: 16px;
+  right: 424px;
+}
+.playback-scrubber {
+  flex: 1;
+  min-width: 90px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  accent-color: var(--primary);
+}
+.playback-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.1;
+  font-size: 0.74rem;
+  white-space: nowrap;
+}
+.playback-meta small {
+  color: var(--muted);
+  font-size: 0.65rem;
+}
+
+.playback-marker-wrap {
+  background: transparent !important;
+  border: none !important;
+}
+.playback-marker {
+  position: relative;
+  width: 72px;
+  height: 42px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+}
+.playback-marker .pb-speed {
+  margin-bottom: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #0284c7;
+  color: #ffffff;
+  font-size: 0.66rem;
+  font-weight: 800;
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.55);
+}
+.playback-marker .pb-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #38bdf8;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 0 12px #38bdf8;
+}
+.playback-marker .pb-ring {
+  position: absolute;
+  bottom: -3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: 2px solid #38bdf8;
+  animation: pinPulse 1.6s ease-out infinite;
+}
+.hud-link-btn {
+  padding: 5px 8px;
+}
+
 @media (max-width: 860px) {
   .pro-icon-rail,
   .kiosk-clock-pill {

@@ -42,4 +42,7 @@ export const env = {
 
   SCHEDULER_ENABLED: String(process.env.SCHEDULER_ENABLED || 'true').toLowerCase() !== 'false',
   SCHEDULER_INTERVAL_MS: Number(process.env.SCHEDULER_INTERVAL_MS || 30000),
+
+  SHOW_DEMO_ACCOUNTS: String(process.env.SHOW_DEMO_ACCOUNTS || 'true').toLowerCase() !== 'false',
+  ALLOW_CLIENT_SANDBOX: String(process.env.ALLOW_CLIENT_SANDBOX || 'true').toLowerCase() !== 'false',
 };

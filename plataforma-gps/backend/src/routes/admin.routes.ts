@@ -3,8 +3,18 @@ import { z } from 'zod';
 import { AppDatabase } from '../db/database';
 import { requireAdmin, requireAuth } from '../middleware/auth';
 import { TraccarSyncService } from '../services/traccarSyncService';
-import { CompanyRow, DeviceRow, User, toCompanyDTO, toDeviceDTO, toPublicUser } from '../types/models';
+import {
+  AuditLogRow,
+  CompanyRow,
+  DeviceRow,
+  User,
+  toAuditLogDTO,
+  toCompanyDTO,
+  toDeviceDTO,
+  toPublicUser,
+} from '../types/models';
 import { asyncHandler } from '../utils/asyncHandler';
+import { logAudit } from '../utils/audit';
 import { hashPassword } from '../utils/auth';
 
 const createCompanySchema = z.object({
@@ -87,6 +97,13 @@ export function createAdminRouter(db: AppDatabase, traccarSync?: TraccarSyncServ
         (await db.get<{ c: number }>(`SELECT COUNT(*) AS c FROM lock_schedules WHERE enabled = 1`))?.c || 0;
       const totalPositions = (await db.get<{ c: number }>(`SELECT COUNT(*) AS c FROM positions`))?.c || 0;
       const totalCompanies = (await db.get<{ c: number }>(`SELECT COUNT(*) AS c FROM companies`))?.c || 0;
+      const expiredDevices =
+        (
+          await db.get<{ c: number }>(
+            `SELECT COUNT(*) AS c FROM devices WHERE expires_at IS NOT NULL AND expires_at < ?`,
+            [new Date().toISOString()]
+          )
+        )?.c || 0;
 
       res.json({
         totalCompanies,
@@ -96,6 +113,7 @@ export function createAdminRouter(db: AppDatabase, traccarSync?: TraccarSyncServ
         onlineDevices,
         lockedDevices,
         pendingLockDevices,
+        expiredDevices,
         unreadNotifications,
         activeSchedules,
         totalPositions,
@@ -426,6 +444,79 @@ export function createAdminRouter(db: AppDatabase, traccarSync?: TraccarSyncServ
         [deviceId]
       ))!;
       res.json(toDeviceDTO(updated));
+    })
+  );
+
+  // Actualizar plan y fecha de vencimiento de suscripción de un vehículo
+  router.put(
+    '/devices/:id/subscription',
+    asyncHandler(async (req, res) => {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        res.status(400).json({ error: 'ID inválido.' });
+        return;
+      }
+      const schema = z.object({
+        planName: z.string().max(60).nullable().optional(),
+        expiresAt: z.string().max(40).nullable().optional(),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Datos inválidos', details: parsed.error.flatten() });
+        return;
+      }
+      const existing = await db.get<DeviceRow>('SELECT * FROM devices WHERE id = ?', [id]);
+      if (!existing) {
+        res.status(404).json({ error: 'Dispositivo no encontrado.' });
+        return;
+      }
+
+      const nextPlan = parsed.data.planName !== undefined ? parsed.data.planName : (existing.plan_name ?? null);
+      const nextExpires =
+        parsed.data.expiresAt !== undefined ? parsed.data.expiresAt : (existing.expires_at ?? null);
+
+      if (nextExpires && Number.isNaN(Date.parse(nextExpires))) {
+        res.status(400).json({ error: 'Fecha de vencimiento inválida (usa formato ISO).' });
+        return;
+      }
+
+      await db.run('UPDATE devices SET plan_name = ?, expires_at = ? WHERE id = ?', [
+        nextPlan,
+        nextExpires,
+        id,
+      ]);
+      const updated = (await db.get<DeviceRow>(
+        `SELECT d.*, u.name AS owner_name, u.email AS owner_email, c.name AS company_name
+         FROM devices d
+         JOIN users u ON u.id = d.owner_id
+         LEFT JOIN companies c ON c.id = d.company_id
+         WHERE d.id = ?`,
+        [id]
+      ))!;
+      await logAudit(db, {
+        userId: req.user!.id,
+        userName: req.user!.name,
+        action: 'subscription_update',
+        targetType: 'device',
+        targetId: id,
+        detail: `Suscripción ${existing.name}: plan=${nextPlan || 'ninguno'}, vence=${nextExpires || 'sin límite'}`,
+        ipAddress: req.ip,
+      });
+      res.json(toDeviceDTO(updated));
+    })
+  );
+
+  // Registro de auditoría de acciones sensibles (solo admin)
+  router.get(
+    '/audit-logs',
+    asyncHandler(async (req, res) => {
+      const rawLimit = Number(req.query.limit || 50);
+      const limit = Number.isInteger(rawLimit) ? Math.min(Math.max(rawLimit, 1), 200) : 50;
+      const rows = await db.all<AuditLogRow>(
+        `SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT ?`,
+        [limit]
+      );
+      res.json(rows.map(toAuditLogDTO));
     })
   );
 

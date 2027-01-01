@@ -120,6 +120,10 @@ export async function createApp(options?: {
         },
         simulatorRunning: simulator.isRunning(),
         wsClients: wsHub.getConnectedCount(),
+        features: {
+          showDemoAccounts: env.SHOW_DEMO_ACCOUNTS,
+          clientSandbox: env.ALLOW_CLIENT_SANDBOX,
+        },
         stats: { usersCount, devicesCount },
       });
     })

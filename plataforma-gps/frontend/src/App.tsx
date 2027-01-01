@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Clock,
   Download,
+  ExternalLink,
   FlaskConical,
   Gauge,
   History,
@@ -19,6 +20,8 @@ import {
   Moon,
   Navigation,
   Palette,
+  Pause,
+  Play,
   Plus,
   Power,
   Route,
@@ -62,7 +65,13 @@ import {
   playAlertBeep,
   saveSettings,
 } from './mapLayers';
-import { AppNotification, Company, Device, RoutePoint, RouteResponse, User } from './types';
+import { AppNotification, Company, Device, RoutePoint, RouteResponse, User, VehicleIconKey } from './types';
+import {
+  VEHICLE_ICON_LIST,
+  getUserInitials,
+  getVehicleIcon,
+  renderVehicleIconSvg,
+} from './vehicleIcons';
 
 type DockTab = 'devices' | 'events' | 'history';
 type ModalKey =
@@ -160,6 +169,25 @@ export const App: React.FC = () => {
   // Estela / ruta en vivo acumulada por dispositivo desde WebSocket
   const [liveTrails, setLiveTrails] = useState<Record<number, RoutePoint[]>>({});
   const [clockStr, setClockStr] = useState('');
+  const [clientSandboxAllowed, setClientSandboxAllowed] = useState(true);
+
+  // Selector interactivo de geocerca haciendo clic directo en el mapa
+  const [geofencePick, setGeofencePick] = useState<{
+    deviceId: number;
+    deviceName: string;
+    lat: number;
+    lng: number;
+    radiusMeters: number;
+  } | null>(null);
+  const [savingGeofence, setSavingGeofence] = useState(false);
+
+  // Reproductor animado de historial de rutas (Playback)
+  const [playbackPlaying, setPlaybackPlaying] = useState(false);
+  const [playbackIdx, setPlaybackIdx] = useState(0);
+  const [playbackSpeed, setPlaybackSpeed] = useState<1 | 2 | 5 | 10>(2);
+
+  // Icono elegido al registrar un nuevo vehículo
+  const [newDevIconKey, setNewDevIconKey] = useState<VehicleIconKey>('moto_urban');
 
   // Registro rápido de vehículo (modal)
   const [newDevName, setNewDevName] = useState('');
@@ -234,6 +262,41 @@ export const App: React.FC = () => {
       return changed ? next : prev;
     });
   }, [devices]);
+
+  // Leer banderas de entorno del servidor (ej. ALLOW_CLIENT_SANDBOX)
+  useEffect(() => {
+    api
+      .health()
+      .then((h) => {
+        if (h.features && h.features.clientSandbox === false) {
+          setClientSandboxAllowed(false);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  // Avanzar reproductor de rutas cuando está reproduciendo
+  useEffect(() => {
+    if (!playbackPlaying || !historyRoute || historyRoute.positions.length < 2) return;
+    const total = historyRoute.positions.length;
+    const intervalMs = Math.max(80, Math.round(650 / playbackSpeed));
+    const timer = window.setInterval(() => {
+      setPlaybackIdx((prev) => {
+        if (prev >= total - 1) {
+          setPlaybackPlaying(false);
+          return total - 1;
+        }
+        return prev + 1;
+      });
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [playbackPlaying, playbackSpeed, historyRoute]);
+
+  // Reiniciar índice de playback al cambiar ruta
+  useEffect(() => {
+    setPlaybackPlaying(false);
+    setPlaybackIdx(0);
+  }, [historyRoute?.device.id, historyRoute?.summary.startedAt]);
 
   // Mantener un dispositivo seleccionado por defecto en el tab de Historial
   useEffect(() => {
@@ -427,10 +490,13 @@ export const App: React.FC = () => {
   const handleCreateDevice = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
+      const iconMeta = getVehicleIcon(newDevIconKey);
       const created = await api.createDevice({
         name: newDevName.trim(),
         uniqueId: newDevImei.trim(),
         plate: newDevPlate.trim() || undefined,
+        vehicleType: iconMeta.vehicleType,
+        iconKey: newDevIconKey,
         companyId:
           user?.role === 'admin' && newDevCompanyId ? Number(newDevCompanyId) : undefined,
         initialLat: 4.6533,
@@ -443,6 +509,7 @@ export const App: React.FC = () => {
       setNewDevImei('');
       setNewDevPlate('');
       setNewDevCompanyId('');
+      setNewDevIconKey('moto_urban');
       if (user?.role === 'admin') {
         void refreshAll('admin');
       }
@@ -584,6 +651,45 @@ export const App: React.FC = () => {
 
   const clearHistoryRoute = () => {
     setHistoryRoute(null);
+    setPlaybackPlaying(false);
+    setPlaybackIdx(0);
+  };
+
+  const handleStartGeofencePick = (d: Device) => {
+    const baseLat = d.geofence?.lat ?? d.lastPosition?.lat ?? 4.6768;
+    const baseLng = d.geofence?.lng ?? d.lastPosition?.lng ?? -74.065;
+    const baseRadius = d.geofence?.radiusMeters ?? 1500;
+    setSelectedDeviceId(d.id);
+    setActiveModal(null);
+    setGeofencePick({
+      deviceId: d.id,
+      deviceName: d.name,
+      lat: baseLat,
+      lng: baseLng,
+      radiusMeters: baseRadius,
+    });
+    pushToast('Haz clic en el mapa para fijar el centro de la geocerca', 'info');
+  };
+
+  const handleSaveGeofencePick = async () => {
+    if (!geofencePick) return;
+    setSavingGeofence(true);
+    try {
+      const updated = await api.updateDevice(geofencePick.deviceId, {
+        geofence: {
+          lat: geofencePick.lat,
+          lng: geofencePick.lng,
+          radiusMeters: geofencePick.radiusMeters,
+        },
+      });
+      setDevices((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      setGeofencePick(null);
+      pushToast(`Geocerca guardada (${updated.geofence?.radiusMeters} m)`, 'info');
+    } catch (err) {
+      pushToast((err as Error).message, 'critical');
+    } finally {
+      setSavingGeofence(false);
+    }
   };
 
   const filteredDevices = useMemo(() => {
@@ -725,6 +831,12 @@ export const App: React.FC = () => {
       ? MODAL_META[activeModal].title
       : '';
 
+  const canUseSandbox = user.role === 'admin' || clientSandboxAllowed;
+  const activePlaybackPoint =
+    historyRoute && historyRoute.positions.length > 1
+      ? historyRoute.positions[Math.min(playbackIdx, historyRoute.positions.length - 1)]
+      : null;
+
   return (
     <div className="map-workspace">
       {/* 1. Mapa a pantalla completa 100vw × 100vh en todo momento */}
@@ -734,6 +846,8 @@ export const App: React.FC = () => {
           selectedDeviceId={selectedDeviceId}
           routePoints={historyRoute?.positions}
           liveTrails={liveTrails}
+          geofenceDraft={geofencePick}
+          playbackPoint={activePlaybackPoint}
           mapLayer={settings.mapLayer}
           onChangeMapLayer={(next: MapLayerKey) =>
             setSettings((prev) => ({ ...prev, mapLayer: next }))
@@ -748,7 +862,13 @@ export const App: React.FC = () => {
           stopMinSeconds={historyStopMinSec}
           leftOffsetPx={leftOffsetPx}
           rightOffsetPx={rightOffsetPx}
-          onSelectDevice={(id) => setSelectedDeviceId(id)}
+          onSelectDevice={(id) => {
+            if (!geofencePick) setSelectedDeviceId(id);
+          }}
+          onMapClick={(lat, lng) => {
+            if (!geofencePick) return;
+            setGeofencePick((prev) => (prev ? { ...prev, lat, lng } : null));
+          }}
           onToggleLabels={() =>
             setSettings((prev) => ({ ...prev, showLabelsOnMap: !prev.showLabelsOnMap }))
           }
@@ -763,6 +883,51 @@ export const App: React.FC = () => {
           }
         />
       </div>
+
+      {/* Barra interactiva para dibujar geocerca haciendo clic directo en el mapa */}
+      {geofencePick && (
+        <div className="geofence-picker-bar" role="region" aria-label="Editor visual de geocerca">
+          <div className="gpb-title">
+            <MapPin size={15} color="var(--success)" />
+            <strong>Geocerca: {geofencePick.deviceName}</strong>
+            <small>
+              {geofencePick.lat.toFixed(5)}, {geofencePick.lng.toFixed(5)}
+            </small>
+          </div>
+          <div className="gpb-slider">
+            <span>Radio: <b>{geofencePick.radiusMeters} m</b></span>
+            <input
+              type="range"
+              min={100}
+              max={15000}
+              step={50}
+              value={geofencePick.radiusMeters}
+              onChange={(e) =>
+                setGeofencePick((prev) =>
+                  prev ? { ...prev, radiusMeters: Number(e.target.value) } : null
+                )
+              }
+            />
+          </div>
+          <div className="flex-row" style={{ gap: 6 }}>
+            <button
+              type="button"
+              disabled={savingGeofence}
+              className="btn btn-success btn-xs"
+              onClick={() => void handleSaveGeofencePick()}
+            >
+              {savingGeofence ? 'Guardando...' : 'Guardar geocerca'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline btn-xs"
+              onClick={() => setGeofencePick(null)}
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Fondo de barra superior completa para el diseño Clásico */}
       {settings.layoutPreset === 'classic' && <div className="classic-topbar-bg" aria-hidden="true" />}
@@ -818,9 +983,11 @@ export const App: React.FC = () => {
               <ShieldCheck size={18} />
             </button>
           )}
-          <button type="button" className="pir-btn" onClick={() => openModal('test')} title="Pruebas / Simulador">
-            <FlaskConical size={18} />
-          </button>
+          {canUseSandbox && (
+            <button type="button" className="pir-btn" onClick={() => openModal('test')} title="Pruebas / Simulador">
+              <FlaskConical size={18} />
+            </button>
+          )}
           <div className="pir-spacer" />
           <button type="button" className="pir-btn" onClick={() => openModal('appearance')} title="Cambiar apariencia">
             <Palette size={18} />
@@ -1054,11 +1221,36 @@ export const App: React.FC = () => {
                                       title="Mostrar u ocultar en el mapa"
                                       aria-label={`Mostrar ${d.name} en el mapa`}
                                     />
-                                    <span className={`status-led ${getLedClass(d)}`} />
+                                    <span
+                                      className="vehicle-row-icon"
+                                      style={{
+                                        background:
+                                          d.iconColor ||
+                                          (d.engineLocked
+                                            ? '#ef4444'
+                                            : d.pendingLock
+                                            ? '#f59e0b'
+                                            : (pos?.speedKmh ?? 0) > 0
+                                            ? '#10b981'
+                                            : '#3b82f6'),
+                                      }}
+                                      dangerouslySetInnerHTML={{
+                                        __html: renderVehicleIconSvg(
+                                          d.iconKey,
+                                          14,
+                                          '#ffffff',
+                                          d.vehicleType
+                                        ),
+                                      }}
+                                    />
                                     <div className="vr-main">
                                       <div className="vr-line-1">
+                                        <span className={`status-led ${getLedClass(d)}`} />
                                         <strong title={d.name}>{d.name}</strong>
                                         {d.plate && <span className="vr-plate">{d.plate}</span>}
+                                        {d.isExpired && (
+                                          <span className="badge badge-red badge-mini">VENC</span>
+                                        )}
                                       </div>
                                       <div className="vr-line-2">
                                         <span>
@@ -1448,10 +1640,12 @@ export const App: React.FC = () => {
                   <span>Administración</span>
                 </button>
               )}
-              <button type="button" role="menuitem" onClick={() => openModal('test')}>
-                <FlaskConical size={15} />
-                <span>Pruebas / Simulador</span>
-              </button>
+              {canUseSandbox && (
+                <button type="button" role="menuitem" onClick={() => openModal('test')}>
+                  <FlaskConical size={15} />
+                  <span>Pruebas / Simulador</span>
+                </button>
+              )}
               <div className="popover-divider" />
               <a href={SWAGGER_URL} target="_blank" rel="noreferrer" onClick={() => setOpenPopover(null)}>
                 <BookOpen size={15} />
@@ -1513,7 +1707,13 @@ export const App: React.FC = () => {
             onClick={() => setOpenPopover((prev) => (prev === 'account' ? null : 'account'))}
             aria-expanded={openPopover === 'account'}
           >
-            <UserCircle size={18} />
+            <span className="avatar-circle avatar-sm">
+              {user.avatarData ? (
+                <img src={user.avatarData} alt={user.name} />
+              ) : (
+                <span>{getUserInitials(user.name)}</span>
+              )}
+            </span>
             <span className="float-user-name hide-sm">{user.name}</span>
             <ChevronDown size={13} />
           </button>
@@ -1614,6 +1814,59 @@ export const App: React.FC = () => {
         </div>
       )}
 
+      {/* Reproductor animado de historial de rutas (Playback) */}
+      {historyRoute && historyRoute.positions.length > 1 && activePlaybackPoint && (
+        <div
+          className={`playback-bar ${leftDockCollapsed ? 'dock-collapsed' : ''}`}
+          role="region"
+          aria-label="Reproductor de ruta"
+        >
+          <button
+            type="button"
+            className="btn btn-primary btn-xs icon-pill-btn"
+            onClick={() => {
+              if (playbackIdx >= historyRoute.positions.length - 1) setPlaybackIdx(0);
+              setPlaybackPlaying((v) => !v);
+            }}
+            title={playbackPlaying ? 'Pausar' : 'Reproducir recorrido'}
+          >
+            {playbackPlaying ? <Pause size={13} /> : <Play size={13} />}
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline btn-xs"
+            onClick={() =>
+              setPlaybackSpeed((prev) => (prev === 1 ? 2 : prev === 2 ? 5 : prev === 5 ? 10 : 1))
+            }
+            title="Cambiar velocidad de reproducción"
+          >
+            {playbackSpeed}x
+          </button>
+          <input
+            type="range"
+            min={0}
+            max={historyRoute.positions.length - 1}
+            value={Math.min(playbackIdx, historyRoute.positions.length - 1)}
+            onChange={(e) => {
+              setPlaybackPlaying(false);
+              setPlaybackIdx(Number(e.target.value));
+            }}
+            className="playback-scrubber"
+            aria-label="Posición en el recorrido"
+          />
+          <span className="playback-meta">
+            <b>{formatSpeed(activePlaybackPoint.speedKmh, settings.speedUnit)}</b>
+            <small>
+              {formatDateTime(
+                activePlaybackPoint.recordedAt,
+                settings.dateFormat,
+                settings.clockFormat
+              )}
+            </small>
+          </span>
+        </div>
+      )}
+
       {/* 6. HUD flotante inferior sobre el mapa al seleccionar un vehículo */}
       {selectedDevice && settings.showMapHud && (
         <div className={`map-hud ${leftDockCollapsed ? 'dock-collapsed' : ''}`}>
@@ -1686,6 +1939,30 @@ export const App: React.FC = () => {
               {selectedDevice.lastPosition?.ignition ? <Power size={14} /> : <Zap size={14} />}
               {selectedDevice.lastPosition?.ignition ? 'Apagar' : 'Encender'}
             </button>
+            {selectedDevice.lastPosition && (
+              <>
+                <a
+                  href={`https://www.google.com/maps?q=${selectedDevice.lastPosition.lat},${selectedDevice.lastPosition.lng}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-outline btn-sm hud-link-btn"
+                  title="Abrir en Google Maps"
+                  aria-label="Abrir en Google Maps"
+                >
+                  <ExternalLink size={14} />
+                </a>
+                <a
+                  href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${selectedDevice.lastPosition.lat},${selectedDevice.lastPosition.lng}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-outline btn-sm hud-link-btn"
+                  title="Abrir en Google Street View"
+                  aria-label="Abrir en Google Street View"
+                >
+                  <MapPin size={14} />
+                </a>
+              </>
+            )}
             <button
               type="button"
               className="btn btn-outline btn-sm"
@@ -1779,7 +2056,7 @@ export const App: React.FC = () => {
                 />
               )}
 
-              {activeModal === 'test' && (
+              {activeModal === 'test' && canUseSandbox && (
                 <TestSandboxPanel
                   devices={devices}
                   onRefreshAll={() => void refreshAll()}
@@ -1848,6 +2125,36 @@ export const App: React.FC = () => {
                       </select>
                     </div>
                   )}
+                  <div>
+                    <label className="field-label">Tipo de ícono (motos y carros)</label>
+                    <div className="icon-picker-grid">
+                      {VEHICLE_ICON_LIST.map((item) => {
+                        const active = newDevIconKey === item.key;
+                        return (
+                          <button
+                            key={item.key}
+                            type="button"
+                            className={`icon-picker-btn ${active ? 'active' : ''}`}
+                            onClick={() => setNewDevIconKey(item.key)}
+                            title={item.label}
+                          >
+                            <svg
+                              width="19"
+                              height="19"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              dangerouslySetInnerHTML={{ __html: item.svgInner }}
+                            />
+                            <span>{item.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                   <div className="flex-row" style={{ justifyContent: 'flex-end', marginTop: 6 }}>
                     <button
                       type="button"
@@ -1868,6 +2175,7 @@ export const App: React.FC = () => {
                   inModal
                   device={selectedDevice}
                   onClose={() => setActiveModal(null)}
+                  onStartGeofencePick={handleStartGeofencePick}
                   onUpdated={(updated) =>
                     setDevices((prev) => prev.map((d) => (d.id === updated.id ? updated : d)))
                   }

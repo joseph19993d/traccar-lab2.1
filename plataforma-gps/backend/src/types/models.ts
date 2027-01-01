@@ -1,5 +1,18 @@
 export type UserRole = 'admin' | 'client';
 export type VehicleType = 'moto' | 'car' | 'truck';
+export const VEHICLE_ICON_KEYS = [
+  'moto_urban',
+  'moto_sport',
+  'moto_touring',
+  'moto_scooter',
+  'car_sedan',
+  'car_suv',
+  'car_pickup',
+  'van',
+  'truck',
+  'ebike',
+] as const;
+export type VehicleIconKey = (typeof VEHICLE_ICON_KEYS)[number];
 export type DeviceStatus = 'online' | 'offline';
 export type AlarmType =
   | 'overspeed'
@@ -57,6 +70,7 @@ export interface User {
   phone: string | null;
   timezone: string;
   active: number; // 1 | 0
+  avatar_data?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -71,6 +85,7 @@ export interface PublicUser {
   phone: string | null;
   timezone: string;
   active: boolean;
+  avatarData: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -86,6 +101,11 @@ export interface DeviceRow {
   brand: string | null;
   model: string | null;
   vehicle_type: VehicleType;
+  icon_key?: VehicleIconKey | null;
+  icon_color?: string | null;
+  photo_data?: string | null;
+  plan_name?: string | null;
+  expires_at?: string | null;
   status: DeviceStatus;
   engine_locked: number; // 1 | 0
   pending_lock: number; // 1 | 0
@@ -121,6 +141,12 @@ export interface DeviceDTO {
   brand: string | null;
   model: string | null;
   vehicleType: VehicleType;
+  iconKey: VehicleIconKey;
+  iconColor: string | null;
+  photoData: string | null;
+  planName: string | null;
+  expiresAt: string | null;
+  isExpired: boolean;
   status: DeviceStatus;
   engineLocked: boolean;
   pendingLock: boolean;
@@ -281,6 +307,30 @@ export interface CommandLogDTO {
   createdAt: string;
 }
 
+export interface AuditLogRow {
+  id: number;
+  user_id: number | null;
+  user_name: string | null;
+  action: string;
+  target_type: string;
+  target_id: number | null;
+  detail: string | null;
+  ip_address: string | null;
+  created_at: string;
+}
+
+export interface AuditLogDTO {
+  id: number;
+  userId: number | null;
+  userName: string | null;
+  action: string;
+  targetType: string;
+  targetId: number | null;
+  detail: string | null;
+  ipAddress: string | null;
+  createdAt: string;
+}
+
 // Helpers de mapeo DB -> DTO JSON (camelCase limpio para Web y Android)
 export function toCompanyDTO(row: CompanyRow): CompanyDTO {
   return {
@@ -308,12 +358,27 @@ export function toPublicUser(row: User): PublicUser {
     phone: row.phone,
     timezone: row.timezone,
     active: row.active === 1,
+    avatarData: row.avatar_data ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
 }
 
+function defaultIconForType(vehicleType: VehicleType): VehicleIconKey {
+  if (vehicleType === 'car') return 'car_sedan';
+  if (vehicleType === 'truck') return 'truck';
+  return 'moto_urban';
+}
+
 export function toDeviceDTO(row: DeviceRow): DeviceDTO {
+  const expiresAt = row.expires_at ?? null;
+  const expiresMs = expiresAt ? Date.parse(expiresAt) : NaN;
+  const isExpired = Number.isFinite(expiresMs) && expiresMs < Date.now();
+  const iconKey =
+    row.icon_key && (VEHICLE_ICON_KEYS as readonly string[]).includes(row.icon_key)
+      ? (row.icon_key as VehicleIconKey)
+      : defaultIconForType(row.vehicle_type);
+
   return {
     id: row.id,
     ownerId: row.owner_id,
@@ -328,6 +393,12 @@ export function toDeviceDTO(row: DeviceRow): DeviceDTO {
     brand: row.brand,
     model: row.model,
     vehicleType: row.vehicle_type,
+    iconKey,
+    iconColor: row.icon_color ?? null,
+    photoData: row.photo_data ?? null,
+    planName: row.plan_name ?? null,
+    expiresAt,
+    isExpired,
     status: row.status,
     engineLocked: row.engine_locked === 1,
     pendingLock: row.pending_lock === 1,
@@ -439,6 +510,20 @@ export function toCommandLogDTO(row: CommandLogRow): CommandLogDTO {
     source: row.source,
     status: row.status,
     detail: row.detail,
+    createdAt: row.created_at,
+  };
+}
+
+export function toAuditLogDTO(row: AuditLogRow): AuditLogDTO {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    userName: row.user_name,
+    action: row.action,
+    targetType: row.target_type,
+    targetId: row.target_id,
+    detail: row.detail,
+    ipAddress: row.ip_address,
     createdAt: row.created_at,
   };
 }

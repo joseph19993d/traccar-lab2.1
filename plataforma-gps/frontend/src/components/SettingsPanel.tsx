@@ -23,6 +23,11 @@ import {
   MAP_LAYER_LIST,
   playAlertBeep,
 } from '../mapLayers';
+import {
+  getNotificationPermission,
+  requestSystemNotificationPermission,
+  showSystemNotification,
+} from '../pwa';
 import { User } from '../types';
 
 type SettingsTab = 'main' | 'maps' | 'alerts' | 'appearance' | 'widgets' | 'account';
@@ -101,6 +106,9 @@ export const SettingsPanel: React.FC<Props> = ({
   }, [initialSubTab]);
   const [timezone, setTimezone] = useState(user.timezone || 'America/Bogota');
   const [savingTz, setSavingTz] = useState(false);
+  const [notifPerm, setNotifPerm] = useState<NotificationPermission | 'unsupported'>(() =>
+    getNotificationPermission()
+  );
 
   const update = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
     onChangeSettings({ ...settings, [key]: value });
@@ -333,6 +341,50 @@ export const SettingsPanel: React.FC<Props> = ({
                   checked={settings.soundAlerts}
                   onChange={(v) => update('soundAlerts', v)}
                 />
+                <div className="toggle-row" style={{ cursor: 'default' }}>
+                  <span>
+                    <strong>Notificaciones del sistema (Celular / PC)</strong>
+                    <small className="text-muted">
+                      Estado:{' '}
+                      {notifPerm === 'granted'
+                        ? 'Activadas en este dispositivo'
+                        : notifPerm === 'denied'
+                        ? 'Bloqueadas en el navegador'
+                        : notifPerm === 'unsupported'
+                        ? 'No soportado en este navegador'
+                        : 'Pendientes de permiso'}
+                    </small>
+                  </span>
+                  <button
+                    type="button"
+                    className={`btn btn-xs ${notifPerm === 'granted' ? 'btn-outline' : 'btn-primary'}`}
+                    disabled={notifPerm === 'unsupported'}
+                    onClick={async () => {
+                      if (notifPerm === 'granted') {
+                        await showSystemNotification(
+                          'MotoTrack GPS — Prueba',
+                          'Así llegarán tus alertas de seguridad en vivo.'
+                        );
+                        onFeedback('Notificación de prueba enviada', 'info');
+                        return;
+                      }
+                      const res = await requestSystemNotificationPermission();
+                      setNotifPerm(res);
+                      if (res === 'granted') {
+                        localStorage.removeItem('mototrack_notif_prompt_dismissed');
+                        await showSystemNotification(
+                          'MotoTrack GPS',
+                          'Notificaciones activadas correctamente.'
+                        );
+                        onFeedback('Notificaciones del sistema activadas', 'info');
+                      } else {
+                        onFeedback('Permiso de notificaciones no otorgado', 'warning');
+                      }
+                    }}
+                  >
+                    {notifPerm === 'granted' ? 'Enviar prueba' : 'Activar notificaciones'}
+                  </button>
+                </div>
                 <div>
                   <button
                     type="button"

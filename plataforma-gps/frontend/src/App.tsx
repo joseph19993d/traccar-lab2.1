@@ -30,6 +30,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
+  Smartphone,
   Sun,
   Terminal,
   Trash2,
@@ -50,6 +51,7 @@ import { AdminPanel } from './components/AdminPanel';
 import { AlarmsPanel } from './components/AlarmsPanel';
 import { CommandsPanel } from './components/CommandsPanel';
 import { DeviceDetailDrawer } from './components/DeviceDetailDrawer';
+import { InstallAppView } from './components/InstallAppView';
 import { LockSchedulePanel } from './components/LockSchedulePanel';
 import { LoginPage } from './components/LoginPage';
 import { MapView } from './components/MapView';
@@ -65,6 +67,11 @@ import {
   playAlertBeep,
   saveSettings,
 } from './mapLayers';
+import {
+  getNotificationPermission,
+  requestSystemNotificationPermission,
+  showSystemNotification,
+} from './pwa';
 import {
   SPEED_GRADIENT_CSS,
   analyzeRouteHistory,
@@ -90,6 +97,7 @@ type ModalKey =
   | 'settings'
   | 'appearance'
   | 'profile'
+  | 'installApp'
   | 'newDevice'
   | 'deviceDetail';
 type StatusFilter = 'all' | 'active' | 'moving' | 'stopped' | 'locked' | 'pending' | 'offline';
@@ -123,6 +131,7 @@ const MODAL_META: Record<ModalKey, { title: string; size: 'modal-sm' | 'modal-md
   settings: { title: 'Configuración de Mapas, Alertas y Sistema', size: 'modal-lg' },
   appearance: { title: 'Cambiar Apariencia', size: 'modal-lg' },
   profile: { title: 'Mi Perfil', size: 'modal-md' },
+  installApp: { title: 'Instalar MotoTrack', size: 'modal-sm' },
   newDevice: { title: 'Registrar Nueva Moto / Dispositivo', size: 'modal-sm' },
   deviceDetail: { title: 'Detalles del Vehículo', size: 'modal-md' },
 };
@@ -199,6 +208,8 @@ export const App: React.FC = () => {
 
   // Icono elegido al registrar un nuevo vehículo
   const [newDevIconKey, setNewDevIconKey] = useState<VehicleIconKey>('moto_urban');
+  // Diálogo nativo de permiso de notificaciones del sistema (Celular / PC)
+  const [showNotifPrompt, setShowNotifPrompt] = useState(false);
 
   // Registro rápido de vehículo (modal)
   const [newDevName, setNewDevName] = useState('');
@@ -381,6 +392,20 @@ export const App: React.FC = () => {
     [pushToast, user?.role]
   );
 
+  // Mostrar recuadro de permiso de notificaciones si aún no ha decidido
+  useEffect(() => {
+    if (!user || !token) {
+      setShowNotifPrompt(false);
+      return;
+    }
+    const perm = getNotificationPermission();
+    const dismissed = localStorage.getItem('mototrack_notif_prompt_dismissed') === 'true';
+    if (perm === 'default' && !dismissed) {
+      const t = window.setTimeout(() => setShowNotifPrompt(true), 1200);
+      return () => window.clearTimeout(t);
+    }
+  }, [user, token]);
+
   // Validar sesión guardada al cargar
   useEffect(() => {
     if (!token) return;
@@ -464,6 +489,9 @@ export const App: React.FC = () => {
           setNotifications((prev) => [n, ...prev]);
           if (n.severity === 'critical' && settingsRef.current.soundAlerts) {
             playAlertBeep();
+          }
+          if (getNotificationPermission() === 'granted') {
+            void showSystemNotification(n.title, n.message, `mototrack-alert-${n.id}`);
           }
           pushToast(`${n.title}: ${n.message}`, n.severity);
         }
@@ -1996,6 +2024,14 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 role="menuitem"
+                onClick={() => openModal('installApp')}
+              >
+                <Smartphone size={15} />
+                <span>Instalar app (Celular / PC)</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
                 onClick={() => {
                   setOpenPopover(null);
                   setDockTab('history');
@@ -2349,6 +2385,14 @@ export const App: React.FC = () => {
                 <ProfilePanel user={user} onUserUpdated={setUser} onFeedback={pushToast} />
               )}
 
+              {activeModal === 'installApp' && (
+                <InstallAppView
+                  compact
+                  onSkip={() => setActiveModal(null)}
+                  skipLabel="Cerrar"
+                />
+              )}
+
               {activeModal === 'newDevice' && (
                 <form onSubmit={handleCreateDevice} className="stack" style={{ gap: 12 }}>
                   <div>
@@ -2455,6 +2499,58 @@ export const App: React.FC = () => {
                   onFeedback={pushToast}
                 />
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Recuadro de permiso de notificaciones del sistema (estilo nativo móvil) */}
+      {showNotifPrompt && (
+        <div className="notif-perm-backdrop" role="dialog" aria-modal="true" aria-label="Permitir notificaciones">
+          <div className="notif-perm-card">
+            <div className="notif-perm-head">
+              <span className="notif-perm-icon" aria-hidden="true">
+                <Bell size={22} />
+              </span>
+              <div className="notif-perm-title">
+                ¿Permitir que <strong>MotoTrack</strong> te envíe notificaciones?
+              </div>
+            </div>
+            <p className="notif-perm-sub">
+              Recibe alertas en tiempo real de SOS, exceso de velocidad, corte de batería y bloqueo de motor en tu teléfono o computador.
+            </p>
+            <div className="notif-perm-actions">
+              <button
+                type="button"
+                className="notif-perm-btn allow"
+                onClick={async () => {
+                  setShowNotifPrompt(false);
+                  const perm = await requestSystemNotificationPermission();
+                  if (perm === 'granted') {
+                    await showSystemNotification(
+                      'MotoTrack GPS',
+                      'Notificaciones activadas. Recibirás alertas en vivo de tus vehículos.',
+                      'mototrack-welcome'
+                    );
+                    pushToast('Notificaciones del sistema activadas', 'info');
+                  } else if (perm === 'denied') {
+                    localStorage.setItem('mototrack_notif_prompt_dismissed', 'true');
+                    pushToast('Notificaciones bloqueadas en el navegador', 'warning');
+                  }
+                }}
+              >
+                Permitir
+              </button>
+              <button
+                type="button"
+                className="notif-perm-btn deny"
+                onClick={() => {
+                  localStorage.setItem('mototrack_notif_prompt_dismissed', 'true');
+                  setShowNotifPrompt(false);
+                }}
+              >
+                No permitir
+              </button>
             </div>
           </div>
         </div>

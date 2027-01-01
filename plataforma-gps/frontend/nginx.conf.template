@@ -52,6 +52,19 @@ server {
         try_files $uri =404;
     }
 
+    # Service Worker y manifiesto PWA sin caché para que actualizaciones se apliquen al instante
+    location = /sw.js {
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+        add_header Pragma "no-cache" always;
+        try_files $uri =404;
+    }
+
+    location = /manifest.webmanifest {
+        default_type application/manifest+json;
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+        try_files $uri =404;
+    }
+
     # index.html sin caché para que cada auto-deploy se refleje de inmediato
     location = /index.html {
         add_header Cache-Control "no-store, no-cache, must-revalidate" always;

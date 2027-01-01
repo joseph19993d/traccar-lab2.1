@@ -3784,6 +3784,255 @@ table.data-table th {
   color: #fff;
 }
 
+/* ==========================================================================
+   Pantalla "MotoTrack en tu teléfono" (QR real + instalación PWA)
+   ========================================================================== */
+.install-app-view {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  color: #f8fafc;
+}
+.install-app-view.compact {
+  gap: 12px;
+}
+.install-title {
+  font-size: 1.55rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+.auth-split-screen .install-title {
+  color: #f8fafc;
+  align-self: flex-start;
+}
+.install-subtitle {
+  font-size: 0.92rem;
+  color: #cbd5e1;
+}
+.modal-body .install-subtitle,
+.modal-body .install-helper {
+  color: var(--muted);
+}
+.auth-split-screen .install-subtitle {
+  align-self: flex-start;
+}
+.install-qr-frame {
+  width: 224px;
+  height: 224px;
+  background: #ffffff;
+  border-radius: 8px;
+  padding: 8px;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+  margin: 4px 0;
+}
+.install-qr-frame img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.install-qr-placeholder {
+  color: #475569;
+  font-size: 0.82rem;
+}
+.btn-install-white {
+  width: 100%;
+  height: 46px;
+  border: none;
+  border-radius: 10px;
+  background: #f1f5f9;
+  color: #0f172a;
+  font-size: 0.94rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+.btn-install-white:hover {
+  background: #ffffff;
+  transform: translateY(-1px);
+}
+[data-theme='light'] .modal-body .btn-install-white {
+  background: var(--primary);
+  color: #ffffff;
+}
+.install-helper {
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: #94a3b8;
+  text-align: left;
+  width: 100%;
+}
+.btn-install-outline {
+  width: 100%;
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: transparent;
+  color: #f8fafc;
+  font-size: 0.9rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.btn-install-outline:hover {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.08);
+}
+[data-theme='light'] .modal-body .btn-install-outline {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+.install-feedback-box {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #e0f2fe;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  text-align: left;
+}
+[data-theme='light'] .modal-body .install-feedback-box {
+  color: #0c4a6e;
+}
+.install-copy-inline {
+  margin-left: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.install-skip-btn {
+  margin-top: 2px;
+  border: none;
+  background: transparent;
+  color: #f8fafc;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 6px 12px;
+}
+.install-skip-btn:hover {
+  color: #d9655c;
+}
+[data-theme='light'] .modal-body .install-skip-btn {
+  color: var(--text);
+}
+
+/* ==========================================================================
+   Recuadro de permiso de notificaciones (estilo nativo Material 3 móvil)
+   ========================================================================== */
+.notif-perm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 20px;
+  animation: popFadeIn 0.18s ease;
+}
+.notif-perm-card {
+  width: 100%;
+  max-width: 390px;
+  background: #232429;
+  color: #f1f5f9;
+  border-radius: 26px;
+  padding: 22px 24px 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+[data-theme='light'] .notif-perm-card {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: #e2e8f0;
+}
+.notif-perm-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+.notif-perm-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  background: rgba(138, 180, 248, 0.14);
+  color: #8ab4f8;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+[data-theme='light'] .notif-perm-icon {
+  background: rgba(37, 99, 235, 0.1);
+  color: #2563eb;
+}
+.notif-perm-title {
+  font-size: 1.08rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.notif-perm-sub {
+  font-size: 0.81rem;
+  color: #94a3b8;
+  line-height: 1.42;
+  padding-left: 52px;
+  margin-top: -6px;
+}
+[data-theme='light'] .notif-perm-sub {
+  color: #475569;
+}
+.notif-perm-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+.notif-perm-btn {
+  width: 100%;
+  height: 44px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  font-size: 0.96rem;
+  font-weight: 600;
+  cursor: pointer;
+  color: #8ab4f8;
+  transition: background-color 0.14s ease;
+}
+.notif-perm-btn:hover {
+  background: rgba(138, 180, 248, 0.12);
+}
+[data-theme='light'] .notif-perm-btn {
+  color: #1d4ed8;
+}
+[data-theme='light'] .notif-perm-btn:hover {
+  background: rgba(37, 99, 235, 0.08);
+}
+
 /* Toasts */
 .toast-stack {
   position: fixed;

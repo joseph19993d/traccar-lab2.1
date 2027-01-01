@@ -13,10 +13,11 @@ import {
 } from 'lucide-react';
 import { api, setStoredSession } from '../api';
 import { User } from '../types';
+import { InstallAppView } from './InstallAppView';
 
 type LoginPortal = 'client' | 'demo';
 type AuthLang = 'es' | 'en';
-type InfoModalKey = 'terms' | 'privacy' | 'install' | null;
+type InfoModalKey = 'terms' | 'privacy' | null;
 
 const LANG_KEY = 'mototrack_login_lang';
 const LEGAL_KEY = 'mototrack_legal_accepted';
@@ -88,11 +89,6 @@ const COPY = {
   },
 } as const;
 
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
-}
-
 interface Props {
   onSuccess: (user: User, token: string) => void;
 }
@@ -123,10 +119,12 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
     () => localStorage.getItem(LEGAL_KEY) === 'true'
   );
   const [infoModal, setInfoModal] = useState<InfoModalKey>(null);
+  const [showInstallView, setShowInstallView] = useState<boolean>(
+    () => new URLSearchParams(window.location.search).get('install') === '1'
+  );
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showDemo, setShowDemo] = useState<boolean>(
     () => import.meta.env.VITE_SHOW_DEMO !== 'false'
   );
@@ -147,15 +145,6 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
         }
       })
       .catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    const onBeforeInstall = (e: Event) => {
-      e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
-    };
-    window.addEventListener('beforeinstallprompt', onBeforeInstall);
-    return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
   }, []);
 
   useEffect(() => {
@@ -223,13 +212,8 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
     }
   };
 
-  const handleInstallClick = async () => {
-    if (deferredPrompt) {
-      await deferredPrompt.prompt();
-      setDeferredPrompt(null);
-      return;
-    }
-    setInfoModal('install');
+  const handleInstallClick = () => {
+    setShowInstallView(true);
   };
 
   // =========================================================================
@@ -444,6 +428,13 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
         </div>
 
         <div className="auth-split-box">
+          {showInstallView ? (
+            <InstallAppView
+              onSkip={() => setShowInstallView(false)}
+              skipLabel="Entrar sin instalar"
+            />
+          ) : (
+            <>
           <h1 className="auth-split-title">
             {mode === 'login' ? t.headingLogin : t.headingRegister}
           </h1>
@@ -651,6 +642,8 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
               </button>
             )}
           </div>
+            </>
+          )}
         </div>
       </main>
 
@@ -667,7 +660,6 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
               <h3>
                 {infoModal === 'terms' && 'Términos y Condiciones'}
                 {infoModal === 'privacy' && 'Política de Tratamiento de Datos'}
-                {infoModal === 'install' && 'Instalar MotoTrack en tu teléfono'}
               </h3>
               <button
                 type="button"
@@ -704,19 +696,6 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
                   <p>
                     No vendemos ni cedemos tu información de ubicación a terceros. Puedes solicitar
                     actualización o eliminación de tus datos con el administrador de la plataforma.
-                  </p>
-                </>
-              )}
-              {infoModal === 'install' && (
-                <>
-                  <p>
-                    <strong>En Android (Chrome):</strong> abre el menú <code>⋮</code> en la esquina
-                    superior derecha y pulsa <em>&quot;Agregar a la pantalla principal&quot;</em> o{' '}
-                    <em>&quot;Instalar aplicación&quot;</em>.
-                  </p>
-                  <p>
-                    <strong>En iPhone (Safari):</strong> pulsa el botón <strong>Compartir</strong> y
-                    elige <em>&quot;Agregar a inicio&quot;</em> para abrir MotoTrack como app.
                   </p>
                 </>
               )}

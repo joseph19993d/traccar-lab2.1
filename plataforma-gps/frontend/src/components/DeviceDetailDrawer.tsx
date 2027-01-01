@@ -5,6 +5,7 @@ import { CommandLog, Device } from '../types';
 
 interface Props {
   device: Device;
+  inModal?: boolean;
   onClose: () => void;
   onUpdated: (device: Device) => void;
   onDeleted: (deviceId: number) => void;
@@ -13,6 +14,7 @@ interface Props {
 
 export const DeviceDetailDrawer: React.FC<Props> = ({
   device,
+  inModal = false,
   onClose,
   onUpdated,
   onDeleted,
@@ -127,19 +129,22 @@ export const DeviceDetailDrawer: React.FC<Props> = ({
   const pos = device.lastPosition;
 
   return (
-    <aside className="drawer">
-      <div className="flex-between">
-        <div>
-          <h3 style={{ fontSize: '1.08rem' }}>{device.name}</h3>
-          <span className="text-muted">IMEI: {device.uniqueId}</span>
+    <aside className={`drawer ${inModal ? 'drawer-modal' : ''}`}>
+      {!inModal && (
+        <div className="flex-between">
+          <div>
+            <h3 style={{ fontSize: '1.08rem' }}>{device.name}</h3>
+            <span className="text-muted">IMEI: {device.uniqueId}</span>
+          </div>
+          <button type="button" className="btn btn-outline btn-sm" onClick={onClose} title="Cerrar panel">
+            <X size={16} />
+          </button>
         </div>
-        <button type="button" className="btn btn-outline btn-sm" onClick={onClose} title="Cerrar panel">
-          <X size={16} />
-        </button>
-      </div>
+      )}
 
       {/* Etiquetas de Empresa y Dueño */}
       <div className="flex-row">
+        {inModal && <span className="text-muted" style={{ fontSize: '0.8rem' }}>IMEI: {device.uniqueId}</span>}
         {device.companyName && (
           <span className="badge badge-company">
             <Building2 size={12} /> {device.companyName}

@@ -89,6 +89,7 @@ const EVENT_CHIPS: Array<{ key: string; label: string }> = [
 interface Props {
   devices: Device[];
   notifications: AppNotification[];
+  initialSubTab?: 'alerts' | 'events';
   dateFormat?: 'dd-mm-yyyy' | 'yyyy-mm-dd';
   clockFormat?: '24h' | '12h';
   onLocateDevice?: (deviceId: number) => void;
@@ -99,13 +100,18 @@ interface Props {
 export const AlarmsPanel: React.FC<Props> = ({
   devices,
   notifications,
+  initialSubTab = 'alerts',
   dateFormat = 'dd-mm-yyyy',
   clockFormat = '24h',
   onLocateDevice,
   onRefreshNotifications,
   onFeedback,
 }) => {
-  const [subTab, setSubTab] = useState<'alerts' | 'events'>('alerts');
+  const [subTab, setSubTab] = useState<'alerts' | 'events'>(initialSubTab);
+
+  useEffect(() => {
+    setSubTab(initialSubTab);
+  }, [initialSubTab]);
   const [alerts, setAlerts] = useState<AlarmRule[]>([]);
   const [alertSearch, setAlertSearch] = useState('');
   const [showForm, setShowForm] = useState(false);

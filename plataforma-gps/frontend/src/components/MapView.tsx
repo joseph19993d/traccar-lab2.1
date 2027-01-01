@@ -1,11 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Crosshair } from 'lucide-react';
+import { BarChart3, Check, CircleDot, Crosshair, Layers, Minus, Plus, Tag } from 'lucide-react';
 import { MAP_LAYERS, MAP_LAYER_LIST, MapLayerKey, formatSpeed } from '../mapLayers';
 import { Device, RoutePoint } from '../types';
-
-const QUICK_LAYERS: MapLayerKey[] = ['google_hybrid', 'google_streets', 'osm', 'osm_dark'];
 
 function escapeHtml(text: string): string {
   return text
@@ -23,12 +21,17 @@ interface Props {
   onChangeMapLayer?: (layer: MapLayerKey) => void;
   showLabels?: boolean;
   showGeofences?: boolean;
+  showStatusWidget?: boolean;
   autoFollow?: boolean;
   speedUnit?: 'kmh' | 'mph';
   colorBySpeed?: boolean;
   stopMinSeconds?: number;
+  leftOffsetPx?: number;
   onSelectDevice: (id: number) => void;
   onQuickToggleLock?: (device: Device) => void;
+  onToggleLabels?: () => void;
+  onToggleGeofences?: () => void;
+  onToggleStatusWidget?: () => void;
 }
 
 function segmentColorBySpeed(speedKmh: number): string {
@@ -54,19 +57,26 @@ export const MapView: React.FC<Props> = ({
   onChangeMapLayer,
   showLabels = true,
   showGeofences = true,
+  showStatusWidget = false,
   autoFollow = true,
   speedUnit = 'kmh',
   colorBySpeed = true,
   stopMinSeconds = 180,
+  leftOffsetPx = 370,
   onSelectDevice,
   onQuickToggleLock,
+  onToggleLabels,
+  onToggleGeofences,
+  onToggleStatusWidget,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const layersWrapRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const tileRef = useRef<L.TileLayer | null>(null);
   const markersRef = useRef<Map<number, L.Marker>>(new Map());
   const overlayGroupRef = useRef<L.LayerGroup | null>(null);
   const [localLayer, setLocalLayer] = useState<MapLayerKey>('google_hybrid');
+  const [layersOpen, setLayersOpen] = useState(false);
   const didFitInitial = useRef(false);
 
   const activeLayer: MapLayerKey = mapLayer && mapLayer in MAP_LAYERS ? mapLayer : localLayer;
@@ -78,15 +88,35 @@ export const MapView: React.FC<Props> = ({
     } else {
       setLocalLayer(next);
     }
+    setLayersOpen(false);
   };
 
-  // Inicializar mapa Leaflet una sola vez
+  // Cerrar popover de capas al hacer clic fuera o presionar Escape
+  useEffect(() => {
+    if (!layersOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (layersWrapRef.current && !layersWrapRef.current.contains(e.target as Node)) {
+        setLayersOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLayersOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [layersOpen]);
+
+  // Inicializar mapa Leaflet una sola vez (zoomControl desactivado para barra flotante derecha)
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
     const map = L.map(containerRef.current, {
       center: [4.6768, -74.065],
       zoom: 12,
-      zoomControl: true,
+      zoomControl: false,
     });
     const cfg = MAP_LAYERS[activeLayer];
     const opts: L.TileLayerOptions = {
@@ -116,7 +146,7 @@ export const MapView: React.FC<Props> = ({
     };
   }, []);
 
-  // Cambiar capa de mapa (OSM por defecto / OSM Oscuro / Google / Esri / OpenTopoMap)
+  // Cambiar capa de mapa (Google Híbrido por defecto / OSM / OSM Oscuro / Esri / OpenTopoMap)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -143,11 +173,16 @@ export const MapView: React.FC<Props> = ({
     if (coords.length === 1) {
       map.setView(coords[0], 15, { animate: true });
     } else if (coords.length > 1) {
-      map.fitBounds(L.latLngBounds(coords), { padding: [55, 55], animate: true });
+      map.invalidateSize();
+      map.fitBounds(L.latLngBounds(coords), {
+        paddingTopLeft: [leftOffsetPx, 80],
+        paddingBottomRight: [80, 90],
+        animate: true,
+      });
     }
-  }, [devices]);
+  }, [devices, leftOffsetPx]);
 
-  // Actualizar marcadores 2027 en tiempo real con placa visible opcional
+  // Actualizar marcadores con píldora flotante superior (LED + placa + velocidad)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -171,26 +206,33 @@ export const MapView: React.FC<Props> = ({
         ? '#10b981'
         : '#3b82f6';
       const label = escapeHtml(dev.plate || dev.name);
+      const speedLabel = escapeHtml(formatSpeed(speedKmh, speedUnit));
 
       const icon = L.divIcon({
         className: 'mototrack-marker',
         html: `
           <div class="mt-pin-wrap ${isSelected ? 'selected' : ''}">
-            ${isMoving || isSelected ? `<span class="mt-pin-ring" style="border-color:${color}"></span>` : ''}
-            <div class="mt-pin-core" style="background:${color};box-shadow:0 6px 16px ${color}88">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="5.5" cy="17.5" r="3.5"/>
-                <circle cx="18.5" cy="17.5" r="3.5"/>
-                <path d="M15 6h3l2 5h-5"/>
-                <path d="M5.5 17.5 9 11h6l3.5 6.5"/>
-                <path d="M9 11 7.5 8H5"/>
-              </svg>
+            ${
+              showLabels
+                ? `<div class="mt-pin-pill"><span class="mt-pill-dot" style="background:${color}"></span><span>${label}</span><b>${speedLabel}</b></div>`
+                : ''
+            }
+            <div class="mt-pin-anchor">
+              ${isMoving || isSelected ? `<span class="mt-pin-ring" style="border-color:${color}"></span>` : ''}
+              <div class="mt-pin-core" style="background:${color};box-shadow:0 6px 16px ${color}88">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="5.5" cy="17.5" r="3.5"/>
+                  <circle cx="18.5" cy="17.5" r="3.5"/>
+                  <path d="M15 6h3l2 5h-5"/>
+                  <path d="M5.5 17.5 9 11h6l3.5 6.5"/>
+                  <path d="M9 11 7.5 8H5"/>
+                </svg>
+              </div>
             </div>
-            ${showLabels ? `<span class="mt-pin-label">${label}</span>` : ''}
           </div>
         `,
-        iconSize: [96, showLabels ? 56 : 38],
-        iconAnchor: [48, 20],
+        iconSize: [150, showLabels ? 64 : 38],
+        iconAnchor: [75, showLabels ? 44 : 19],
       });
 
       const statusText = dev.engineLocked
@@ -225,7 +267,7 @@ export const MapView: React.FC<Props> = ({
       }
     }
 
-    // Remover marcadores de dispositivos eliminados
+    // Remover marcadores de dispositivos eliminados u ocultos
     for (const staleId of existingIds) {
       const m = markersRef.current.get(staleId);
       if (m) {
@@ -236,13 +278,20 @@ export const MapView: React.FC<Props> = ({
 
     if (!didFitInitial.current && coordsForBounds.length > 0) {
       didFitInitial.current = true;
-      if (coordsForBounds.length === 1) {
-        map.setView(coordsForBounds[0], 14);
-      } else {
-        map.fitBounds(L.latLngBounds(coordsForBounds), { padding: [55, 55] });
-      }
+      window.requestAnimationFrame(() => {
+        if (!mapRef.current) return;
+        mapRef.current.invalidateSize();
+        if (coordsForBounds.length === 1) {
+          mapRef.current.setView(coordsForBounds[0], 14);
+        } else {
+          mapRef.current.fitBounds(L.latLngBounds(coordsForBounds), {
+            paddingTopLeft: [leftOffsetPx, 80],
+            paddingBottomRight: [80, 90],
+          });
+        }
+      });
     }
-  }, [devices, selectedDeviceId, showLabels, speedUnit, onSelectDevice, onQuickToggleLock]);
+  }, [devices, selectedDeviceId, showLabels, speedUnit, leftOffsetPx, onSelectDevice, onQuickToggleLock]);
 
   // Centrar al seleccionar dispositivo + dibujar geocerca y ruta histórica
   useEffect(() => {
@@ -263,9 +312,10 @@ export const MapView: React.FC<Props> = ({
       }).addTo(group);
     }
 
+    let rafId: number | null = null;
     if (routePoints && routePoints.length > 1) {
       const latLngs: L.LatLngExpression[] = routePoints.map((p) => [p.lat, p.lng]);
-      let boundsLayer: L.Layer;
+      let boundsLayer: L.Polyline;
 
       if (colorBySpeed) {
         const segGroup = L.layerGroup().addTo(group);
@@ -331,49 +381,159 @@ export const MapView: React.FC<Props> = ({
       L.circleMarker(latLngs[latLngs.length - 1], { radius: 7, color: '#fff', fillColor: '#ef4444', fillOpacity: 1 })
         .bindTooltip('Fin de ruta')
         .addTo(group);
-      map.fitBounds((boundsLayer as L.Polyline).getBounds(), { padding: [45, 45] });
+
+      const routeBounds = boundsLayer.getBounds();
+      rafId = window.requestAnimationFrame(() => {
+        if (!mapRef.current) return;
+        mapRef.current.invalidateSize();
+        mapRef.current.fitBounds(routeBounds, {
+          paddingTopLeft: [leftOffsetPx, 80],
+          paddingBottomRight: [80, 90],
+        });
+      });
     } else if (autoFollow && selected?.lastPosition) {
       map.panTo([selected.lastPosition.lat, selected.lastPosition.lng], { animate: true });
     }
-  }, [selectedDeviceId, routePoints, showGeofences, autoFollow, colorBySpeed, stopMinSeconds, speedUnit, devices.length]);
+
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [
+    selectedDeviceId,
+    routePoints,
+    showGeofences,
+    autoFollow,
+    colorBySpeed,
+    stopMinSeconds,
+    speedUnit,
+    leftOffsetPx,
+    devices.length,
+  ]);
+
+  const hasQuickToggles = Boolean(onToggleLabels || onToggleGeofences || onToggleStatusWidget);
 
   return (
     <div className={`map-container-wrap ${activeConfig.darkFilter ? 'map-dark-tiles' : ''}`}>
-      <div className="map-layer-switcher">
-        {QUICK_LAYERS.map((key) => (
+      <div className="right-map-toolbar" aria-label="Herramientas de mapa">
+        <div className="rmt-group">
           <button
-            key={key}
             type="button"
-            className={`btn btn-sm ${activeLayer === key ? 'btn-primary' : 'btn-outline'}`}
-            onClick={() => handleSelectLayer(key)}
+            className="rmt-btn"
+            onClick={handleFitFleet}
+            title="Centrar flota"
+            aria-label="Centrar flota"
           >
-            {MAP_LAYERS[key].shortLabel}
+            <Crosshair size={17} />
           </button>
-        ))}
 
-        <select
-          className="map-select"
-          value={activeLayer}
-          onChange={(e) => handleSelectLayer(e.target.value as MapLayerKey)}
-          aria-label="Seleccionar proveedor de mapa"
-          title="Cambiar entre todos los tipos de mapa (OSM, Google, Esri, Relieve)"
-        >
-          {MAP_LAYER_LIST.map((layer) => (
-            <option key={layer.key} value={layer.key}>
-              {layer.label}
-            </option>
-          ))}
-        </select>
+          <div className="rmt-layers-wrap" ref={layersWrapRef}>
+            <button
+              type="button"
+              className={`rmt-btn ${layersOpen ? 'active' : ''}`}
+              onClick={() => setLayersOpen((v) => !v)}
+              title="Capas de mapa"
+              aria-label="Capas de mapa"
+              aria-expanded={layersOpen}
+            >
+              <Layers size={17} />
+            </button>
 
-        <button
-          type="button"
-          className="btn btn-outline btn-sm"
-          onClick={handleFitFleet}
-          title="Centrar todos los vehículos visibles"
-        >
-          <Crosshair size={14} /> Centrar flota
-        </button>
+            {layersOpen && (
+              <div className="map-layers-popover" role="menu" aria-label="Proveedores de mapa">
+                <div className="mlp-header">
+                  <strong>Capas de mapa</strong>
+                  <span className="text-muted">9 opciones</span>
+                </div>
+                <div className="mlp-list">
+                  {MAP_LAYER_LIST.map((layer) => {
+                    const active = layer.key === activeLayer;
+                    return (
+                      <button
+                        key={layer.key}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={active}
+                        className={`mlp-item ${active ? 'active' : ''}`}
+                        onClick={() => handleSelectLayer(layer.key)}
+                      >
+                        <div className="mlp-item-text">
+                          <strong>{layer.label.replace(' (Por defecto)', '')}</strong>
+                          <small>
+                            {layer.provider}
+                            {layer.isDefault ? ' · Por defecto' : ''}
+                          </small>
+                        </div>
+                        {active && <Check size={15} />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            className="rmt-btn"
+            onClick={() => mapRef.current?.zoomIn()}
+            title="Acercar mapa"
+            aria-label="Acercar mapa"
+          >
+            <Plus size={17} />
+          </button>
+          <button
+            type="button"
+            className="rmt-btn"
+            onClick={() => mapRef.current?.zoomOut()}
+            title="Alejar mapa"
+            aria-label="Alejar mapa"
+          >
+            <Minus size={17} />
+          </button>
+        </div>
+
+        {hasQuickToggles && (
+          <div className="rmt-group">
+            {onToggleLabels && (
+              <button
+                type="button"
+                className={`rmt-btn ${showLabels ? 'active' : ''}`}
+                onClick={onToggleLabels}
+                title={showLabels ? 'Ocultar placas y velocidad' : 'Mostrar placas y velocidad'}
+                aria-label="Alternar placas en el mapa"
+                aria-pressed={showLabels}
+              >
+                <Tag size={16} />
+              </button>
+            )}
+            {onToggleGeofences && (
+              <button
+                type="button"
+                className={`rmt-btn ${showGeofences ? 'active' : ''}`}
+                onClick={onToggleGeofences}
+                title={showGeofences ? 'Ocultar geocercas' : 'Mostrar geocercas'}
+                aria-label="Alternar geocercas"
+                aria-pressed={showGeofences}
+              >
+                <CircleDot size={16} />
+              </button>
+            )}
+            {onToggleStatusWidget && (
+              <button
+                type="button"
+                className={`rmt-btn ${showStatusWidget ? 'active' : ''}`}
+                onClick={onToggleStatusWidget}
+                title={showStatusWidget ? 'Ocultar estados de flota' : 'Mostrar estados de flota'}
+                aria-label="Alternar widget de estados de flota"
+                aria-pressed={showStatusWidget}
+              >
+                <BarChart3 size={16} />
+              </button>
+            )}
+          </div>
+        )}
       </div>
+
       <div ref={containerRef} className="leaflet-root" />
     </div>
   );

@@ -95,6 +95,7 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
                 <label className="field-label">Nombre completo</label>
                 <input
                   type="text"
+                  autoComplete="name"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -105,6 +106,7 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
                 <label className="field-label">Teléfono (opcional)</label>
                 <input
                   type="text"
+                  autoComplete="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="+57 300 000 0000"
@@ -116,6 +118,7 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
             <label className="field-label">Correo electrónico</label>
             <input
               type="email"
+              autoComplete="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -126,6 +129,7 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
             <label className="field-label">Contraseña</label>
             <input
               type="password"
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               required
               minLength={6}
               value={password}

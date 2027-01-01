@@ -30,6 +30,7 @@ Este repositorio contiene el servidor **backend oficial de Traccar (versión `6.
 5. **[`04-PROTOCOLOS-CONFIGURACION-Y-DESARROLLO.md`](./04-PROTOCOLOS-CONFIGURACION-Y-DESARROLLO.md)** — Arquitectura de los 269 protocolos GPS, tabla de puertos principales (`5001`–`5269`), sistema jerárquico de configuración (`Keys.java`), reglas obligatorias de tests (`AGENTS.md`) y recetas paso a paso para futuras modificaciones.
 6. **[`05-HISTORIAL-CAMBIOS.md`](./05-HISTORIAL-CAMBIOS.md)** — Historial cronológico resumido de funcionalidades, guías, despliegues y commits del proyecto (incluyendo `plataforma-gps/`).
 7. **[`06-ROADMAP-E-IDEAS-PLATAFORMA.md`](./06-ROADMAP-E-IDEAS-PLATAFORMA.md)** — Roadmap completo e ideas de producto, personalización, seguridad antirrobo, notificaciones, mantenimiento, monetización SaaS, IoT/IA y endurecimiento de producción para MotoTrack GPS.
+8. **[`07-GUIA-FACTURACION-Y-N8N.md`](./07-GUIA-FACTURACION-Y-N8N.md)** — Guía del **Modo Profesional** (cobranza por dispositivo, políticas de corte/paywall, medios de pago, recaudo mensual vs gastos) y webhooks bidireccionales firmados para **n8n**.
 
 ### Diagramas Visuales en `../.drawio/`
 1. **[`01-arquitectura-general.drawio`](../.drawio/01-arquitectura-general.drawio)** — Arquitectura de alto nivel y componentes de Traccar.

@@ -83,6 +83,12 @@ export interface Device {
   planName?: string | null;
   expiresAt?: string | null;
   isExpired?: boolean;
+  monthlyFee?: number;
+  billingStatus?: BillingStatus;
+  billingAction?: BillingAction;
+  billingNote?: string | null;
+  lastReminderAt?: string | null;
+  accessRestricted?: boolean;
   status: 'online' | 'offline';
   engineLocked: boolean;
   pendingLock: boolean;
@@ -210,4 +216,138 @@ export interface HealthInfo {
     showDemoAccounts: boolean;
     clientSandbox: boolean;
   };
+}
+
+// =========================================================================
+// FACTURACIÓN, MEDIOS DE PAGO, GASTOS Y WEBHOOKS (MODO PROFESIONAL / n8n)
+// =========================================================================
+export type BillingStatus = 'paid' | 'pending' | 'overdue' | 'exempt';
+export type BillingAction = 'none' | 'warn_only' | 'hide_tracking' | 'lock_and_hide';
+export type PaymentMethodType =
+  | 'nequi'
+  | 'daviplata'
+  | 'bank'
+  | 'pse'
+  | 'cash'
+  | 'card'
+  | 'crypto'
+  | 'other';
+
+export interface PaymentMethod {
+  id: number;
+  name: string;
+  type: PaymentMethodType;
+  accountHolder: string | null;
+  accountNumber: string | null;
+  instructions: string | null;
+  paymentUrl: string | null;
+  enabled: boolean;
+  sortOrder: number;
+  createdAt: string;
+}
+
+export interface BillingPayment {
+  id: number;
+  deviceId: number | null;
+  userId: number | null;
+  deviceName: string | null;
+  clientName: string | null;
+  paymentMethodId: number | null;
+  paymentMethodName: string | null;
+  amount: number;
+  currency: string;
+  billingMonth: string;
+  reference: string | null;
+  notes: string | null;
+  paidAt: string;
+  recordedByName: string | null;
+  createdAt: string;
+}
+
+export interface BillingExpense {
+  id: number;
+  category: string;
+  description: string;
+  amount: number;
+  currency: string;
+  expenseDate: string;
+  expenseMonth: string;
+  notes: string | null;
+  createdByName: string | null;
+  createdAt: string;
+}
+
+export interface BillingSummary {
+  month: string;
+  currency: string;
+  revenue: number;
+  paymentsCount: number;
+  expenses: number;
+  expensesCount: number;
+  netProfit: number;
+  projectedMrr: number;
+  paidCount: number;
+  pendingCount: number;
+  overdueCount: number;
+  exemptCount: number;
+  restrictedCount: number;
+  revenueByMethod: Array<{ name: string; total: number; count: number }>;
+  expensesByCategory: Array<{ category: string; total: number; count: number }>;
+  recentMonths: Array<{ month: string; revenue: number; expenses: number }>;
+}
+
+export interface BillingDeviceItem extends Device {
+  ownerPhone: string | null;
+  daysLeft: number | null;
+  isRestrictedForClient: boolean;
+}
+
+export interface ClientBillingStatus {
+  currency: string;
+  fullPaywall: boolean;
+  hasPendingOrOverdue: boolean;
+  totalDue: number;
+  devices: Array<{
+    id: number;
+    name: string;
+    plate: string | null;
+    planName: string | null;
+    monthlyFee: number;
+    billingStatus: BillingStatus;
+    billingAction: BillingAction;
+    billingNote: string | null;
+    expiresAt: string | null;
+    daysLeft: number | null;
+    isExpired: boolean;
+    restricted: boolean;
+    engineLocked: boolean;
+  }>;
+  paymentMethods: PaymentMethod[];
+}
+
+export interface WebhookSubscription {
+  id: number;
+  name: string;
+  url: string;
+  hasSecret: boolean;
+  events: string[];
+  customHeaders: Record<string, string>;
+  enabled: boolean;
+  autoRemindDaysBefore: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WebhookDelivery {
+  id: number;
+  subscriptionId: number;
+  event: string;
+  url: string;
+  statusCode: number | null;
+  success: boolean;
+  durationMs: number;
+  payloadJson: string | null;
+  responseSnippet: string | null;
+  errorMessage: string | null;
+  createdAt: string;
 }

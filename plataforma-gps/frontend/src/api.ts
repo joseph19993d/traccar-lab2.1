@@ -4,6 +4,13 @@ import {
   AlarmType,
   AppNotification,
   AuditLog,
+  BillingAction,
+  BillingDeviceItem,
+  BillingExpense,
+  BillingPayment,
+  BillingStatus,
+  BillingSummary,
+  ClientBillingStatus,
   CommandLog,
   Company,
   DayOfWeek,
@@ -11,9 +18,13 @@ import {
   Geofence,
   HealthInfo,
   LockSchedule,
+  PaymentMethod,
+  PaymentMethodType,
   RouteResponse,
   User,
   VehicleIconKey,
+  WebhookDelivery,
+  WebhookSubscription,
 } from './types';
 
 export const API_BASE = import.meta.env.VITE_API_URL || '/api/v1';
@@ -381,4 +392,129 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ enabled }),
     }),
+
+  // Billing, Finanzas & Webhooks n8n (Modo Profesional)
+  billingMyStatus: () => request<ClientBillingStatus>('/billing/my-status'),
+  billingSummary: (month: string) =>
+    request<BillingSummary>(`/billing/admin/summary?month=${encodeURIComponent(month)}`),
+  billingDevices: () => request<BillingDeviceItem[]>('/billing/admin/devices'),
+  billingUpdateDevice: (
+    id: number,
+    payload: {
+      planName?: string | null;
+      expiresAt?: string | null;
+      monthlyFee?: number;
+      billingStatus?: BillingStatus;
+      billingAction?: BillingAction;
+      billingNote?: string | null;
+      applyActionNow?: boolean;
+    }
+  ) =>
+    request<BillingDeviceItem & { engineAction?: string }>(`/billing/admin/devices/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  billingRemindDevice: (id: number, message?: string) =>
+    request<{ ok: boolean; lastReminderAt: string; webhooksTriggered: number }>(
+      `/billing/admin/devices/${id}/remind`,
+      {
+        method: 'POST',
+        body: JSON.stringify(message ? { message } : {}),
+      }
+    ),
+  billingPaymentMethods: () => request<PaymentMethod[]>('/billing/admin/payment-methods'),
+  billingCreatePaymentMethod: (payload: {
+    name: string;
+    type: PaymentMethodType;
+    accountHolder?: string | null;
+    accountNumber?: string | null;
+    instructions?: string | null;
+    paymentUrl?: string | null;
+    enabled?: boolean;
+    sortOrder?: number;
+  }) =>
+    request<PaymentMethod>('/billing/admin/payment-methods', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  billingUpdatePaymentMethod: (id: number, payload: Partial<PaymentMethod>) =>
+    request<PaymentMethod>(`/billing/admin/payment-methods/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  billingDeletePaymentMethod: (id: number) =>
+    request<void>(`/billing/admin/payment-methods/${id}`, { method: 'DELETE' }),
+  billingPayments: (month?: string) =>
+    request<BillingPayment[]>(
+      month ? `/billing/admin/payments?month=${encodeURIComponent(month)}` : '/billing/admin/payments'
+    ),
+  billingRecordPayment: (payload: {
+    deviceId?: number | null;
+    paymentMethodId?: number | null;
+    paymentMethodName?: string | null;
+    amount: number;
+    billingMonth?: string;
+    reference?: string | null;
+    notes?: string | null;
+    extendDays?: number;
+    unlockEngine?: boolean;
+  }) =>
+    request<{ payment: BillingPayment; device: Device | null }>('/billing/admin/payments', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  billingDeletePayment: (id: number) =>
+    request<void>(`/billing/admin/payments/${id}`, { method: 'DELETE' }),
+  billingExpenses: (month?: string) =>
+    request<BillingExpense[]>(
+      month ? `/billing/admin/expenses?month=${encodeURIComponent(month)}` : '/billing/admin/expenses'
+    ),
+  billingCreateExpense: (payload: {
+    category: string;
+    description: string;
+    amount: number;
+    expenseDate?: string;
+    notes?: string | null;
+  }) =>
+    request<BillingExpense>('/billing/admin/expenses', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  billingDeleteExpense: (id: number) =>
+    request<void>(`/billing/admin/expenses/${id}`, { method: 'DELETE' }),
+  billingRunCheck: () =>
+    request<{
+      checkedDevices: number;
+      remindersSent: number;
+      markedOverdue: number;
+      lockedDevices: number;
+    }>('/billing/admin/run-check', { method: 'POST' }),
+  billingWebhooks: () => request<WebhookSubscription[]>('/billing/admin/webhooks'),
+  billingCreateWebhook: (payload: {
+    name: string;
+    url: string;
+    secret?: string | null;
+    events: string[];
+    customHeaders?: Record<string, string>;
+    enabled?: boolean;
+    autoRemindDaysBefore?: number;
+  }) =>
+    request<WebhookSubscription>('/billing/admin/webhooks', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  billingUpdateWebhook: (
+    id: number,
+    payload: Partial<WebhookSubscription> & { secret?: string | null }
+  ) =>
+    request<WebhookSubscription>(`/billing/admin/webhooks/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  billingDeleteWebhook: (id: number) =>
+    request<void>(`/billing/admin/webhooks/${id}`, { method: 'DELETE' }),
+  billingTestWebhook: (id: number) =>
+    request<WebhookDelivery>(`/billing/admin/webhooks/${id}/test`, { method: 'POST' }),
+  billingWebhookDeliveries: (limit = 40) =>
+    request<WebhookDelivery[]>(`/billing/admin/webhooks/deliveries?limit=${limit}`),
 };

@@ -32,6 +32,14 @@
       "description": "Administración global (solo rol admin)"
     },
     {
+      "name": "Billing & Finanzas",
+      "description": "Cobranza por dispositivo, medios de pago, recaudo mensual, gastos y corte por mora (Modo Profesional)"
+    },
+    {
+      "name": "Webhooks & n8n",
+      "description": "Webhooks salientes firmados (HMAC-SHA256) y receptor de pagos entrantes desde n8n / WhatsApp"
+    },
+    {
       "name": "Devices",
       "description": "Dispositivos GPS, ubicación y bloqueo remoto"
     },
@@ -2486,6 +2494,542 @@
           },
           "403": {
             "description": "Solo administrador"
+          }
+        }
+      }
+    },
+    "/api/v1/billing/my-status": {
+      "get": {
+        "tags": [
+          "Billing & Finanzas"
+        ],
+        "summary": "Estado de pago del usuario autenticado (paywall, deudas y medios de pago activos)",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Estado de cobranza y medios de pago habilitados"
+          }
+        }
+      }
+    },
+    "/api/v1/billing/admin/summary": {
+      "get": {
+        "tags": [
+          "Billing & Finanzas"
+        ],
+        "summary": "Resumen financiero mensual (recaudo, gastos, utilidad neta, MRR y gráfico 6 meses)",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "example": "2027-01"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "KPIs financieros mensuales"
+          },
+          "403": {
+            "description": "Solo admin"
+          }
+        }
+      }
+    },
+    "/api/v1/billing/admin/devices": {
+      "get": {
+        "tags": [
+          "Billing & Finanzas"
+        ],
+        "summary": "Listado de cobranza por dispositivo con política de corte y datos del dueño",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dispositivos con estado de cobranza"
+          }
+        }
+      }
+    },
+    "/api/v1/billing/admin/devices/{id}": {
+      "put": {
+        "tags": [
+          "Billing & Finanzas"
+        ],
+        "summary": "Actualizar tarifa, estado de pago y política (warn_only, hide_tracking, lock_and_hide)",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Configuración de cobranza actualizada"
+          }
+        }
+      }
+    },
+    "/api/v1/billing/admin/devices/{id}/remind": {
+      "post": {
+        "tags": [
+          "Billing & Finanzas"
+        ],
+        "summary": "Enviar aviso de pago al cliente y disparar webhook billing.reminder hacia n8n",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recordatorio enviado y webhooks disparados"
+          }
+        }
+      }
+    },
+    "/api/v1/billing/admin/payment-methods": {
+      "get": {
+        "tags": [
+          "Billing & Finanzas"
+        ],
+        "summary": "Listar medios de pago",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de medios de pago"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Billing & Finanzas"
+        ],
+        "summary": "Crear medio de pago (Nequi, Daviplata, Bancolombia, PSE, etc.)",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Medio de pago creado"
+          }
+        }
+      }
+    },
+    "/api/v1/billing/admin/payment-methods/{id}": {
+      "put": {
+        "tags": [
+          "Billing & Finanzas"
+        ],
+        "summary": "Editar medio de pago",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Actualizado"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Billing & Finanzas"
+        ],
+        "summary": "Eliminar medio de pago",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminado"
+          }
+        }
+      }
+    },
+    "/api/v1/billing/admin/payments": {
+      "get": {
+        "tags": [
+          "Billing & Finanzas"
+        ],
+        "summary": "Listar pagos recibidos (filtrable por ?month=YYYY-MM)",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pagos del mes"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Billing & Finanzas"
+        ],
+        "summary": "Registrar pago, extender vencimiento, desbloquear motor y disparar payment.received",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Pago registrado"
+          }
+        }
+      }
+    },
+    "/api/v1/billing/admin/payments/{id}": {
+      "delete": {
+        "tags": [
+          "Billing & Finanzas"
+        ],
+        "summary": "Eliminar registro de pago",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminado"
+          }
+        }
+      }
+    },
+    "/api/v1/billing/admin/expenses": {
+      "get": {
+        "tags": [
+          "Billing & Finanzas"
+        ],
+        "summary": "Listar gastos operativos (?month=YYYY-MM)",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Gastos del mes"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Billing & Finanzas"
+        ],
+        "summary": "Registrar gasto operativo (SIMs, VPS, GPS, etc.)",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Gasto creado"
+          }
+        }
+      }
+    },
+    "/api/v1/billing/admin/expenses/{id}": {
+      "put": {
+        "tags": [
+          "Billing & Finanzas"
+        ],
+        "summary": "Editar gasto operativo",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Actualizado"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Billing & Finanzas"
+        ],
+        "summary": "Eliminar gasto operativo",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminado"
+          }
+        }
+      }
+    },
+    "/api/v1/billing/admin/run-check": {
+      "post": {
+        "tags": [
+          "Billing & Finanzas"
+        ],
+        "summary": "Ejecutar manualmente la revisión de vencimientos, cortes por mora y recordatorios",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resumen de acciones ejecutadas"
+          }
+        }
+      }
+    },
+    "/api/v1/billing/admin/webhooks": {
+      "get": {
+        "tags": [
+          "Webhooks & n8n"
+        ],
+        "summary": "Listar suscripciones webhook salientes",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de webhooks"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Webhooks & n8n"
+        ],
+        "summary": "Crear webhook saliente hacia n8n (con firma HMAC-SHA256)",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Webhook creado"
+          }
+        }
+      }
+    },
+    "/api/v1/billing/admin/webhooks/{id}": {
+      "put": {
+        "tags": [
+          "Webhooks & n8n"
+        ],
+        "summary": "Editar webhook saliente",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Actualizado"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Webhooks & n8n"
+        ],
+        "summary": "Eliminar webhook saliente",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Eliminado"
+          }
+        }
+      }
+    },
+    "/api/v1/billing/admin/webhooks/{id}/test": {
+      "post": {
+        "tags": [
+          "Webhooks & n8n"
+        ],
+        "summary": "Enviar evento webhook.test y registrar respuesta HTTP",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado de la entrega"
+          }
+        }
+      }
+    },
+    "/api/v1/billing/admin/webhooks/deliveries": {
+      "get": {
+        "tags": [
+          "Webhooks & n8n"
+        ],
+        "summary": "Historial de entregas webhook (HTTP status, latencia y error)",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Últimas entregas"
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/n8n/payment": {
+      "post": {
+        "tags": [
+          "Webhooks & n8n"
+        ],
+        "summary": "Confirmar pago automáticamente desde n8n / WhatsApp / PSE",
+        "description": "Exige `X-Webhook-Secret` o `?secret=` igual a `N8N_WEBHOOK_SECRET` (o `TRACCAR_WEBHOOK_SECRET`). Busca el vehículo por `deviceId`, `uniqueId` o `plate`, registra el pago, extiende `expiresAt` y desbloquea el motor si estaba cortado.",
+        "responses": {
+          "201": {
+            "description": "Pago registrado y dispositivo reactivado"
+          },
+          "401": {
+            "description": "Secreto inválido"
+          },
+          "404": {
+            "description": "Vehículo no encontrado"
+          },
+          "503": {
+            "description": "Secreto no configurado en el servidor"
           }
         }
       }

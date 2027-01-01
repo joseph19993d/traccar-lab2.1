@@ -12,7 +12,9 @@ import {
   exportRouteToKml,
 } from '../services/routeExporter';
 import { TraccarClient } from '../services/traccarClient';
+import { WebhookDispatcher } from '../services/webhookDispatcher';
 import { WsHub } from '../services/wsHub';
+import { isDeviceBillingRestricted } from './billing.routes';
 import {
   AlarmRuleRow,
   CommandLogRow,
@@ -138,7 +140,8 @@ export function createDevicesRouter(
   traccarClient: TraccarClient,
   geocoder: GeocoderService,
   alarmEngine: AlarmEngine,
-  wsHub: WsHub
+  wsHub: WsHub,
+  webhookDispatcher?: WebhookDispatcher
 ): Router {
   const router = Router();
   const auth = requireAuth(db);
@@ -195,7 +198,20 @@ export function createDevicesRouter(
         );
       }
 
-      res.json(rows.map(toDeviceDTO));
+      res.json(
+        rows.map((row) => {
+          const dto = toDeviceDTO(row);
+          if (isDeviceBillingRestricted(row, req.user!.role)) {
+            return {
+              ...dto,
+              lastPosition: null,
+              geofence: null,
+              accessRestricted: true,
+            };
+          }
+          return dto;
+        })
+      );
     })
   );
 
@@ -416,11 +432,23 @@ export function createDevicesRouter(
     })
   );
 
-  // Helper de control de vencimiento de suscripción para comandos remotos
+  // Helper de control de vencimiento de suscripción para comandos y seguimiento
   const isSubscriptionExpired = (d: DeviceRow, role: string): boolean => {
     if (role === 'admin' || !d.expires_at) return false;
     const ms = Date.parse(d.expires_at);
     return Number.isFinite(ms) && ms < Date.now();
+  };
+
+  const respondPaymentRequired = (res: import('express').Response, d: DeviceRow) => {
+    res.status(402).json({
+      error: 'Servicio suspendido por falta de pago. Consulta los medios de pago para reactivar.',
+      code: 'PAYMENT_REQUIRED',
+      billingStatus: d.billing_status || 'overdue',
+      billingAction: d.billing_action || 'hide_tracking',
+      monthlyFee: Number(d.monthly_fee ?? 0),
+      billingNote: d.billing_note ?? null,
+      expiredAt: d.expires_at,
+    });
   };
 
   // Ubicación actual + dirección inversa (Nominatim OSM libre)
@@ -430,6 +458,10 @@ export function createDevicesRouter(
     access,
     asyncHandler(async (req, res) => {
       const d = req.deviceRow!;
+      if (isDeviceBillingRestricted(d, req.user!.role)) {
+        respondPaymentRequired(res, d);
+        return;
+      }
       if (d.last_lat === null || d.last_lng === null) {
         res.status(404).json({ error: 'Este dispositivo aún no ha reportado ninguna ubicación.' });
         return;
@@ -466,6 +498,10 @@ export function createDevicesRouter(
     access,
     asyncHandler(async (req, res) => {
       const d = req.deviceRow!;
+      if (isDeviceBillingRestricted(d, req.user!.role)) {
+        respondPaymentRequired(res, d);
+        return;
+      }
       if (isSubscriptionExpired(d, req.user!.role)) {
         res.status(402).json({
           error: 'La suscripción de este vehículo venció. Contacta al administrador para renovar.',
@@ -531,6 +567,14 @@ export function createDevicesRouter(
         ipAddress: req.ip,
       });
       wsHub.broadcastToDeviceSubscribers(d.owner_id, 'device_update', updated);
+      void webhookDispatcher?.emit('device.locked', {
+        deviceId: d.id,
+        deviceName: d.name,
+        plate: d.plate,
+        uniqueId: d.unique_id,
+        actor: req.user!.name,
+        forceImmediate,
+      });
       res.json({ status: dispatch.status, mode: dispatch.mode, detail: dispatch.detail, device: updated });
     })
   );
@@ -542,6 +586,10 @@ export function createDevicesRouter(
     access,
     asyncHandler(async (req, res) => {
       const d = req.deviceRow!;
+      if (isDeviceBillingRestricted(d, req.user!.role)) {
+        respondPaymentRequired(res, d);
+        return;
+      }
       if (isSubscriptionExpired(d, req.user!.role)) {
         res.status(402).json({
           error: 'La suscripción de este vehículo venció. Contacta al administrador para renovar.',
@@ -636,6 +684,10 @@ export function createDevicesRouter(
     access,
     asyncHandler(async (req, res) => {
       const d = req.deviceRow!;
+      if (isDeviceBillingRestricted(d, req.user!.role)) {
+        respondPaymentRequired(res, d);
+        return;
+      }
       if (isSubscriptionExpired(d, req.user!.role)) {
         res.status(402).json({
           error: 'La suscripción de este vehículo venció. Contacta al administrador para renovar.',
@@ -674,6 +726,13 @@ export function createDevicesRouter(
         ipAddress: req.ip,
       });
       wsHub.broadcastToDeviceSubscribers(d.owner_id, 'device_update', updated);
+      void webhookDispatcher?.emit('device.unlocked', {
+        deviceId: d.id,
+        deviceName: d.name,
+        plate: d.plate,
+        uniqueId: d.unique_id,
+        actor: req.user!.name,
+      });
       res.json({ status: dispatch.status, mode: dispatch.mode, detail: dispatch.detail, device: updated });
     })
   );
@@ -685,6 +744,10 @@ export function createDevicesRouter(
     access,
     asyncHandler(async (req, res) => {
       const d = req.deviceRow!;
+      if (isDeviceBillingRestricted(d, req.user!.role)) {
+        respondPaymentRequired(res, d);
+        return;
+      }
       if (isSubscriptionExpired(d, req.user!.role)) {
         res.status(402).json({
           error: 'La suscripción de este vehículo venció. Contacta al administrador para renovar.',
@@ -763,6 +826,10 @@ export function createDevicesRouter(
     auth,
     access,
     asyncHandler(async (req, res) => {
+      if (isDeviceBillingRestricted(req.deviceRow!, req.user!.role)) {
+        respondPaymentRequired(res, req.deviceRow!);
+        return;
+      }
       const from = typeof req.query.from === 'string' && req.query.from ? req.query.from : undefined;
       const to = typeof req.query.to === 'string' && req.query.to ? req.query.to : undefined;
       const positions = await loadPositions(req.deviceRow!.id, from, to);
@@ -781,6 +848,10 @@ export function createDevicesRouter(
     auth,
     access,
     asyncHandler(async (req, res) => {
+      if (isDeviceBillingRestricted(req.deviceRow!, req.user!.role)) {
+        respondPaymentRequired(res, req.deviceRow!);
+        return;
+      }
       const format = String(req.query.format || 'gpx').toLowerCase();
       const from = typeof req.query.from === 'string' && req.query.from ? req.query.from : undefined;
       const to = typeof req.query.to === 'string' && req.query.to ? req.query.to : undefined;

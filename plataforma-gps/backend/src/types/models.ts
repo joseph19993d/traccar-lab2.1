@@ -36,6 +36,32 @@ export type DayOfWeek = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
 export type CommandType = 'engineStop' | 'engineResume' | 'engineStart' | 'custom';
 export type CommandSource = 'manual' | 'schedule' | 'alarm' | 'test';
 export type CommandStatus = 'sent' | 'queued' | 'pending_stop' | 'failed';
+export const BILLING_STATUSES = ['paid', 'pending', 'overdue', 'exempt'] as const;
+export type BillingStatus = (typeof BILLING_STATUSES)[number];
+export const BILLING_ACTIONS = ['none', 'warn_only', 'hide_tracking', 'lock_and_hide'] as const;
+export type BillingAction = (typeof BILLING_ACTIONS)[number];
+export const PAYMENT_METHOD_TYPES = [
+  'nequi',
+  'daviplata',
+  'bank',
+  'pse',
+  'cash',
+  'card',
+  'crypto',
+  'other',
+] as const;
+export type PaymentMethodType = (typeof PAYMENT_METHOD_TYPES)[number];
+export const WEBHOOK_EVENTS = [
+  'billing.reminder',
+  'billing.overdue',
+  'billing.device_suspended',
+  'payment.received',
+  'alarm.triggered',
+  'device.locked',
+  'device.unlocked',
+  'webhook.test',
+] as const;
+export type WebhookEventType = (typeof WEBHOOK_EVENTS)[number];
 
 export interface CompanyRow {
   id: number;
@@ -110,6 +136,11 @@ export interface DeviceRow {
   photo_data?: string | null;
   plan_name?: string | null;
   expires_at?: string | null;
+  monthly_fee?: number | null;
+  billing_status?: BillingStatus | null;
+  billing_action?: BillingAction | null;
+  billing_note?: string | null;
+  last_reminder_at?: string | null;
   status: DeviceStatus;
   engine_locked: number; // 1 | 0
   pending_lock: number; // 1 | 0
@@ -151,6 +182,12 @@ export interface DeviceDTO {
   planName: string | null;
   expiresAt: string | null;
   isExpired: boolean;
+  monthlyFee: number;
+  billingStatus: BillingStatus;
+  billingAction: BillingAction;
+  billingNote: string | null;
+  lastReminderAt: string | null;
+  accessRestricted: boolean;
   status: DeviceStatus;
   engineLocked: boolean;
   pendingLock: boolean;
@@ -403,6 +440,18 @@ export function toDeviceDTO(row: DeviceRow): DeviceDTO {
     planName: row.plan_name ?? null,
     expiresAt,
     isExpired,
+    monthlyFee: Number(row.monthly_fee ?? 0),
+    billingStatus:
+      row.billing_status && (BILLING_STATUSES as readonly string[]).includes(row.billing_status)
+        ? (row.billing_status as BillingStatus)
+        : 'paid',
+    billingAction:
+      row.billing_action && (BILLING_ACTIONS as readonly string[]).includes(row.billing_action)
+        ? (row.billing_action as BillingAction)
+        : 'warn_only',
+    billingNote: row.billing_note ?? null,
+    lastReminderAt: row.last_reminder_at ?? null,
+    accessRestricted: false,
     status: row.status,
     engineLocked: row.engine_locked === 1,
     pendingLock: row.pending_lock === 1,
@@ -528,6 +577,251 @@ export function toAuditLogDTO(row: AuditLogRow): AuditLogDTO {
     targetId: row.target_id,
     detail: row.detail,
     ipAddress: row.ip_address,
+    createdAt: row.created_at,
+  };
+}
+
+// =========================================================================
+// FACTURACIÓN, MEDIOS DE PAGO, GASTOS Y WEBHOOKS (MODO PROFESIONAL / n8n)
+// =========================================================================
+
+export interface PaymentMethodRow {
+  id: number;
+  name: string;
+  type: PaymentMethodType;
+  account_holder: string | null;
+  account_number: string | null;
+  instructions: string | null;
+  payment_url: string | null;
+  enabled: number;
+  sort_order: number;
+  created_at: string;
+}
+
+export interface PaymentMethodDTO {
+  id: number;
+  name: string;
+  type: PaymentMethodType;
+  accountHolder: string | null;
+  accountNumber: string | null;
+  instructions: string | null;
+  paymentUrl: string | null;
+  enabled: boolean;
+  sortOrder: number;
+  createdAt: string;
+}
+
+export function toPaymentMethodDTO(row: PaymentMethodRow): PaymentMethodDTO {
+  return {
+    id: row.id,
+    name: row.name,
+    type: row.type,
+    accountHolder: row.account_holder ?? null,
+    accountNumber: row.account_number ?? null,
+    instructions: row.instructions ?? null,
+    paymentUrl: row.payment_url ?? null,
+    enabled: row.enabled === 1,
+    sortOrder: Number(row.sort_order ?? 0),
+    createdAt: row.created_at,
+  };
+}
+
+export interface BillingPaymentRow {
+  id: number;
+  device_id: number | null;
+  user_id: number | null;
+  device_name: string | null;
+  client_name: string | null;
+  payment_method_id: number | null;
+  payment_method_name: string | null;
+  amount: number;
+  currency: string;
+  billing_month: string;
+  reference: string | null;
+  notes: string | null;
+  paid_at: string;
+  recorded_by_name: string | null;
+  created_at: string;
+}
+
+export interface BillingPaymentDTO {
+  id: number;
+  deviceId: number | null;
+  userId: number | null;
+  deviceName: string | null;
+  clientName: string | null;
+  paymentMethodId: number | null;
+  paymentMethodName: string | null;
+  amount: number;
+  currency: string;
+  billingMonth: string;
+  reference: string | null;
+  notes: string | null;
+  paidAt: string;
+  recordedByName: string | null;
+  createdAt: string;
+}
+
+export function toBillingPaymentDTO(row: BillingPaymentRow): BillingPaymentDTO {
+  return {
+    id: row.id,
+    deviceId: row.device_id ?? null,
+    userId: row.user_id ?? null,
+    deviceName: row.device_name ?? null,
+    clientName: row.client_name ?? null,
+    paymentMethodId: row.payment_method_id ?? null,
+    paymentMethodName: row.payment_method_name ?? null,
+    amount: Number(row.amount ?? 0),
+    currency: row.currency || 'COP',
+    billingMonth: row.billing_month,
+    reference: row.reference ?? null,
+    notes: row.notes ?? null,
+    paidAt: row.paid_at,
+    recordedByName: row.recorded_by_name ?? null,
+    createdAt: row.created_at,
+  };
+}
+
+export interface BillingExpenseRow {
+  id: number;
+  category: string;
+  description: string;
+  amount: number;
+  currency: string;
+  expense_date: string;
+  expense_month: string;
+  notes: string | null;
+  created_by_name: string | null;
+  created_at: string;
+}
+
+export interface BillingExpenseDTO {
+  id: number;
+  category: string;
+  description: string;
+  amount: number;
+  currency: string;
+  expenseDate: string;
+  expenseMonth: string;
+  notes: string | null;
+  createdByName: string | null;
+  createdAt: string;
+}
+
+export function toBillingExpenseDTO(row: BillingExpenseRow): BillingExpenseDTO {
+  return {
+    id: row.id,
+    category: row.category,
+    description: row.description,
+    amount: Number(row.amount ?? 0),
+    currency: row.currency || 'COP',
+    expenseDate: row.expense_date,
+    expenseMonth: row.expense_month,
+    notes: row.notes ?? null,
+    createdByName: row.created_by_name ?? null,
+    createdAt: row.created_at,
+  };
+}
+
+export interface WebhookSubscriptionRow {
+  id: number;
+  name: string;
+  url: string;
+  secret: string | null;
+  events_json: string;
+  custom_headers_json: string | null;
+  enabled: number;
+  auto_remind_days_before: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WebhookSubscriptionDTO {
+  id: number;
+  name: string;
+  url: string;
+  hasSecret: boolean;
+  events: string[];
+  customHeaders: Record<string, string>;
+  enabled: boolean;
+  autoRemindDaysBefore: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function toWebhookSubscriptionDTO(row: WebhookSubscriptionRow): WebhookSubscriptionDTO {
+  let events: string[] = [];
+  let customHeaders: Record<string, string> = {};
+  try {
+    const parsed = JSON.parse(row.events_json);
+    if (Array.isArray(parsed)) events = parsed.map(String);
+  } catch {
+    events = [];
+  }
+  if (row.custom_headers_json) {
+    try {
+      const parsed = JSON.parse(row.custom_headers_json);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        customHeaders = parsed as Record<string, string>;
+      }
+    } catch {
+      customHeaders = {};
+    }
+  }
+  return {
+    id: row.id,
+    name: row.name,
+    url: row.url,
+    hasSecret: Boolean(row.secret && row.secret.trim().length > 0),
+    events,
+    customHeaders,
+    enabled: row.enabled === 1,
+    autoRemindDaysBefore: Number(row.auto_remind_days_before ?? 3),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export interface WebhookDeliveryRow {
+  id: number;
+  subscription_id: number;
+  event: string;
+  url: string;
+  status_code: number | null;
+  success: number;
+  duration_ms: number;
+  payload_json: string | null;
+  response_snippet: string | null;
+  error_message: string | null;
+  created_at: string;
+}
+
+export interface WebhookDeliveryDTO {
+  id: number;
+  subscriptionId: number;
+  event: string;
+  url: string;
+  statusCode: number | null;
+  success: boolean;
+  durationMs: number;
+  payloadJson: string | null;
+  responseSnippet: string | null;
+  errorMessage: string | null;
+  createdAt: string;
+}
+
+export function toWebhookDeliveryDTO(row: WebhookDeliveryRow): WebhookDeliveryDTO {
+  return {
+    id: row.id,
+    subscriptionId: row.subscription_id,
+    event: row.event,
+    url: row.url,
+    statusCode: row.status_code ?? null,
+    success: row.success === 1,
+    durationMs: Number(row.duration_ms ?? 0),
+    payloadJson: row.payload_json ?? null,
+    responseSnippet: row.response_snippet ?? null,
+    errorMessage: row.error_message ?? null,
     createdAt: row.created_at,
   };
 }

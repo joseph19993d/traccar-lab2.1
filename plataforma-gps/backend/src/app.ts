@@ -9,16 +9,19 @@ import { seedDatabase } from './db/seed';
 import { createAdminRouter } from './routes/admin.routes';
 import { createAlarmsRouter } from './routes/alarms.routes';
 import { createAuthRouter } from './routes/auth.routes';
+import { createBillingRouter, createN8nInboundRouter } from './routes/billing.routes';
 import { createDevicesRouter } from './routes/devices.routes';
 import { createNotificationsRouter } from './routes/notifications.routes';
 import { createTestRouter } from './routes/test.routes';
 import { createWebhooksRouter } from './routes/webhooks.routes';
 import { AlarmEngine } from './services/alarmEngine';
+import { BillingScheduler } from './services/billingScheduler';
 import { GeocoderService } from './services/geocoderService';
 import { GpsSimulator, PositionService } from './services/gpsSimulator';
 import { LockScheduler } from './services/lockScheduler';
 import { TraccarClient } from './services/traccarClient';
 import { TraccarSyncService } from './services/traccarSyncService';
+import { WebhookDispatcher } from './services/webhookDispatcher';
 import { WsHub } from './services/wsHub';
 import { buildOpenApiSpec } from './swagger/openapi';
 import { asyncHandler } from './utils/asyncHandler';
@@ -32,6 +35,8 @@ export interface AppContext {
   alarmEngine: AlarmEngine;
   positionService: PositionService;
   lockScheduler: LockScheduler;
+  billingScheduler: BillingScheduler;
+  webhookDispatcher: WebhookDispatcher;
   simulator: GpsSimulator;
   traccarSync: TraccarSyncService;
 }
@@ -45,6 +50,8 @@ export async function createApp(options?: {
   databaseUrl?: string;
   skipSeed?: boolean;
   webhookSecret?: string;
+  n8nWebhookSecret?: string;
+  webhookFetch?: typeof fetch;
 }): Promise<AppContext> {
   const db = new AppDatabase();
   if (options?.dbPath === ':memory:') {
@@ -61,11 +68,19 @@ export async function createApp(options?: {
   }
 
   const wsHub = new WsHub();
+  const webhookDispatcher = new WebhookDispatcher(db, options?.webhookFetch);
   const traccarClient = new TraccarClient();
   const geocoder = new GeocoderService();
-  const alarmEngine = new AlarmEngine(db, wsHub, traccarClient);
+  const alarmEngine = new AlarmEngine(db, wsHub, traccarClient, webhookDispatcher);
   const positionService = new PositionService(db, geocoder, alarmEngine, wsHub);
   const lockScheduler = new LockScheduler(db, traccarClient, alarmEngine, wsHub);
+  const billingScheduler = new BillingScheduler(
+    db,
+    traccarClient,
+    alarmEngine,
+    wsHub,
+    webhookDispatcher
+  );
   const simulator = new GpsSimulator(db, positionService);
   const traccarSync = new TraccarSyncService(db, traccarClient, positionService, alarmEngine);
 
@@ -132,9 +147,34 @@ export async function createApp(options?: {
   // Rutas REST API v1
   app.use('/api/v1/auth', createAuthRouter(db));
   app.use('/api/v1/admin', createAdminRouter(db, traccarSync));
-  app.use('/api/v1/devices', createDevicesRouter(db, traccarClient, geocoder, alarmEngine, wsHub));
+  app.use(
+    '/api/v1/billing',
+    createBillingRouter(
+      db,
+      traccarClient,
+      alarmEngine,
+      wsHub,
+      webhookDispatcher,
+      billingScheduler
+    )
+  );
+  app.use(
+    '/api/v1/devices',
+    createDevicesRouter(db, traccarClient, geocoder, alarmEngine, wsHub, webhookDispatcher)
+  );
   app.use('/api/v1/alarms', createAlarmsRouter(db));
   app.use('/api/v1/notifications', createNotificationsRouter(db));
+  app.use(
+    '/api/v1/webhooks/n8n',
+    createN8nInboundRouter(
+      db,
+      traccarClient,
+      alarmEngine,
+      wsHub,
+      webhookDispatcher,
+      options?.n8nWebhookSecret
+    )
+  );
   app.use('/api/v1/webhooks', createWebhooksRouter(traccarSync, options?.webhookSecret));
   app.use('/api/v1/test', createTestRouter(db, positionService, alarmEngine, lockScheduler, simulator));
 
@@ -170,6 +210,8 @@ export async function createApp(options?: {
     alarmEngine,
     positionService,
     lockScheduler,
+    billingScheduler,
+    webhookDispatcher,
     simulator,
     traccarSync,
   };

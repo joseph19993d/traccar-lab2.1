@@ -1,16 +1,32 @@
 import React, { useEffect, useState } from 'react';
-import { Building2, Calendar, ClipboardList, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
+import { Building2, Calendar, ClipboardList, Crown, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
 import { api } from '../api';
 import { AdminDashboard, AuditLog, Company, Device, User } from '../types';
 import { renderVehicleIconSvg } from '../vehicleIcons';
+import { AdminProBillingPanel } from './AdminProBillingPanel';
+
+const PRO_MODE_KEY = 'mototrack_admin_pro_mode';
 
 interface Props {
   devices: Device[];
   onRefreshAll: () => void;
   onFeedback: (msg: string, severity?: 'info' | 'warning' | 'critical') => void;
+  onProModeChange?: (pro: boolean) => void;
 }
 
-export const AdminPanel: React.FC<Props> = ({ devices, onRefreshAll, onFeedback }) => {
+export const AdminPanel: React.FC<Props> = ({
+  devices,
+  onRefreshAll,
+  onFeedback,
+  onProModeChange,
+}) => {
+  const [proMode, setProMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(PRO_MODE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [dashboard, setDashboard] = useState<AdminDashboard | null>(null);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [users, setUsers] = useState<User[]>([]);
@@ -212,23 +228,21 @@ export const AdminPanel: React.FC<Props> = ({ devices, onRefreshAll, onFeedback 
     }
   };
 
-  return (
-    <div className="page-scroll">
-      <div className="flex-between mb-12">
-        <div className="flex-row">
-          <ShieldCheck size={22} color="#10b981" />
-          <h2>Panel de Administración Global</h2>
-        </div>
-        <button
-          type="button"
-          className="btn btn-outline btn-sm"
-          disabled={syncingTraccar}
-          onClick={() => void handleSyncTraccar()}
-        >
-          <RefreshCw size={14} /> {syncingTraccar ? 'Sincronizando...' : 'Sincronizar Traccar'}
-        </button>
-      </div>
+  const toggleProMode = () => {
+    setProMode((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(PRO_MODE_KEY, String(next));
+      } catch {
+        // ignore storage errors
+      }
+      onProModeChange?.(next);
+      return next;
+    });
+  };
 
+  const standardAdminContent = (
+    <>
       {dashboard && (
         <div className="kpi-grid">
           <div className="kpi-card">
@@ -671,6 +685,44 @@ export const AdminPanel: React.FC<Props> = ({ devices, onRefreshAll, onFeedback 
           </table>
         </div>
       </div>
+    </>
+  );
+
+  return (
+    <div className="page-scroll">
+      <div className="flex-between mb-12">
+        <div className="flex-row">
+          <ShieldCheck size={22} color="#10b981" />
+          <h2>{proMode ? 'Panel Administrativo — Modo Profesional' : 'Panel de Administración Global'}</h2>
+        </div>
+        <div className="flex-row" style={{ gap: 8 }}>
+          <button
+            type="button"
+            className={`pro-mode-toggle ${proMode ? 'active' : ''}`}
+            onClick={toggleProMode}
+            title="Activa cobranza, medios de pago, recaudo mensual, gastos y webhooks n8n"
+          >
+            <Crown size={15} />
+            <span>{proMode ? 'Modo Profesional: ACTIVO' : 'Activar Modo Profesional'}</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            disabled={syncingTraccar}
+            onClick={() => void handleSyncTraccar()}
+          >
+            <RefreshCw size={14} /> {syncingTraccar ? 'Sincronizando...' : 'Sincronizar Traccar'}
+          </button>
+        </div>
+      </div>
+
+      {proMode ? (
+        <AdminProBillingPanel onRefreshAll={onRefreshAll} onFeedback={onFeedback}>
+          {standardAdminContent}
+        </AdminProBillingPanel>
+      ) : (
+        standardAdminContent
+      )}
     </div>
   );
 };

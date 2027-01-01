@@ -49,6 +49,7 @@ import {
 } from './api';
 import { AdminPanel } from './components/AdminPanel';
 import { AlarmsPanel } from './components/AlarmsPanel';
+import { ClientPaymentReminderBanner, ClientPaywallScreen } from './components/ClientBillingGate';
 import { CommandsPanel } from './components/CommandsPanel';
 import { DeviceDetailDrawer } from './components/DeviceDetailDrawer';
 import { InstallAppView } from './components/InstallAppView';
@@ -78,7 +79,16 @@ import {
   formatDurationHm,
   formatShortTime,
 } from './routeAnalytics';
-import { AppNotification, Company, Device, RoutePoint, RouteResponse, User, VehicleIconKey } from './types';
+import {
+  AppNotification,
+  ClientBillingStatus,
+  Company,
+  Device,
+  RoutePoint,
+  RouteResponse,
+  User,
+  VehicleIconKey,
+} from './types';
 import {
   getUserInitials,
   getVehicleIcon,
@@ -192,6 +202,14 @@ export const App: React.FC = () => {
   const [liveTrails, setLiveTrails] = useState<Record<number, RoutePoint[]>>({});
   const [clockStr, setClockStr] = useState('');
   const [clientSandboxAllowed, setClientSandboxAllowed] = useState(true);
+  const [adminProMode, setAdminProMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('mototrack_admin_pro_mode') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [clientBilling, setClientBilling] = useState<ClientBillingStatus | null>(null);
 
   // Selector interactivo de geocerca haciendo clic directo en el mapa
   const [geofencePick, setGeofencePick] = useState<{
@@ -386,6 +404,10 @@ export const App: React.FC = () => {
         setNotifications(notifs);
         if (role === 'admin') {
           setCompanies(comps);
+          setClientBilling(null);
+        } else {
+          const billing = await api.billingMyStatus().catch(() => null);
+          setClientBilling(billing);
         }
       } catch (err) {
         pushToast((err as Error).message, 'critical');
@@ -486,9 +508,15 @@ export const App: React.FC = () => {
             const exists = prev.some((d) => d.id === updated.id);
             return exists ? prev.map((d) => (d.id === updated.id ? updated : d)) : [...prev, updated];
           });
+          if (user.role !== 'admin') {
+            void api.billingMyStatus().then(setClientBilling).catch(() => {});
+          }
         } else if (msg.event === 'notification_new') {
           const n = msg.data as AppNotification;
           setNotifications((prev) => [n, ...prev]);
+          if (user.role !== 'admin' && n.type.startsWith('billing_')) {
+            void api.billingMyStatus().then(setClientBilling).catch(() => {});
+          }
           if (n.severity === 'critical' && settingsRef.current.soundAlerts) {
             playAlertBeep();
           }
@@ -517,6 +545,7 @@ export const App: React.FC = () => {
     setDevices([]);
     setCompanies([]);
     setNotifications([]);
+    setClientBilling(null);
     setSelectedDeviceId(null);
     setHistoryRoute(null);
     setLiveTrails({});
@@ -897,6 +926,28 @@ export const App: React.FC = () => {
     );
   }
 
+  // Pantalla de pago obligatoria si el admin suspendió el rastreo de todos los vehículos del cliente
+  if (user.role !== 'admin' && clientBilling?.fullPaywall) {
+    return (
+      <>
+        <ClientPaywallScreen
+          userName={user.name}
+          status={clientBilling}
+          onRefresh={() => void refreshAll(user.role)}
+          onLogout={handleLogout}
+          onFeedback={pushToast}
+        />
+        <div className="toast-stack">
+          {toasts.map((t) => (
+            <div key={t.id} className={`toast ${t.severity}`}>
+              {t.message}
+            </div>
+          ))}
+        </div>
+      </>
+    );
+  }
+
   const unreadCount = notifications.filter((n) => !n.isRead).length;
   const onlineCount = devices.filter((d) => d.status === 'online').length;
   const selectedDevice = devices.find((d) => d.id === selectedDeviceId) || null;
@@ -1129,6 +1180,11 @@ export const App: React.FC = () => {
             <Settings size={18} />
           </button>
         </nav>
+      )}
+
+      {/* Aviso discreto flotante si el cliente tiene pagos pendientes o vencidos (sin bloqueo total) */}
+      {user.role !== 'admin' && clientBilling?.hasPendingOrOverdue && (
+        <ClientPaymentReminderBanner status={clientBilling} onFeedback={pushToast} />
       )}
 
       {/* Reloj flotante en vivo para diseños Kiosco y Monitor */}
@@ -1402,9 +1458,11 @@ export const App: React.FC = () => {
                                       <div className="vr-line-1">
                                         <span className={`status-led ${getLedClass(d)}`} />
                                         <strong title={d.name}>{d.name}</strong>
-                                        {d.isExpired && (
+                                        {(d.accessRestricted || d.billingStatus === 'overdue') ? (
+                                          <span className="badge badge-red badge-mini">PAGO</span>
+                                        ) : d.isExpired ? (
                                           <span className="badge badge-red badge-mini">VENC</span>
-                                        )}
+                                        ) : null}
                                       </div>
                                       <div className="vr-line-2">
                                         <span>
@@ -2355,7 +2413,9 @@ export const App: React.FC = () => {
           aria-label={modalTitle}
         >
           <div
-            className={`modal-dialog ${MODAL_META[activeModal].size}`}
+            className={`modal-dialog ${MODAL_META[activeModal].size}${
+              activeModal === 'admin' && adminProMode ? ' modal-pro' : ''
+            }`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="modal-header">
@@ -2415,6 +2475,7 @@ export const App: React.FC = () => {
                   devices={devices}
                   onRefreshAll={() => void refreshAll('admin')}
                   onFeedback={pushToast}
+                  onProModeChange={setAdminProMode}
                 />
               )}
 

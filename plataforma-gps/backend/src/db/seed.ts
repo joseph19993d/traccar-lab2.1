@@ -137,11 +137,12 @@ export async function seedDatabase(db: AppDatabase): Promise<void> {
     const devRes = await db.run(
       `INSERT INTO devices (
         owner_id, company_id, traccar_device_id, unique_id, name, plate, brand, model, vehicle_type,
+        plan_name, monthly_fee, billing_status, billing_action,
         status, engine_locked, pending_lock, speed_limit_kmh,
         geofence_lat, geofence_lng, geofence_radius_m,
         last_lat, last_lng, last_speed_kmh, last_course, last_battery, last_ignition,
         last_address, last_update, created_at
-      ) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, 'moto', ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, 'moto', 'Plan Pro Mensual', 45000, 'paid', 'warn_only', ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         params.ownerId,
         params.companyId,
@@ -294,4 +295,35 @@ export async function seedDatabase(db: AppDatabase): Promise<void> {
      VALUES (?, ?, 'admin_info', 'info', 'Resumen inicial de flota', 'Sistema inicializado con 2 clientes y 3 motos activas. Usa el panel Admin o Swagger /docs para gestionar todo.', 4.7110, -74.0721, 0, ?)`,
     [adminRes.lastInsertId, moto1Id, isoNow]
   );
+
+  // Medios de pago demo editables desde Admin -> Modo Profesional
+  const existingMethods = await db.get<{ count: number }>('SELECT COUNT(*) AS count FROM payment_methods');
+  if (!existingMethods || existingMethods.count === 0) {
+    await db.run(
+      `INSERT INTO payment_methods (name, type, account_holder, account_number, instructions, payment_url, enabled, sort_order, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, 1, 1, ?)`,
+      [
+        'Nequi',
+        'nequi',
+        'MotoTrack GPS S.A.S.',
+        '300 000 0000',
+        'Envía el comprobante por WhatsApp indicando tu placa.',
+        null,
+        isoNow,
+      ]
+    );
+    await db.run(
+      `INSERT INTO payment_methods (name, type, account_holder, account_number, instructions, payment_url, enabled, sort_order, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, 1, 2, ?)`,
+      [
+        'Bancolombia Ahorros',
+        'bank',
+        'MotoTrack GPS S.A.S.',
+        '123-456789-00',
+        'Transferencia PSE o corresponsal bancario. Envíamos confirmación al activar.',
+        null,
+        isoNow,
+      ]
+    );
+  }
 }

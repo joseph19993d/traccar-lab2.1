@@ -12,6 +12,7 @@ async function main() {
   // Iniciar scheduler de bloqueo/desbloqueo programado por hora
   if (env.SCHEDULER_ENABLED) {
     ctx.lockScheduler.start(env.SCHEDULER_INTERVAL_MS);
+    ctx.billingScheduler.start(15 * 60 * 1000);
   }
 
   // Simulador automático opcional
@@ -40,6 +41,7 @@ async function main() {
     ctx.simulator.stop();
     ctx.traccarSync.stop();
     ctx.lockScheduler.stop();
+    ctx.billingScheduler.stop();
     ctx.wsHub.close();
     server.close(() => {
       void ctx.db.close().finally(() => process.exit(0));

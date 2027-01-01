@@ -214,6 +214,11 @@ export class AppDatabase {
         photo_data TEXT,
         plan_name TEXT,
         expires_at TEXT,
+        monthly_fee DOUBLE PRECISION NOT NULL DEFAULT 0,
+        billing_status TEXT NOT NULL DEFAULT 'paid',
+        billing_action TEXT NOT NULL DEFAULT 'warn_only',
+        billing_note TEXT,
+        last_reminder_at TEXT,
         status TEXT NOT NULL DEFAULT 'offline' CHECK (status IN ('online', 'offline')),
         engine_locked INTEGER NOT NULL DEFAULT 0,
         pending_lock INTEGER NOT NULL DEFAULT 0,
@@ -315,6 +320,75 @@ export class AppDatabase {
         created_at TEXT NOT NULL
       )`,
       `CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at)`,
+      `CREATE TABLE IF NOT EXISTS payment_methods (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT 'transfer',
+        account_holder TEXT,
+        account_number TEXT,
+        instructions TEXT,
+        payment_url TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS billing_payments (
+        id SERIAL PRIMARY KEY,
+        device_id INTEGER REFERENCES devices(id) ON DELETE SET NULL,
+        user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        device_name TEXT,
+        client_name TEXT,
+        payment_method_id INTEGER REFERENCES payment_methods(id) ON DELETE SET NULL,
+        payment_method_name TEXT,
+        amount DOUBLE PRECISION NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'COP',
+        billing_month TEXT NOT NULL,
+        reference TEXT,
+        notes TEXT,
+        paid_at TEXT NOT NULL,
+        recorded_by_name TEXT,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_billing_payments_month ON billing_payments(billing_month)`,
+      `CREATE TABLE IF NOT EXISTS billing_expenses (
+        id SERIAL PRIMARY KEY,
+        category TEXT NOT NULL,
+        description TEXT NOT NULL,
+        amount DOUBLE PRECISION NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'COP',
+        expense_date TEXT NOT NULL,
+        expense_month TEXT NOT NULL,
+        notes TEXT,
+        created_by_name TEXT,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_billing_expenses_month ON billing_expenses(expense_month)`,
+      `CREATE TABLE IF NOT EXISTS webhook_subscriptions (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL,
+        url TEXT NOT NULL,
+        secret TEXT,
+        events_json TEXT NOT NULL,
+        custom_headers_json TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        auto_remind_days_before INTEGER NOT NULL DEFAULT 3,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS webhook_deliveries (
+        id SERIAL PRIMARY KEY,
+        subscription_id INTEGER NOT NULL REFERENCES webhook_subscriptions(id) ON DELETE CASCADE,
+        event TEXT NOT NULL,
+        url TEXT NOT NULL,
+        status_code INTEGER,
+        success INTEGER NOT NULL DEFAULT 0,
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        payload_json TEXT,
+        response_snippet TEXT,
+        error_message TEXT,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_created ON webhook_deliveries(created_at)`,
     ];
 
     for (const stmt of statements) {
@@ -340,6 +414,102 @@ export class AppDatabase {
     await this.pool.query('ALTER TABLE devices ADD COLUMN IF NOT EXISTS photo_data TEXT');
     await this.pool.query('ALTER TABLE devices ADD COLUMN IF NOT EXISTS plan_name TEXT');
     await this.pool.query('ALTER TABLE devices ADD COLUMN IF NOT EXISTS expires_at TEXT');
+    await this.pool.query(
+      'ALTER TABLE devices ADD COLUMN IF NOT EXISTS monthly_fee DOUBLE PRECISION NOT NULL DEFAULT 0'
+    );
+    await this.pool.query(
+      "ALTER TABLE devices ADD COLUMN IF NOT EXISTS billing_status TEXT NOT NULL DEFAULT 'paid'"
+    );
+    await this.pool.query(
+      "ALTER TABLE devices ADD COLUMN IF NOT EXISTS billing_action TEXT NOT NULL DEFAULT 'warn_only'"
+    );
+    await this.pool.query('ALTER TABLE devices ADD COLUMN IF NOT EXISTS billing_note TEXT');
+    await this.pool.query('ALTER TABLE devices ADD COLUMN IF NOT EXISTS last_reminder_at TEXT');
+    await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS payment_methods (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT 'transfer',
+        account_holder TEXT,
+        account_number TEXT,
+        instructions TEXT,
+        payment_url TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      )
+    `);
+    await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS billing_payments (
+        id SERIAL PRIMARY KEY,
+        device_id INTEGER REFERENCES devices(id) ON DELETE SET NULL,
+        user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        device_name TEXT,
+        client_name TEXT,
+        payment_method_id INTEGER REFERENCES payment_methods(id) ON DELETE SET NULL,
+        payment_method_name TEXT,
+        amount DOUBLE PRECISION NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'COP',
+        billing_month TEXT NOT NULL,
+        reference TEXT,
+        notes TEXT,
+        paid_at TEXT NOT NULL,
+        recorded_by_name TEXT,
+        created_at TEXT NOT NULL
+      )
+    `);
+    await this.pool.query(
+      'CREATE INDEX IF NOT EXISTS idx_billing_payments_month ON billing_payments(billing_month)'
+    );
+    await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS billing_expenses (
+        id SERIAL PRIMARY KEY,
+        category TEXT NOT NULL,
+        description TEXT NOT NULL,
+        amount DOUBLE PRECISION NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'COP',
+        expense_date TEXT NOT NULL,
+        expense_month TEXT NOT NULL,
+        notes TEXT,
+        created_by_name TEXT,
+        created_at TEXT NOT NULL
+      )
+    `);
+    await this.pool.query(
+      'CREATE INDEX IF NOT EXISTS idx_billing_expenses_month ON billing_expenses(expense_month)'
+    );
+    await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS webhook_subscriptions (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL,
+        url TEXT NOT NULL,
+        secret TEXT,
+        events_json TEXT NOT NULL,
+        custom_headers_json TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        auto_remind_days_before INTEGER NOT NULL DEFAULT 3,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    `);
+    await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS webhook_deliveries (
+        id SERIAL PRIMARY KEY,
+        subscription_id INTEGER NOT NULL REFERENCES webhook_subscriptions(id) ON DELETE CASCADE,
+        event TEXT NOT NULL,
+        url TEXT NOT NULL,
+        status_code INTEGER,
+        success INTEGER NOT NULL DEFAULT 0,
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        payload_json TEXT,
+        response_snippet TEXT,
+        error_message TEXT,
+        created_at TEXT NOT NULL
+      )
+    `);
+    await this.pool.query(
+      'CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_created ON webhook_deliveries(created_at)'
+    );
     await this.pool.query(`
       CREATE TABLE IF NOT EXISTS audit_logs (
         id SERIAL PRIMARY KEY,
@@ -424,6 +594,11 @@ export class AppDatabase {
         photo_data TEXT,
         plan_name TEXT,
         expires_at TEXT,
+        monthly_fee REAL NOT NULL DEFAULT 0,
+        billing_status TEXT NOT NULL DEFAULT 'paid',
+        billing_action TEXT NOT NULL DEFAULT 'warn_only',
+        billing_note TEXT,
+        last_reminder_at TEXT,
         status TEXT NOT NULL DEFAULT 'offline' CHECK (status IN ('online', 'offline')),
         engine_locked INTEGER NOT NULL DEFAULT 0,
         pending_lock INTEGER NOT NULL DEFAULT 0,
@@ -547,6 +722,87 @@ export class AppDatabase {
       );
 
       CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at);
+
+      CREATE TABLE IF NOT EXISTS payment_methods (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT 'transfer',
+        account_holder TEXT,
+        account_number TEXT,
+        instructions TEXT,
+        payment_url TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS billing_payments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        device_id INTEGER,
+        user_id INTEGER,
+        device_name TEXT,
+        client_name TEXT,
+        payment_method_id INTEGER,
+        payment_method_name TEXT,
+        amount REAL NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'COP',
+        billing_month TEXT NOT NULL,
+        reference TEXT,
+        notes TEXT,
+        paid_at TEXT NOT NULL,
+        recorded_by_name TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE SET NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
+        FOREIGN KEY (payment_method_id) REFERENCES payment_methods(id) ON DELETE SET NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_billing_payments_month ON billing_payments(billing_month);
+
+      CREATE TABLE IF NOT EXISTS billing_expenses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        category TEXT NOT NULL,
+        description TEXT NOT NULL,
+        amount REAL NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'COP',
+        expense_date TEXT NOT NULL,
+        expense_month TEXT NOT NULL,
+        notes TEXT,
+        created_by_name TEXT,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_billing_expenses_month ON billing_expenses(expense_month);
+
+      CREATE TABLE IF NOT EXISTS webhook_subscriptions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        url TEXT NOT NULL,
+        secret TEXT,
+        events_json TEXT NOT NULL,
+        custom_headers_json TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        auto_remind_days_before INTEGER NOT NULL DEFAULT 3,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS webhook_deliveries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subscription_id INTEGER NOT NULL,
+        event TEXT NOT NULL,
+        url TEXT NOT NULL,
+        status_code INTEGER,
+        success INTEGER NOT NULL DEFAULT 0,
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        payload_json TEXT,
+        response_snippet TEXT,
+        error_message TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (subscription_id) REFERENCES webhook_subscriptions(id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_created ON webhook_deliveries(created_at);
     `);
   }
 
@@ -601,6 +857,103 @@ export class AppDatabase {
     if (!deviceCols.includes('expires_at')) {
       this.db.run('ALTER TABLE devices ADD COLUMN expires_at TEXT;');
     }
+    if (!deviceCols.includes('monthly_fee')) {
+      this.db.run('ALTER TABLE devices ADD COLUMN monthly_fee REAL NOT NULL DEFAULT 0;');
+    }
+    if (!deviceCols.includes('billing_status')) {
+      this.db.run("ALTER TABLE devices ADD COLUMN billing_status TEXT NOT NULL DEFAULT 'paid';");
+    }
+    if (!deviceCols.includes('billing_action')) {
+      this.db.run(
+        "ALTER TABLE devices ADD COLUMN billing_action TEXT NOT NULL DEFAULT 'warn_only';"
+      );
+    }
+    if (!deviceCols.includes('billing_note')) {
+      this.db.run('ALTER TABLE devices ADD COLUMN billing_note TEXT;');
+    }
+    if (!deviceCols.includes('last_reminder_at')) {
+      this.db.run('ALTER TABLE devices ADD COLUMN last_reminder_at TEXT;');
+    }
+
+    this.db.run(`
+      CREATE TABLE IF NOT EXISTS payment_methods (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT 'transfer',
+        account_holder TEXT,
+        account_number TEXT,
+        instructions TEXT,
+        payment_url TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS billing_payments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        device_id INTEGER,
+        user_id INTEGER,
+        device_name TEXT,
+        client_name TEXT,
+        payment_method_id INTEGER,
+        payment_method_name TEXT,
+        amount REAL NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'COP',
+        billing_month TEXT NOT NULL,
+        reference TEXT,
+        notes TEXT,
+        paid_at TEXT NOT NULL,
+        recorded_by_name TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE SET NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
+        FOREIGN KEY (payment_method_id) REFERENCES payment_methods(id) ON DELETE SET NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_billing_payments_month ON billing_payments(billing_month);
+
+      CREATE TABLE IF NOT EXISTS billing_expenses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        category TEXT NOT NULL,
+        description TEXT NOT NULL,
+        amount REAL NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'COP',
+        expense_date TEXT NOT NULL,
+        expense_month TEXT NOT NULL,
+        notes TEXT,
+        created_by_name TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_billing_expenses_month ON billing_expenses(expense_month);
+
+      CREATE TABLE IF NOT EXISTS webhook_subscriptions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        url TEXT NOT NULL,
+        secret TEXT,
+        events_json TEXT NOT NULL,
+        custom_headers_json TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        auto_remind_days_before INTEGER NOT NULL DEFAULT 3,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS webhook_deliveries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subscription_id INTEGER NOT NULL,
+        event TEXT NOT NULL,
+        url TEXT NOT NULL,
+        status_code INTEGER,
+        success INTEGER NOT NULL DEFAULT 0,
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        payload_json TEXT,
+        response_snippet TEXT,
+        error_message TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (subscription_id) REFERENCES webhook_subscriptions(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_created ON webhook_deliveries(created_at);
+    `);
 
     this.db.run(`
       CREATE TABLE IF NOT EXISTS audit_logs (
@@ -616,6 +969,87 @@ export class AppDatabase {
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
       );
       CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at);
+
+      CREATE TABLE IF NOT EXISTS payment_methods (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT 'transfer',
+        account_holder TEXT,
+        account_number TEXT,
+        instructions TEXT,
+        payment_url TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS billing_payments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        device_id INTEGER,
+        user_id INTEGER,
+        device_name TEXT,
+        client_name TEXT,
+        payment_method_id INTEGER,
+        payment_method_name TEXT,
+        amount REAL NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'COP',
+        billing_month TEXT NOT NULL,
+        reference TEXT,
+        notes TEXT,
+        paid_at TEXT NOT NULL,
+        recorded_by_name TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE SET NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
+        FOREIGN KEY (payment_method_id) REFERENCES payment_methods(id) ON DELETE SET NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_billing_payments_month ON billing_payments(billing_month);
+
+      CREATE TABLE IF NOT EXISTS billing_expenses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        category TEXT NOT NULL,
+        description TEXT NOT NULL,
+        amount REAL NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'COP',
+        expense_date TEXT NOT NULL,
+        expense_month TEXT NOT NULL,
+        notes TEXT,
+        created_by_name TEXT,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_billing_expenses_month ON billing_expenses(expense_month);
+
+      CREATE TABLE IF NOT EXISTS webhook_subscriptions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        url TEXT NOT NULL,
+        secret TEXT,
+        events_json TEXT NOT NULL,
+        custom_headers_json TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        auto_remind_days_before INTEGER NOT NULL DEFAULT 3,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS webhook_deliveries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subscription_id INTEGER NOT NULL,
+        event TEXT NOT NULL,
+        url TEXT NOT NULL,
+        status_code INTEGER,
+        success INTEGER NOT NULL DEFAULT 0,
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        payload_json TEXT,
+        response_snippet TEXT,
+        error_message TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (subscription_id) REFERENCES webhook_subscriptions(id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_created ON webhook_deliveries(created_at);
     `);
 
     this.db.run('CREATE INDEX IF NOT EXISTS idx_devices_company ON devices(company_id);');

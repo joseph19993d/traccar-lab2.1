@@ -9,6 +9,7 @@ import {
 } from '../types/models';
 import { haversineDistanceMeters } from '../utils/geo';
 import { TraccarClient } from './traccarClient';
+import { WebhookDispatcher } from './webhookDispatcher';
 import { WsHub } from './wsHub';
 
 /**
@@ -20,7 +21,8 @@ export class AlarmEngine {
   constructor(
     private db: AppDatabase,
     private wsHub: WsHub,
-    private traccarClient: TraccarClient
+    private traccarClient: TraccarClient,
+    private webhookDispatcher?: WebhookDispatcher
   ) {}
 
   async createNotification(params: {
@@ -61,6 +63,20 @@ export class AlarmEngine {
     if (row) {
       const dto = toNotificationDTO(row);
       this.wsHub.broadcastToDeviceSubscribers(params.userId, 'notification_new', dto);
+      if (params.severity === 'critical' && !params.type.startsWith('billing_')) {
+        void this.webhookDispatcher?.emit('alarm.triggered', {
+          notificationId: dto.id,
+          deviceId: dto.deviceId,
+          deviceName: dto.deviceName ?? null,
+          type: dto.type,
+          severity: dto.severity,
+          title: dto.title,
+          message: dto.message,
+          lat: dto.lat,
+          lng: dto.lng,
+          createdAt: dto.createdAt,
+        });
+      }
       return dto;
     }
     return null;

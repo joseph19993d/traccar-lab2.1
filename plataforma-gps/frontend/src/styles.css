@@ -2653,6 +2653,11 @@ label.field-label {
 }
 
 /* Dock izquierdo flotante y colapsable */
+.mobile-brand-mini,
+.mobile-dock-backdrop,
+.dock-mobile-close {
+  display: none;
+}
 .left-dock {
   position: absolute;
   top: 74px;
@@ -4257,6 +4262,205 @@ label.field-label {
 }
 
 @media (max-width: 860px) {
+  /* Jerarquía estricta móvil (sin superposiciones ni botones bloqueados):
+     mapa 1 < leyenda 640 < widget estados 650 < pila inferior 680 < barra derecha 700
+     < botón reabrir 720 < backdrop dock 830 < dock abierto 850
+     < barra superior + popovers 870 < modales 1200 < permiso notif 1500 < toast 2000 */
+  .brand-float-pill,
+  .pro-icon-rail,
+  .kiosk-clock-pill,
+  .classic-topbar-bg,
+  .hide-sm,
+  .hide-xs,
+  .dock-collapse-btn {
+    display: none;
+  }
+
+  .top-float-bar,
+  [data-layout='classic'] .top-float-bar {
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    height: 48px;
+    padding: 0 6px;
+    border-radius: 14px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow);
+    backdrop-filter: blur(18px);
+    justify-content: space-between;
+    gap: 2px;
+    z-index: 870;
+  }
+  .mobile-brand-mini {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-right: 2px;
+    flex-shrink: 0;
+  }
+  .mobile-brand-mini .brand-icon-sm {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+  }
+  .float-icon-btn {
+    width: 33px;
+    height: 33px;
+  }
+  .float-pill-btn,
+  .float-user-btn {
+    height: 33px;
+    padding: 0 7px;
+    gap: 4px;
+  }
+  .float-bar-divider {
+    height: 20px;
+    margin: 0 1px;
+  }
+
+  .dock-reopen-btn,
+  [data-layout='pro'] .dock-reopen-btn,
+  [data-layout='classic'] .dock-reopen-btn,
+  [data-layout='monitor'] .dock-reopen-btn {
+    top: 68px;
+    left: 10px;
+    right: auto;
+    padding: 7px 12px;
+    font-size: 0.79rem;
+    z-index: 720;
+  }
+
+  .fleet-status-widget,
+  [data-layout='classic'] .fleet-status-widget,
+  [data-layout='monitor'] .fleet-status-widget {
+    display: block;
+    top: 112px;
+    left: 10px;
+    right: auto;
+    width: 176px;
+    z-index: 650;
+  }
+  .fleet-status-widget.collapsed {
+    width: auto;
+  }
+
+  .speed-scale-legend,
+  [data-layout='pro'] .speed-scale-legend,
+  [data-layout='monitor'] .speed-scale-legend {
+    left: auto;
+    right: 54px;
+    top: 68px;
+    bottom: auto;
+    z-index: 640;
+  }
+
+  .right-map-toolbar,
+  [data-layout='classic'] .right-map-toolbar {
+    top: 68px;
+    right: 10px;
+    gap: 6px;
+    z-index: 700;
+  }
+  .rmt-group {
+    padding: 3px;
+    gap: 2px;
+    border-radius: 12px;
+  }
+  .rmt-btn {
+    width: 34px;
+    height: 34px;
+  }
+  .map-layers-popover {
+    right: 44px;
+    width: min(264px, calc(100vw - 64px));
+    max-width: calc(100vw - 64px);
+    max-height: calc(100vh - 104px);
+    z-index: 860;
+  }
+
+  .mobile-dock-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(2px);
+    z-index: 830;
+  }
+
+  .left-dock,
+  [data-layout='pro'] .left-dock,
+  [data-layout='classic'] .left-dock,
+  [data-layout='monitor'] .left-dock {
+    position: fixed;
+    top: 64px;
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    width: auto;
+    border-radius: 16px;
+    border: 1px solid var(--border-strong);
+    z-index: 850;
+  }
+  .left-dock.collapsed,
+  [data-layout='monitor'] .left-dock.collapsed {
+    transform: translateY(calc(100% + 24px));
+    opacity: 0;
+    pointer-events: none;
+  }
+  .dock-tabs {
+    display: flex;
+    align-items: center;
+    padding: 0 6px;
+    gap: 2px;
+  }
+  .dock-tab {
+    flex: 1;
+    min-width: 0;
+    padding: 11px 4px;
+    font-size: 0.77rem;
+    gap: 3px;
+    white-space: nowrap;
+  }
+  .dock-mobile-close {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--text);
+    cursor: pointer;
+    flex-shrink: 0;
+    margin-left: 2px;
+  }
+
+  .float-popover {
+    position: absolute;
+    top: 54px;
+    right: 0;
+    left: auto;
+    min-width: min(248px, calc(100vw - 20px));
+    max-width: calc(100vw - 20px);
+    max-height: calc(100vh - 80px);
+    overflow-y: auto;
+    z-index: 900;
+  }
+  .top-float-bar .float-menu-anchor {
+    position: static;
+  }
+
+  .toast-stack,
+  [data-layout='monitor'] .toast-stack {
+    left: 10px;
+    right: 10px;
+    bottom: auto;
+    top: 64px;
+    max-width: none;
+    z-index: 2000;
+  }
+
   .bottom-map-stack,
   .bottom-map-stack.dock-collapsed,
   [data-layout='pro'] .bottom-map-stack,
@@ -4266,59 +4470,39 @@ label.field-label {
   .geofence-picker-bar.dock-collapsed,
   [data-layout='pro'] .geofence-picker-bar,
   [data-layout='monitor'] .geofence-picker-bar {
-    left: 12px;
-    right: 12px;
-    bottom: 12px;
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    gap: 8px;
+    z-index: 680;
   }
-  .speed-scale-legend,
-  [data-layout='pro'] .speed-scale-legend {
-    left: 12px;
-    bottom: auto;
-    top: 74px;
+  .playback-bar {
+    width: 100%;
+    padding: 6px 9px;
+    gap: 6px;
   }
-  .pro-icon-rail,
-  .kiosk-clock-pill {
+  .playback-meta small {
     display: none;
   }
-  [data-layout='pro'] .brand-float-pill,
-  [data-layout='pro'] .left-dock,
-  [data-layout='pro'] .dock-reopen-btn {
-    left: 12px;
-  }
-  [data-layout='monitor'] .left-dock {
-    right: 12px;
-  }
+  .map-hud,
+  .map-hud.dock-collapsed,
   [data-layout='monitor'] .map-hud,
   [data-layout='monitor'] .map-hud.dock-collapsed,
   [data-layout='pro'] .map-hud,
   [data-layout='pro'] .map-hud.dock-collapsed,
   [data-layout='classic'] .map-hud,
   [data-layout='classic'] .map-hud.dock-collapsed {
-    left: 12px;
-    right: 12px;
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    padding: 10px 12px;
+    gap: 8px;
   }
-  .brand-float-pill {
-    width: auto;
-    max-width: calc(100vw - 220px);
+  .hud-actions {
+    width: 100%;
+    justify-content: flex-start;
   }
-  .brand-float-text strong {
-    font-size: 0.84rem;
-  }
-  .hide-sm {
-    display: none;
-  }
-  .left-dock {
-    width: min(330px, calc(100vw - 24px));
-  }
-  .fleet-status-widget {
-    display: none;
-  }
-  .map-hud,
-  .map-hud.dock-collapsed {
-    left: 12px;
-    right: 12px;
-    bottom: 12px;
-  }
+
   .modal-backdrop {
     padding: 10px;
   }

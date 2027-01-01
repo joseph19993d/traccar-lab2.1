@@ -136,6 +136,8 @@ const MODAL_META: Record<ModalKey, { title: string; size: 'modal-sm' | 'modal-md
   deviceDetail: { title: 'Detalles del Vehículo', size: 'modal-md' },
 };
 
+const isMobileViewport = () => typeof window !== 'undefined' && window.innerWidth <= 860;
+
 export const App: React.FC = () => {
   const [theme, setTheme] = useState<ThemeMode>(() =>
     localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'
@@ -159,10 +161,10 @@ export const App: React.FC = () => {
 
   // Estado del espacio de trabajo flotante y modales
   const [dockTab, setDockTab] = useState<DockTab>('devices');
-  const [leftDockCollapsed, setLeftDockCollapsed] = useState(false);
+  const [leftDockCollapsed, setLeftDockCollapsed] = useState(() => isMobileViewport());
   const [activeModal, setActiveModal] = useState<ModalKey | null>(null);
   const [openPopover, setOpenPopover] = useState<'tools' | 'account' | 'export' | null>(null);
-  const [statusWidgetCollapsed, setStatusWidgetCollapsed] = useState(false);
+  const [statusWidgetCollapsed, setStatusWidgetCollapsed] = useState(() => isMobileViewport());
 
   // Filtros y visibilidad en lista agrupada por empresa
   const [searchQuery, setSearchQuery] = useState('');
@@ -669,6 +671,10 @@ export const App: React.FC = () => {
           `Ruta cargada: ${data.summary.distanceKm} km (${data.summary.pointsCount} puntos)`,
           'info'
         );
+        if (isMobileViewport()) {
+          setLeftDockCollapsed(true);
+          setOpenPopover(null);
+        }
       }
     } catch (err) {
       pushToast((err as Error).message, 'critical');
@@ -931,6 +937,10 @@ export const App: React.FC = () => {
       next.delete(n.deviceId);
       return next;
     });
+    if (isMobileViewport()) {
+      setLeftDockCollapsed(true);
+      setOpenPopover(null);
+    }
     if (!n.isRead) {
       void api
         .markNotificationRead(n.id)
@@ -1160,6 +1170,13 @@ export const App: React.FC = () => {
       </div>
 
       {/* 3. Dock izquierdo flotante y colapsable (Dispositivos | Eventos | Historial) */}
+      {!leftDockCollapsed && (
+        <div
+          className="mobile-dock-backdrop"
+          onClick={() => setLeftDockCollapsed(true)}
+          aria-hidden="true"
+        />
+      )}
       <aside className={`left-dock ${leftDockCollapsed ? 'collapsed' : ''}`} aria-label="Panel lateral de flota">
         <button
           type="button"
@@ -1201,6 +1218,15 @@ export const App: React.FC = () => {
           >
             Historial
             {historyRoute && <span className="dock-tab-dot" title="Ruta visible en el mapa" />}
+          </button>
+          <button
+            type="button"
+            className="dock-mobile-close"
+            onClick={() => setLeftDockCollapsed(true)}
+            aria-label="Cerrar panel"
+            title="Cerrar panel"
+          >
+            <X size={16} />
           </button>
         </div>
 
@@ -1333,7 +1359,13 @@ export const App: React.FC = () => {
                                 >
                                   <div
                                     className="vehicle-row"
-                                    onClick={() => setSelectedDeviceId(d.id)}
+                                    onClick={() => {
+                                      setSelectedDeviceId(d.id);
+                                      if (isMobileViewport()) {
+                                        setLeftDockCollapsed(true);
+                                        setOpenPopover(null);
+                                      }
+                                    }}
                                   >
                                     <input
                                       type="checkbox"
@@ -1786,6 +1818,10 @@ export const App: React.FC = () => {
                             onClick={() => {
                               setPlaybackPlaying(false);
                               setPlaybackIdx(seg.startIdx);
+                              if (isMobileViewport()) {
+                                setLeftDockCollapsed(true);
+                                setOpenPopover(null);
+                              }
                             }}
                           >
                             <div className="tc-head">
@@ -1819,6 +1855,10 @@ export const App: React.FC = () => {
                             onClick={() => {
                               setPlaybackPlaying(false);
                               setPlaybackIdx(seg.startIdx);
+                              if (isMobileViewport()) {
+                                setLeftDockCollapsed(true);
+                                setOpenPopover(null);
+                              }
                             }}
                           >
                             <div className="tc-head">
@@ -1861,19 +1901,22 @@ export const App: React.FC = () => {
         <button
           type="button"
           className="dock-reopen-btn"
-          onClick={() => setLeftDockCollapsed(false)}
+          onClick={() => {
+            setOpenPopover(null);
+            setLeftDockCollapsed(false);
+          }}
           title="Abrir panel de flota"
           aria-label="Abrir panel de flota"
         >
           {isMonitorLayout ? (
             <>
               <ChevronLeft size={16} />
-              <span>Panel</span>
+              <span>Flota ({devices.length})</span>
             </>
           ) : (
             <>
               <ChevronRight size={16} />
-              <span>Panel</span>
+              <span>Flota ({devices.length})</span>
             </>
           )}
         </button>
@@ -1881,6 +1924,21 @@ export const App: React.FC = () => {
 
       {/* 4. Barra flotante superior derecha estilo TrackeraX */}
       <div className="top-float-bar" ref={topBarRef}>
+        <div className="mobile-brand-mini">
+          <div className="sidebar-brand-icon brand-icon-sm">
+            <Navigation size={15} />
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary btn-xs icon-pill-btn"
+            onClick={() => openModal('newDevice')}
+            title="Registrar moto"
+            aria-label="Registrar moto"
+          >
+            <Plus size={14} />
+          </button>
+        </div>
+
         <div className="float-menu-anchor">
           <button
             type="button"
@@ -1945,7 +2003,7 @@ export const App: React.FC = () => {
 
         <button
           type="button"
-          className="float-icon-btn"
+          className="float-icon-btn hide-xs"
           onClick={() => openModal('appearance')}
           title="Cambiar apariencia y diseño"
           aria-label="Cambiar apariencia"

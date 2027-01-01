@@ -13,6 +13,7 @@ Resumen cronológico y ejecutivo de todas las funcionalidades, guías, configura
 | `2026-12-16` | Producción y Asistente Web | `Dockerfile` y `.dockerignore` multi-stage en la raíz para producción, guía VPS multi-instancia y asistente web interactivo HTML/CSS/JS para Dokploy. | `Dockerfile`, `.dockerignore`, `despliegues/03-dokploy/asistente-web/`, `guia-vps-y-segunda-instancia.md` | `master` (`e44b449e9`) |
 | `2026-12-20` | Nueva funcionalidad | Plataforma web + API REST **MotoTrack GPS** (Admin/Clientes con RBAC, mapas libres Leaflet, bloqueo remoto y programado por hora, alarmas, WebSocket, exportación GPX/KML/CSV/GeoJSON, Swagger 3.0.3, 25 tests Vitest y Docker). | `plataforma-gps/` | `feat/web-dashboard-and-api` |
 | `2026-12-29` | Mantenimiento y Docs | Exclusión de `plataforma-gps/` en `.dockerignore` raíz, creación de este historial resumido y separación limpia en 5 commits profesionales. | `.dockerignore`, `.md/05-HISTORIAL-CAMBIOS.md`, `.md/README.md` | `feat/web-dashboard-and-api` |
+| `2027-01-01` | Mejora funcional y UI 2027 | Sistema **Multi-Empresa** con cupo de vehículos (`maxVehicles`), multi-vehículo por dueño, endpoint `POST /api/v1/devices/:id/ignition` (encender/apagar moto), 30/30 tests Vitest, rediseño visual 2027 con tema Dual (Oscuro OLED / Claro Clásico), HUD flotante, `docker-compose.dokploy.yml` y soporte `PUBLIC_URL` en Swagger. | `plataforma-gps/backend/`, `plataforma-gps/frontend/`, `plataforma-gps/docker-compose.dokploy.yml`, `docs/openapi.*` | `master` |
 
 ---
 
@@ -58,6 +59,18 @@ Resumen cronológico y ejecutivo de todas las funcionalidades, guías, configura
 - Se agregó `plataforma-gps/` al `.dockerignore` de la raíz para que editar la plataforma web/API no entre al contexto de compilación Docker del servidor Java de Traccar.
 - Se creó este documento `.md/05-HISTORIAL-CAMBIOS.md` y se enlazó desde `.md/README.md`.
 - Se organizaron todos los cambios pendientes en 5 commits atómicos siguiendo Conventional Commits (`feat(backend)`, `test(backend)`, `feat(frontend)`, `chore(docker)`, `docs`) en la rama `feat/web-dashboard-and-api`.
+
+### `2027-01-01` — Multi-Empresa, Encendido Remoto y Rediseño Visual 2027 (`plataforma-gps/`)
+- **Backend (`plataforma-gps/backend/`):**
+  - **Multi-Empresa y cupos (`companies`):** nueva tabla `companies` con `max_vehicles` y FK `company_id` en `users` y `devices` (incluye migración automática `ensureMigrations()` para bases SQLite existentes). CRUD completo en `/api/v1/admin/companies`, validación de cupo (`409 Conflict`) al crear o reasignar vehículos y filtro `?companyId=` para administradores en `GET /api/v1/devices`.
+  - **Multi-vehículo por dueño:** datos demo actualizados con 2 empresas (`Domicilios Rápidos S.A.S.`, 25 cupos, Carlos con 2 motos; `MotoExpress Medellín`, 15 cupos, Laura con 1 moto).
+  - **Encendido / Apagado remoto de moto:** nuevo endpoint `POST /api/v1/devices/:id/ignition` (`{ action: 'start' | 'stop', forceImmediate?: boolean }`) con comando `engineStart` y protección vial (`202 pending_stop` si supera 20 km/h).
+  - **Swagger y pruebas:** `docs/openapi.yaml` y `docs/openapi.json` regenerados; soporte `PUBLIC_URL` para Swagger detrás de HTTPS/Nginx/Dokploy; 5 nuevos tests en `tests/companies-and-ignition.test.ts` (**7/7 archivos, 30/30 tests aprobados**).
+- **Frontend (`plataforma-gps/frontend/`):**
+  - **Estética 2027 familiar:** tema Dual alternable en 1 clic (**Oscuro OLED glassmorphism** / **Claro Clásico**) guardado en `localStorage`, KPIs Bento, LEDs de estado animados y navegación lateral clásica.
+  - **HUD flotante y controles directos:** barra `.map-hud` inferior sobre el mapa, filtros en lista lateral (búsqueda, estado y empresa para Admin) y botones rápidos de **Bloquear/Desbloquear Motor** y **Encender/Apagar Moto** en tarjetas, HUD y panel lateral de detalles.
+  - **Panel Admin Multi-Empresa:** tarjetas de empresas con barras de uso de cupo, edición rápida de `maxVehicles`, creación de usuarios con empresa y reasignación de empresa/dueño por vehículo. Build verificado con `tsc && vite build`.
+- **Producción Dokploy:** se agregó `plataforma-gps/docker-compose.dokploy.yml` (sin puertos host fijos, volumen persistente `mototrack_data` y healthcheck en `backend`) y cabeceras `X-Forwarded-*` en `location /docs` de `frontend/nginx.conf`.
 
 ---
 

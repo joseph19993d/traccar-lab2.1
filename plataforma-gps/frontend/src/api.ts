@@ -4,6 +4,7 @@ import {
   AlarmType,
   AppNotification,
   CommandLog,
+  Company,
   DayOfWeek,
   Device,
   Geofence,
@@ -95,8 +96,28 @@ export const api = {
 
   // Admin
   adminDashboard: () => request<AdminDashboard>('/admin/dashboard'),
+  adminCompanies: () => request<Company[]>('/admin/companies'),
+  adminCreateCompany: (payload: {
+    name: string;
+    taxId?: string;
+    maxVehicles: number;
+    contactEmail?: string;
+    phone?: string;
+  }) =>
+    request<Company>('/admin/companies', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  adminUpdateCompany: (id: number, payload: Partial<Company>) =>
+    request<Company>(`/admin/companies/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  adminDeleteCompany: (id: number) =>
+    request<void>(`/admin/companies/${id}`, { method: 'DELETE' }),
   adminUsers: () => request<User[]>('/admin/users'),
   adminCreateUser: (payload: {
+    companyId?: number | null;
     name: string;
     email: string;
     password: string;
@@ -114,16 +135,18 @@ export const api = {
     }),
   adminDeleteUser: (id: number) =>
     request<void>(`/admin/users/${id}`, { method: 'DELETE' }),
-  adminAssignDevice: (deviceId: number, ownerId: number) =>
+  adminAssignDevice: (deviceId: number, ownerId: number, companyId?: number | null) =>
     request<Device>(`/admin/devices/${deviceId}/assign`, {
       method: 'POST',
-      body: JSON.stringify({ ownerId }),
+      body: JSON.stringify({ ownerId, companyId }),
     }),
 
   // Devices
-  devices: () => request<Device[]>('/devices'),
+  devices: (companyId?: number) =>
+    request<Device[]>(companyId ? `/devices?companyId=${companyId}` : '/devices'),
   createDevice: (payload: {
     ownerId?: number;
+    companyId?: number | null;
     uniqueId: string;
     name: string;
     plate?: string;
@@ -164,6 +187,14 @@ export const api = {
     request<{ status: string; detail: string; device: Device }>(`/devices/${id}/unlock`, {
       method: 'POST',
     }),
+  ignitionDevice: (id: number, action: 'start' | 'stop', forceImmediate = false) =>
+    request<{ status: string; action: 'start' | 'stop'; detail: string; device: Device }>(
+      `/devices/${id}/ignition`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ action, forceImmediate }),
+      }
+    ),
   commands: (deviceId: number) => request<CommandLog[]>(`/devices/${deviceId}/commands`),
 
   // Routes

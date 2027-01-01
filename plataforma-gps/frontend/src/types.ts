@@ -9,8 +9,23 @@ export type AlarmType =
   | 'ignition_on';
 export type DayOfWeek = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
 
+export interface Company {
+  id: number;
+  name: string;
+  taxId: string | null;
+  maxVehicles: number;
+  contactEmail: string | null;
+  phone: string | null;
+  active: boolean;
+  vehicleCount?: number;
+  userCount?: number;
+  createdAt: string;
+}
+
 export interface User {
   id: number;
+  companyId: number | null;
+  companyName?: string | null;
   name: string;
   email: string;
   role: UserRole;
@@ -44,6 +59,8 @@ export interface Device {
   ownerId: number;
   ownerName?: string;
   ownerEmail?: string;
+  companyId: number | null;
+  companyName?: string | null;
   traccarDeviceId: number | null;
   uniqueId: string;
   name: string;
@@ -135,7 +152,7 @@ export interface CommandLog {
   id: number;
   deviceId: number;
   userId: number | null;
-  commandType: 'engineStop' | 'engineResume' | 'custom';
+  commandType: 'engineStop' | 'engineResume' | 'engineStart' | 'custom';
   source: 'manual' | 'schedule' | 'alarm' | 'test';
   status: 'sent' | 'queued' | 'pending_stop' | 'failed';
   detail: string | null;
@@ -143,6 +160,7 @@ export interface CommandLog {
 }
 
 export interface AdminDashboard {
+  totalCompanies: number;
   totalClients: number;
   activeClients: number;
   totalDevices: number;

@@ -1,16 +1,27 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Battery,
   Bell,
   BookOpen,
+  Building2,
   Clock,
   FlaskConical,
+  Gauge,
+  Lock,
   LogOut,
   MapPin,
+  Moon,
   Navigation,
   Plus,
+  Power,
   Route,
+  Search,
   ShieldCheck,
+  SlidersHorizontal,
+  Sun,
+  Unlock,
   UserCircle,
+  Zap,
 } from 'lucide-react';
 import {
   SWAGGER_URL,
@@ -29,9 +40,11 @@ import { MapView } from './components/MapView';
 import { ProfilePanel } from './components/ProfilePanel';
 import { RoutesPanel } from './components/RoutesPanel';
 import { TestSandboxPanel } from './components/TestSandboxPanel';
-import { AppNotification, Device, User } from './types';
+import { AppNotification, Company, Device, User } from './types';
 
 type TabKey = 'map' | 'routes' | 'schedules' | 'alarms' | 'admin' | 'test' | 'profile';
+type StatusFilter = 'all' | 'active' | 'locked';
+type ThemeMode = 'dark' | 'light';
 
 interface ToastItem {
   id: number;
@@ -39,40 +52,75 @@ interface ToastItem {
   severity: 'info' | 'warning' | 'critical';
 }
 
+const THEME_KEY = 'mototrack_theme';
+
 export const App: React.FC = () => {
+  const [theme, setTheme] = useState<ThemeMode>(() =>
+    localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'
+  );
   const [user, setUser] = useState<User | null>(() => getStoredUser());
   const [token, setToken] = useState<string | null>(() => getStoredToken());
   const [tab, setTab] = useState<TabKey>('map');
   const [devices, setDevices] = useState<Device[]>([]);
+  const [companies, setCompanies] = useState<Company[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState<number | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [wsOnline, setWsOnline] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [busyDeviceId, setBusyDeviceId] = useState<number | null>(null);
+
+  // Filtros en lista lateral de vehículos
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [companyFilter, setCompanyFilter] = useState<string>('');
+
+  // Registro rápido de vehículo
   const [showNewDevice, setShowNewDevice] = useState(false);
   const [newDevName, setNewDevName] = useState('');
   const [newDevImei, setNewDevImei] = useState('');
   const [newDevPlate, setNewDevPlate] = useState('');
+  const [newDevCompanyId, setNewDevCompanyId] = useState('');
   const toastSeq = useRef(0);
 
-  const pushToast = useCallback((message: string, severity: 'info' | 'warning' | 'critical' = 'info') => {
-    const id = ++toastSeq.current;
-    setToasts((prev) => [{ id, message, severity }, ...prev].slice(0, 4));
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4500);
-  }, []);
+  // Aplicar tema Dual 2027 (Oscuro OLED / Claro Familiar)
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem(THEME_KEY, theme);
+  }, [theme]);
 
-  const refreshAll = useCallback(async () => {
-    if (!getStoredToken()) return;
-    try {
-      const [devs, notifs] = await Promise.all([api.devices(), api.notifications()]);
-      setDevices(devs);
-      setNotifications(notifs);
-    } catch (err) {
-      pushToast((err as Error).message, 'critical');
-    }
-  }, [pushToast]);
+  const pushToast = useCallback(
+    (message: string, severity: 'info' | 'warning' | 'critical' = 'info') => {
+      const id = ++toastSeq.current;
+      setToasts((prev) => [{ id, message, severity }, ...prev].slice(0, 4));
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 4500);
+    },
+    []
+  );
+
+  const refreshAll = useCallback(
+    async (activeRole?: User['role']) => {
+      if (!getStoredToken()) return;
+      try {
+        const role = activeRole ?? user?.role;
+        const [devs, notifs, comps] = await Promise.all([
+          api.devices(),
+          api.notifications(),
+          role === 'admin' ? api.adminCompanies().catch(() => []) : Promise.resolve([]),
+        ]);
+        setDevices(devs);
+        setNotifications(notifs);
+        if (role === 'admin') {
+          setCompanies(comps);
+        }
+      } catch (err) {
+        pushToast((err as Error).message, 'critical');
+      }
+    },
+    [pushToast, user?.role]
+  );
 
   // Validar sesión guardada al cargar
   useEffect(() => {
@@ -81,7 +129,7 @@ export const App: React.FC = () => {
       .me()
       .then((me) => {
         setUser(me);
-        void refreshAll();
+        void refreshAll(me.role);
       })
       .catch(() => {
         clearStoredSession();
@@ -128,7 +176,10 @@ export const App: React.FC = () => {
     setUser(null);
     setToken(null);
     setDevices([]);
+    setCompanies([]);
     setNotifications([]);
+    setSelectedDeviceId(null);
+    setDrawerOpen(false);
     setTab('map');
   };
 
@@ -139,6 +190,8 @@ export const App: React.FC = () => {
         name: newDevName.trim(),
         uniqueId: newDevImei.trim(),
         plate: newDevPlate.trim() || undefined,
+        companyId:
+          user?.role === 'admin' && newDevCompanyId ? Number(newDevCompanyId) : undefined,
         initialLat: 4.6533,
         initialLng: -74.0836,
       });
@@ -149,11 +202,62 @@ export const App: React.FC = () => {
       setNewDevName('');
       setNewDevImei('');
       setNewDevPlate('');
+      setNewDevCompanyId('');
+      if (user?.role === 'admin') {
+        void refreshAll('admin');
+      }
       pushToast(`Dispositivo "${created.name}" registrado`, 'info');
     } catch (err) {
       pushToast((err as Error).message, 'critical');
     }
   };
+
+  const handleQuickLockToggle = async (d: Device) => {
+    setBusyDeviceId(d.id);
+    try {
+      const res = d.engineLocked
+        ? await api.unlockDevice(d.id)
+        : await api.lockDevice(d.id, false);
+      setDevices((prev) => prev.map((item) => (item.id === res.device.id ? res.device : item)));
+      pushToast(
+        d.engineLocked ? `Motor desbloqueado: ${d.name}` : res.detail,
+        res.status === 'pending_stop' ? 'warning' : 'info'
+      );
+    } catch (err) {
+      pushToast((err as Error).message, 'critical');
+    } finally {
+      setBusyDeviceId(null);
+    }
+  };
+
+  const handleQuickIgnition = async (d: Device, action: 'start' | 'stop') => {
+    setBusyDeviceId(d.id);
+    try {
+      const res = await api.ignitionDevice(d.id, action, false);
+      setDevices((prev) => prev.map((item) => (item.id === res.device.id ? res.device : item)));
+      pushToast(
+        res.detail,
+        res.status === 'pending_stop' ? 'warning' : action === 'start' ? 'info' : 'warning'
+      );
+    } catch (err) {
+      pushToast((err as Error).message, 'critical');
+    } finally {
+      setBusyDeviceId(null);
+    }
+  };
+
+  const filteredDevices = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return devices.filter((d) => {
+      if (companyFilter && String(d.companyId ?? '') !== companyFilter) return false;
+      if (statusFilter === 'active' && d.engineLocked) return false;
+      if (statusFilter === 'locked' && !d.engineLocked && !d.pendingLock) return false;
+      if (!q) return true;
+      return [d.name, d.plate, d.uniqueId, d.ownerName, d.companyName]
+        .filter(Boolean)
+        .some((field) => String(field).toLowerCase().includes(q));
+    });
+  }, [devices, searchQuery, statusFilter, companyFilter]);
 
   if (!user || !token) {
     return (
@@ -168,7 +272,16 @@ export const App: React.FC = () => {
   }
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const onlineCount = devices.filter((d) => d.status === 'online').length;
+  const lockedCount = devices.filter((d) => d.engineLocked).length;
   const selectedDevice = devices.find((d) => d.id === selectedDeviceId) || null;
+
+  const getLedClass = (d: Device) => {
+    if (d.engineLocked) return 'locked';
+    if (d.pendingLock) return 'pending';
+    if ((d.lastPosition?.speedKmh ?? 0) > 0) return 'moving';
+    return 'idle';
+  };
 
   return (
     <div className="app-shell">
@@ -188,29 +301,57 @@ export const App: React.FC = () => {
         </div>
 
         <nav className="nav-list">
-          <button type="button" className={`nav-item ${tab === 'map' ? 'active' : ''}`} onClick={() => setTab('map')}>
+          <button
+            type="button"
+            className={`nav-item ${tab === 'map' ? 'active' : ''}`}
+            onClick={() => setTab('map')}
+          >
             <span className="nav-item-left"><MapPin size={17} /> Mapa en vivo</span>
             <span className="badge badge-blue">{devices.length}</span>
           </button>
-          <button type="button" className={`nav-item ${tab === 'routes' ? 'active' : ''}`} onClick={() => setTab('routes')}>
+          <button
+            type="button"
+            className={`nav-item ${tab === 'routes' ? 'active' : ''}`}
+            onClick={() => setTab('routes')}
+          >
             <span className="nav-item-left"><Route size={17} /> Rutas y descargas</span>
           </button>
-          <button type="button" className={`nav-item ${tab === 'schedules' ? 'active' : ''}`} onClick={() => setTab('schedules')}>
+          <button
+            type="button"
+            className={`nav-item ${tab === 'schedules' ? 'active' : ''}`}
+            onClick={() => setTab('schedules')}
+          >
             <span className="nav-item-left"><Clock size={17} /> Bloqueo por hora</span>
           </button>
-          <button type="button" className={`nav-item ${tab === 'alarms' ? 'active' : ''}`} onClick={() => setTab('alarms')}>
+          <button
+            type="button"
+            className={`nav-item ${tab === 'alarms' ? 'active' : ''}`}
+            onClick={() => setTab('alarms')}
+          >
             <span className="nav-item-left"><Bell size={17} /> Alarmas y alertas</span>
             {unreadCount > 0 && <span className="badge badge-red">{unreadCount}</span>}
           </button>
           {user.role === 'admin' && (
-            <button type="button" className={`nav-item ${tab === 'admin' ? 'active' : ''}`} onClick={() => setTab('admin')}>
+            <button
+              type="button"
+              className={`nav-item ${tab === 'admin' ? 'active' : ''}`}
+              onClick={() => setTab('admin')}
+            >
               <span className="nav-item-left"><ShieldCheck size={17} /> Administración</span>
             </button>
           )}
-          <button type="button" className={`nav-item ${tab === 'test' ? 'active' : ''}`} onClick={() => setTab('test')}>
+          <button
+            type="button"
+            className={`nav-item ${tab === 'test' ? 'active' : ''}`}
+            onClick={() => setTab('test')}
+          >
             <span className="nav-item-left"><FlaskConical size={17} /> Pruebas / Simulador</span>
           </button>
-          <button type="button" className={`nav-item ${tab === 'profile' ? 'active' : ''}`} onClick={() => setTab('profile')}>
+          <button
+            type="button"
+            className={`nav-item ${tab === 'profile' ? 'active' : ''}`}
+            onClick={() => setTab('profile')}
+          >
             <span className="nav-item-left"><UserCircle size={17} /> Mi perfil</span>
           </button>
           <a href={SWAGGER_URL} target="_blank" rel="noreferrer" className="nav-item">
@@ -224,6 +365,11 @@ export const App: React.FC = () => {
             <span className="text-muted" style={{ fontSize: '0.74rem' }}>
               {user.role === 'admin' ? 'Administrador Global' : 'Cuenta Cliente'}
             </span>
+            {user.companyName && (
+              <span className="badge badge-company" style={{ alignSelf: 'flex-start', marginTop: 2 }}>
+                <Building2 size={11} /> {user.companyName}
+              </span>
+            )}
           </div>
           <button type="button" className="btn btn-outline btn-sm btn-block" onClick={handleLogout}>
             <LogOut size={15} /> Cerrar sesión
@@ -234,19 +380,41 @@ export const App: React.FC = () => {
       {/* Contenido Principal */}
       <div className="main-content">
         <header className="topbar">
-          <div>
+          <div className="topbar-meta">
             <strong style={{ fontSize: '1rem' }}>
               {tab === 'map' && 'Monitoreo GPS en Tiempo Real'}
               {tab === 'routes' && 'Historial de Rutas y Exportación'}
               {tab === 'schedules' && 'Bloqueo Automático Programado por Hora'}
               {tab === 'alarms' && 'Alarmas y Centro de Notificaciones'}
-              {tab === 'admin' && 'Panel Administrador — Clientes y Flota'}
+              {tab === 'admin' && 'Panel Administrador — Empresas y Flota'}
               {tab === 'test' && 'Sandbox de Pruebas API y Simulador'}
               {tab === 'profile' && 'Configuración de Mi Perfil'}
             </strong>
+            <span className="badge badge-company">
+              <Building2 size={12} />
+              {user.role === 'admin'
+                ? 'Vista Global Multi-Empresa'
+                : user.companyName || 'Flota Personal'}
+            </span>
+            <span className="badge badge-green">En línea: {onlineCount}</span>
+            <span className="badge badge-red">Bloqueadas: {lockedCount}</span>
           </div>
+
           <div className="flex-row">
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowNewDevice((v) => !v)}>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+              title="Cambiar entre tema Oscuro 2027 y Claro Clásico"
+            >
+              {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+              {theme === 'dark' ? 'Claro' : 'Oscuro'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => setShowNewDevice((v) => !v)}
+            >
               <Plus size={15} /> Registrar moto
             </button>
           </div>
@@ -254,75 +422,326 @@ export const App: React.FC = () => {
 
         {/* Modal rápido crear dispositivo */}
         {showNewDevice && (
-          <div style={{ padding: '12px 20px', background: '#1e293b', borderBottom: '1px solid var(--border)' }}>
+          <div
+            style={{
+              padding: '12px 20px',
+              background: 'var(--surface-2)',
+              borderBottom: '1px solid var(--border)',
+            }}
+          >
             <form onSubmit={handleCreateDevice} className="flex-row">
-              <input required placeholder="Nombre (ej: Yamaha FZ 25)" value={newDevName} onChange={(e) => setNewDevName(e.target.value)} style={{ maxWidth: 230 }} />
-              <input required placeholder="IMEI / ID único (ej: 86123456789)" value={newDevImei} onChange={(e) => setNewDevImei(e.target.value)} style={{ maxWidth: 220 }} />
-              <input placeholder="Placa (ej: MOT-45D)" value={newDevPlate} onChange={(e) => setNewDevPlate(e.target.value)} style={{ maxWidth: 140 }} />
-              <button type="submit" className="btn btn-success btn-sm">Guardar moto</button>
-              <button type="button" className="btn btn-outline btn-sm" onClick={() => setShowNewDevice(false)}>Cancelar</button>
+              <input
+                required
+                placeholder="Nombre (ej: Yamaha FZ 25)"
+                value={newDevName}
+                onChange={(e) => setNewDevName(e.target.value)}
+                style={{ maxWidth: 220 }}
+              />
+              <input
+                required
+                placeholder="IMEI / ID único (ej: 86123456789)"
+                value={newDevImei}
+                onChange={(e) => setNewDevImei(e.target.value)}
+                style={{ maxWidth: 210 }}
+              />
+              <input
+                placeholder="Placa (ej: MOT-45D)"
+                value={newDevPlate}
+                onChange={(e) => setNewDevPlate(e.target.value)}
+                style={{ maxWidth: 135 }}
+              />
+              {user.role === 'admin' && companies.length > 0 && (
+                <select
+                  value={newDevCompanyId}
+                  onChange={(e) => setNewDevCompanyId(e.target.value)}
+                  style={{ maxWidth: 220 }}
+                >
+                  <option value="">Empresa opcional</option>
+                  {companies.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.vehicleCount ?? 0}/{c.maxVehicles})
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button type="submit" className="btn btn-success btn-sm">
+                Guardar moto
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => setShowNewDevice(false)}
+              >
+                Cancelar
+              </button>
             </form>
           </div>
         )}
 
         {tab === 'map' && (
           <div className="map-layout">
+            {/* Lista lateral con filtros y acciones rápidas */}
             <div className="device-rail">
               <div className="flex-between">
                 <strong style={{ fontSize: '0.88rem' }}>
-                  {user.role === 'admin' ? 'Toda la flota' : 'Mis dispositivos'} ({devices.length})
+                  {user.role === 'admin' ? 'Toda la flota' : 'Mis vehículos'} ({filteredDevices.length}
+                  {filteredDevices.length !== devices.length ? ` / ${devices.length}` : ''})
                 </strong>
               </div>
-              {devices.length === 0 ? (
-                <p className="text-muted">No tienes motos registradas aún. Pulsa "Registrar moto".</p>
-              ) : (
-                devices.map((d) => (
-                  <div
-                    key={d.id}
-                    className={`device-card ${selectedDeviceId === d.id ? 'selected' : ''}`}
-                    onClick={() => {
-                      setSelectedDeviceId(d.id);
-                      setDrawerOpen(true);
-                    }}
+
+              <div className="rail-filters">
+                <div className="search-box">
+                  <Search size={14} />
+                  <input
+                    placeholder="Buscar moto, placa, IMEI o dueño..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                </div>
+
+                {user.role === 'admin' && companies.length > 0 && (
+                  <select
+                    value={companyFilter}
+                    onChange={(e) => setCompanyFilter(e.target.value)}
+                    aria-label="Filtrar por empresa"
                   >
-                    <div className="flex-between mb-8">
-                      <strong>{d.name}</strong>
-                      {d.engineLocked ? (
-                        <span className="badge badge-red">BLOQUEADA</span>
-                      ) : d.pendingLock ? (
-                        <span className="badge badge-amber">ESPERANDO</span>
-                      ) : (
-                        <span className="badge badge-green">{d.lastPosition?.speedKmh || 0} km/h</span>
-                      )}
-                    </div>
-                    <div className="text-muted">
-                      {d.plate ? `Placa: ${d.plate}` : d.uniqueId}
-                      {user.role === 'admin' && d.ownerName ? ` · ${d.ownerName}` : ''}
-                    </div>
-                    {d.lastPosition && (
-                      <div className="text-muted mt-8" style={{ fontSize: '0.76rem' }}>
-                        {d.lastPosition.address || `${d.lastPosition.lat.toFixed(4)}, ${d.lastPosition.lng.toFixed(4)}`}
+                    <option value="">Todas las empresas</option>
+                    {companies.map((c) => (
+                      <option key={c.id} value={String(c.id)}>
+                        {c.name} ({c.vehicleCount ?? 0}/{c.maxVehicles})
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                <div className="filter-pills">
+                  <button
+                    type="button"
+                    className={`filter-pill ${statusFilter === 'all' ? 'active' : ''}`}
+                    onClick={() => setStatusFilter('all')}
+                  >
+                    Todos
+                  </button>
+                  <button
+                    type="button"
+                    className={`filter-pill ${statusFilter === 'active' ? 'active' : ''}`}
+                    onClick={() => setStatusFilter('active')}
+                  >
+                    Activos
+                  </button>
+                  <button
+                    type="button"
+                    className={`filter-pill ${statusFilter === 'locked' ? 'active' : ''}`}
+                    onClick={() => setStatusFilter('locked')}
+                  >
+                    Bloqueados
+                  </button>
+                </div>
+              </div>
+
+              {filteredDevices.length === 0 ? (
+                <p className="text-muted">
+                  {devices.length === 0
+                    ? 'No tienes motos registradas aún. Pulsa "Registrar moto".'
+                    : 'Ningún vehículo coincide con los filtros.'}
+                </p>
+              ) : (
+                filteredDevices.map((d) => {
+                  const pos = d.lastPosition;
+                  const isIgnitionOn = Boolean(pos?.ignition);
+                  const isBusy = busyDeviceId === d.id;
+                  return (
+                    <div
+                      key={d.id}
+                      className={`device-card ${selectedDeviceId === d.id ? 'selected' : ''}`}
+                      onClick={() => {
+                        setSelectedDeviceId(d.id);
+                      }}
+                    >
+                      <div className="flex-between">
+                        <div className="flex-row" style={{ gap: 7, flexWrap: 'nowrap' }}>
+                          <span className={`status-led ${getLedClass(d)}`} />
+                          <strong>{d.name}</strong>
+                        </div>
+                        {d.engineLocked ? (
+                          <span className="badge badge-red">BLOQUEADA</span>
+                        ) : d.pendingLock ? (
+                          <span className="badge badge-amber">ESPERANDO</span>
+                        ) : (
+                          <span className="badge badge-green">{pos?.speedKmh || 0} km/h</span>
+                        )}
                       </div>
-                    )}
-                  </div>
-                ))
+
+                      <div className="flex-row" style={{ gap: 6 }}>
+                        <span className="text-muted" style={{ fontSize: '0.79rem' }}>
+                          {d.plate ? `Placa: ${d.plate}` : d.uniqueId}
+                          {user.role === 'admin' && d.ownerName ? ` · ${d.ownerName}` : ''}
+                        </span>
+                        {d.companyName && (
+                          <span className="badge badge-company" style={{ fontSize: '0.68rem' }}>
+                            {d.companyName}
+                          </span>
+                        )}
+                      </div>
+
+                      {pos && (
+                        <div className="flex-between" style={{ fontSize: '0.76rem' }}>
+                          <span className="text-muted">
+                            Bat: <strong>{pos.battery}%</strong> ·{' '}
+                            <strong style={{ color: isIgnitionOn ? 'var(--success)' : 'var(--muted)' }}>
+                              {isIgnitionOn ? 'Encendida' : 'Apagada'}
+                            </strong>
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-xs"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedDeviceId(d.id);
+                              setDrawerOpen(true);
+                            }}
+                          >
+                            Detalles
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="device-quick-actions">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          className={`btn btn-xs ${d.engineLocked ? 'btn-control-unlock' : 'btn-control-lock'}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleQuickLockToggle(d);
+                          }}
+                        >
+                          {d.engineLocked ? <Unlock size={13} /> : <Lock size={13} />}
+                          {d.engineLocked ? 'Desbloquear' : 'Bloquear'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          className={`btn btn-xs ${isIgnitionOn ? 'btn-control-lock' : 'btn-control-start'}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleQuickIgnition(d, isIgnitionOn ? 'stop' : 'start');
+                          }}
+                        >
+                          {isIgnitionOn ? <Power size={13} /> : <Zap size={13} />}
+                          {isIgnitionOn ? 'Apagar moto' : 'Encender moto'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
               )}
             </div>
 
-            <MapView
-              devices={devices}
-              selectedDeviceId={selectedDeviceId}
-              onSelectDevice={(id) => {
-                setSelectedDeviceId(id);
-                setDrawerOpen(true);
-              }}
-            />
+            {/* Escenario del mapa + HUD flotante inferior 2027 */}
+            <div className="map-stage">
+              <MapView
+                devices={filteredDevices}
+                selectedDeviceId={selectedDeviceId}
+                onSelectDevice={(id) => {
+                  setSelectedDeviceId(id);
+                  setDrawerOpen(true);
+                }}
+              />
+
+              {selectedDevice && (
+                <div className="map-hud">
+                  <div className="hud-vehicle">
+                    <span className={`status-led ${getLedClass(selectedDevice)}`} />
+                    <div>
+                      <div className="flex-row" style={{ gap: 6 }}>
+                        <strong>{selectedDevice.name}</strong>
+                        {selectedDevice.plate && (
+                          <span className="badge badge-blue">{selectedDevice.plate}</span>
+                        )}
+                        {selectedDevice.companyName && (
+                          <span className="badge badge-company">{selectedDevice.companyName}</span>
+                        )}
+                      </div>
+                      <div className="text-muted" style={{ fontSize: '0.76rem' }}>
+                        {selectedDevice.lastPosition?.address ||
+                          selectedDevice.ownerName ||
+                          selectedDevice.uniqueId}
+                      </div>
+                    </div>
+                  </div>
+
+                  {selectedDevice.lastPosition && (
+                    <div className="hud-telemetry">
+                      <span className="flex-row" style={{ gap: 4 }}>
+                        <Gauge size={14} /> <strong>{selectedDevice.lastPosition.speedKmh} km/h</strong>
+                      </span>
+                      <span className="flex-row" style={{ gap: 4 }}>
+                        <Battery size={14} /> <strong>{selectedDevice.lastPosition.battery}%</strong>
+                      </span>
+                      <span
+                        className={`badge ${
+                          selectedDevice.lastPosition.ignition ? 'badge-green' : 'badge-amber'
+                        }`}
+                      >
+                        {selectedDevice.lastPosition.ignition ? 'IGNICIÓN ON' : 'IGNICIÓN OFF'}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="hud-actions">
+                    <button
+                      type="button"
+                      disabled={busyDeviceId === selectedDevice.id}
+                      className={`btn btn-sm ${
+                        selectedDevice.engineLocked ? 'btn-control-unlock' : 'btn-control-lock'
+                      }`}
+                      onClick={() => void handleQuickLockToggle(selectedDevice)}
+                    >
+                      {selectedDevice.engineLocked ? <Unlock size={14} /> : <Lock size={14} />}
+                      {selectedDevice.engineLocked ? 'Desbloquear Motor' : 'Bloquear Motor'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyDeviceId === selectedDevice.id}
+                      className={`btn btn-sm ${
+                        selectedDevice.lastPosition?.ignition
+                          ? 'btn-control-lock'
+                          : 'btn-control-start'
+                      }`}
+                      onClick={() =>
+                        void handleQuickIgnition(
+                          selectedDevice,
+                          selectedDevice.lastPosition?.ignition ? 'stop' : 'start'
+                        )
+                      }
+                    >
+                      {selectedDevice.lastPosition?.ignition ? (
+                        <Power size={14} />
+                      ) : (
+                        <Zap size={14} />
+                      )}
+                      {selectedDevice.lastPosition?.ignition ? 'Apagar Moto' : 'Encender Moto'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => setDrawerOpen((v) => !v)}
+                    >
+                      <SlidersHorizontal size={14} /> Editar / Detalles
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
 
             {drawerOpen && selectedDevice && (
               <DeviceDetailDrawer
                 device={selectedDevice}
                 onClose={() => setDrawerOpen(false)}
-                onUpdated={(updated) => setDevices((prev) => prev.map((d) => (d.id === updated.id ? updated : d)))}
+                onUpdated={(updated) =>
+                  setDevices((prev) => prev.map((d) => (d.id === updated.id ? updated : d)))
+                }
                 onDeleted={(id) => {
                   setDevices((prev) => prev.filter((d) => d.id !== id));
                   setSelectedDeviceId(null);
@@ -345,10 +764,18 @@ export const App: React.FC = () => {
           />
         )}
         {tab === 'admin' && user.role === 'admin' && (
-          <AdminPanel devices={devices} onRefreshAll={() => void refreshAll()} onFeedback={pushToast} />
+          <AdminPanel
+            devices={devices}
+            onRefreshAll={() => void refreshAll('admin')}
+            onFeedback={pushToast}
+          />
         )}
         {tab === 'test' && (
-          <TestSandboxPanel devices={devices} onRefreshAll={() => void refreshAll()} onFeedback={pushToast} />
+          <TestSandboxPanel
+            devices={devices}
+            onRefreshAll={() => void refreshAll()}
+            onFeedback={pushToast}
+          />
         )}
         {tab === 'profile' && (
           <ProfilePanel user={user} onUserUpdated={setUser} onFeedback={pushToast} />

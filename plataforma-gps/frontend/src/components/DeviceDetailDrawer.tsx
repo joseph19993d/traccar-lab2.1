@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Battery, Gauge, Lock, MapPin, Save, Trash2, Unlock, X } from 'lucide-react';
+import { Battery, Building2, Gauge, Lock, MapPin, Power, Save, Trash2, Unlock, User, X, Zap } from 'lucide-react';
 import { api } from '../api';
 import { CommandLog, Device } from '../types';
 
@@ -57,7 +57,7 @@ export const DeviceDetailDrawer: React.FC<Props> = ({
           : null,
       });
       onUpdated(updated);
-      onFeedback('Dispositivo actualizado correctamente', 'info');
+      onFeedback('Vehículo actualizado correctamente', 'info');
     } catch (err) {
       onFeedback((err as Error).message, 'critical');
     } finally {
@@ -93,13 +93,30 @@ export const DeviceDetailDrawer: React.FC<Props> = ({
     }
   };
 
+  const handleIgnition = async (action: 'start' | 'stop', forceImmediate = false) => {
+    setBusy(true);
+    try {
+      const res = await api.ignitionDevice(device.id, action, forceImmediate);
+      onUpdated(res.device);
+      api.commands(device.id).then(setCommands).catch(() => {});
+      onFeedback(
+        res.detail,
+        res.status === 'pending_stop' ? 'warning' : action === 'start' ? 'info' : 'warning'
+      );
+    } catch (err) {
+      onFeedback((err as Error).message, 'critical');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleDelete = async () => {
     if (!confirm(`¿Eliminar permanentemente "${device.name}"?`)) return;
     setBusy(true);
     try {
       await api.deleteDevice(device.id);
       onDeleted(device.id);
-      onFeedback('Dispositivo eliminado', 'warning');
+      onFeedback('Vehículo eliminado', 'warning');
     } catch (err) {
       onFeedback((err as Error).message, 'critical');
     } finally {
@@ -113,51 +130,123 @@ export const DeviceDetailDrawer: React.FC<Props> = ({
     <aside className="drawer">
       <div className="flex-between">
         <div>
-          <h3 style={{ fontSize: '1.05rem' }}>{device.name}</h3>
+          <h3 style={{ fontSize: '1.08rem' }}>{device.name}</h3>
           <span className="text-muted">IMEI: {device.uniqueId}</span>
         </div>
-        <button type="button" className="btn btn-outline btn-sm" onClick={onClose}>
+        <button type="button" className="btn btn-outline btn-sm" onClick={onClose} title="Cerrar panel">
           <X size={16} />
         </button>
       </div>
 
-      {/* Estado de Motor y Control Remoto */}
-      <div className="card" style={{ padding: 14, background: '#0f172a' }}>
+      {/* Etiquetas de Empresa y Dueño */}
+      <div className="flex-row">
+        {device.companyName && (
+          <span className="badge badge-company">
+            <Building2 size={12} /> {device.companyName}
+          </span>
+        )}
+        {device.ownerName && (
+          <span className="badge badge-blue">
+            <User size={12} /> {device.ownerName}
+          </span>
+        )}
+      </div>
+
+      {/* Panel de Control de Motor y Encendido Remoto */}
+      <div className="card" style={{ padding: 14 }}>
         <div className="flex-between mb-8">
-          <span className="text-muted">Estado del motor</span>
+          <strong style={{ fontSize: '0.88rem' }}>Control de Motor y Encendido</strong>
           {device.engineLocked ? (
-            <span className="badge badge-red">BLOQUEADO</span>
+            <span className="badge badge-red">
+              <span className="status-led locked" /> MOTOR BLOQUEADO
+            </span>
           ) : device.pendingLock ? (
-            <span className="badge badge-amber">BLOQUEO EN ESPERA</span>
+            <span className="badge badge-amber">
+              <span className="status-led pending" /> EN ESPERA
+            </span>
           ) : (
-            <span className="badge badge-green">ACTIVO</span>
+            <span className="badge badge-green">
+              <span className="status-led moving" /> MOTOR HABILITADO
+            </span>
           )}
         </div>
 
-        <div className="flex-row mt-8">
-          {device.engineLocked ? (
-            <button type="button" disabled={busy} className="btn btn-success" style={{ flex: 1 }} onClick={() => void handleUnlock()}>
-              <Unlock size={15} /> Desbloquear Motor
-            </button>
-          ) : (
-            <>
-              <button type="button" disabled={busy} className="btn btn-danger" style={{ flex: 1 }} onClick={() => void handleLock(false)}>
-                <Lock size={15} /> Bloquear Seguro
+        <div className="stack" style={{ gap: 8 }}>
+          {/* Botón 1: Bloqueo / Desbloqueo de motor */}
+          <div className="flex-row">
+            {device.engineLocked ? (
+              <button
+                type="button"
+                disabled={busy}
+                className="btn btn-success"
+                style={{ flex: 1 }}
+                onClick={() => void handleUnlock()}
+              >
+                <Unlock size={16} /> Desbloquear Motor
               </button>
-              {pos && pos.speedKmh > 20 && (
-                <button type="button" disabled={busy} className="btn btn-warning btn-sm" onClick={() => void handleLock(true)} title="Ignora validación de velocidad">
-                  Forzar
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="btn btn-danger"
+                  style={{ flex: 1 }}
+                  onClick={() => void handleLock(false)}
+                >
+                  <Lock size={16} /> Bloquear Motor
                 </button>
-              )}
-            </>
-          )}
+                {pos && pos.speedKmh > 20 && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="btn btn-warning btn-sm"
+                    onClick={() => void handleLock(true)}
+                    title="Cortar de inmediato ignorando el límite de velocidad segura"
+                  >
+                    Forzar
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* Botón 2: Encendido / Apagado remoto de la moto */}
+          <div className="flex-row">
+            <button
+              type="button"
+              disabled={busy}
+              className="btn btn-control-start"
+              style={{ flex: 1 }}
+              onClick={() => void handleIgnition('start')}
+            >
+              <Zap size={16} /> Encender Moto
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              className="btn btn-control-lock"
+              style={{ flex: 1 }}
+              onClick={() => void handleIgnition('stop', false)}
+            >
+              <Power size={16} /> Apagar Moto
+            </button>
+          </div>
         </div>
 
         {pos && (
           <div className="stack mt-12" style={{ gap: 6, fontSize: '0.83rem' }}>
-            <div className="flex-row"><Gauge size={14} /> Velocidad: <strong>{pos.speedKmh} km/h</strong> | Ignición: <strong>{pos.ignition ? 'ON' : 'OFF'}</strong></div>
-            <div className="flex-row"><Battery size={14} /> Batería GPS: <strong>{pos.battery}%</strong></div>
-            <div className="flex-row"><MapPin size={14} /> <span>{pos.address || `${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}`}</span></div>
+            <div className="flex-row">
+              <Gauge size={14} /> Velocidad: <strong>{pos.speedKmh} km/h</strong> · Ignición:{' '}
+              <strong style={{ color: pos.ignition ? 'var(--success)' : 'var(--muted)' }}>
+                {pos.ignition ? 'ENCENDIDA' : 'APAGADA'}
+              </strong>
+            </div>
+            <div className="flex-row">
+              <Battery size={14} /> Batería GPS: <strong>{pos.battery}%</strong>
+            </div>
+            <div className="flex-row">
+              <MapPin size={14} /> <span>{pos.address || `${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}`}</span>
+            </div>
           </div>
         )}
       </div>
@@ -166,7 +255,7 @@ export const DeviceDetailDrawer: React.FC<Props> = ({
       <form onSubmit={handleSave} className="stack">
         <h4 style={{ fontSize: '0.9rem' }}>Editar información y geocerca</h4>
         <div>
-          <label className="field-label">Nombre de la moto</label>
+          <label className="field-label">Nombre del vehículo / moto</label>
           <input value={name} onChange={(e) => setName(e.target.value)} required />
         </div>
         <div className="flex-row">
@@ -195,7 +284,7 @@ export const DeviceDetailDrawer: React.FC<Props> = ({
           {pos && (
             <button
               type="button"
-              className="btn btn-outline btn-sm"
+              className="btn btn-outline btn-xs"
               onClick={() => {
                 setGeoLat(String(pos.lat));
                 setGeoLng(String(pos.lng));
@@ -235,10 +324,18 @@ export const DeviceDetailDrawer: React.FC<Props> = ({
             <p className="text-muted">Sin comandos registrados todavía.</p>
           ) : (
             commands.slice(0, 6).map((c) => (
-              <div key={c.id} className="card" style={{ padding: 10, background: '#0f172a', fontSize: '0.78rem' }}>
+              <div key={c.id} className="card" style={{ padding: 10, fontSize: '0.78rem' }}>
                 <div className="flex-between">
                   <strong>{c.commandType}</strong>
-                  <span className={`badge ${c.status === 'failed' ? 'badge-red' : c.status === 'pending_stop' ? 'badge-amber' : 'badge-green'}`}>
+                  <span
+                    className={`badge ${
+                      c.status === 'failed'
+                        ? 'badge-red'
+                        : c.status === 'pending_stop'
+                        ? 'badge-amber'
+                        : 'badge-green'
+                    }`}
+                  >
                     {c.status}
                   </span>
                 </div>

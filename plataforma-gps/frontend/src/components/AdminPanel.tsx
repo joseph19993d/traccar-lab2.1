@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { ShieldCheck, Trash2, UserPlus } from 'lucide-react';
+import { Building2, Pencil, Plus, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
 import { api } from '../api';
-import { AdminDashboard, Device, User } from '../types';
+import { AdminDashboard, Company, Device, User } from '../types';
 
 interface Props {
   devices: Device[];
@@ -11,17 +11,33 @@ interface Props {
 
 export const AdminPanel: React.FC<Props> = ({ devices, onRefreshAll, onFeedback }) => {
   const [dashboard, setDashboard] = useState<AdminDashboard | null>(null);
+  const [companies, setCompanies] = useState<Company[]>([]);
   const [users, setUsers] = useState<User[]>([]);
+
+  // Formulario nueva empresa
+  const [compName, setCompName] = useState('');
+  const [compTaxId, setCompTaxId] = useState('');
+  const [compMaxVehicles, setCompMaxVehicles] = useState('10');
+  const [compEmail, setCompEmail] = useState('');
+  const [compPhone, setCompPhone] = useState('');
+
+  // Formulario nuevo usuario
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newPhone, setNewPhone] = useState('');
   const [newRole, setNewRole] = useState<'client' | 'admin'>('client');
+  const [newCompanyId, setNewCompanyId] = useState<string>('');
 
   const loadData = async () => {
     try {
-      const [d, u] = await Promise.all([api.adminDashboard(), api.adminUsers()]);
+      const [d, c, u] = await Promise.all([
+        api.adminDashboard(),
+        api.adminCompanies(),
+        api.adminUsers(),
+      ]);
       setDashboard(d);
+      setCompanies(c);
       setUsers(u);
     } catch (err) {
       onFeedback((err as Error).message, 'critical');
@@ -32,6 +48,65 @@ export const AdminPanel: React.FC<Props> = ({ devices, onRefreshAll, onFeedback 
     void loadData();
   }, [devices.length]);
 
+  const handleCreateCompany = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const maxVehicles = Math.max(1, Number(compMaxVehicles) || 1);
+    try {
+      await api.adminCreateCompany({
+        name: compName.trim(),
+        taxId: compTaxId.trim() || undefined,
+        maxVehicles,
+        contactEmail: compEmail.trim() || undefined,
+        phone: compPhone.trim() || undefined,
+      });
+      setCompName('');
+      setCompTaxId('');
+      setCompMaxVehicles('10');
+      setCompEmail('');
+      setCompPhone('');
+      await loadData();
+      onRefreshAll();
+      onFeedback('Empresa creada correctamente', 'info');
+    } catch (err) {
+      onFeedback((err as Error).message, 'critical');
+    }
+  };
+
+  const handleEditCompanyQuota = async (c: Company) => {
+    const raw = prompt(
+      `Nuevo cupo máximo de vehículos para "${c.name}" (actual: ${c.maxVehicles}, usados: ${c.vehicleCount ?? 0}):`,
+      String(c.maxVehicles)
+    );
+    if (raw === null) return;
+    const nextQuota = Number(raw.trim());
+    if (!Number.isInteger(nextQuota) || nextQuota < 1) {
+      onFeedback('Ingresa un número entero mayor o igual a 1', 'warning');
+      return;
+    }
+    try {
+      await api.adminUpdateCompany(c.id, { maxVehicles: nextQuota });
+      await loadData();
+      onRefreshAll();
+      onFeedback(`Cupo de "${c.name}" actualizado a ${nextQuota} vehículos`, 'info');
+    } catch (err) {
+      onFeedback((err as Error).message, 'critical');
+    }
+  };
+
+  const handleDeleteCompany = async (c: Company) => {
+    if (!confirm(`¿Eliminar la empresa "${c.name}"? Los usuarios y motos quedarán desvinculados.`)) {
+      return;
+    }
+    try {
+      await api.adminDeleteCompany(c.id);
+      await loadData();
+      onRefreshAll();
+      onFeedback('Empresa eliminada', 'warning');
+    } catch (err) {
+      onFeedback((err as Error).message, 'critical');
+    }
+  };
+
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -41,11 +116,13 @@ export const AdminPanel: React.FC<Props> = ({ devices, onRefreshAll, onFeedback 
         password: newPassword,
         role: newRole,
         phone: newPhone.trim() || undefined,
+        companyId: newCompanyId ? Number(newCompanyId) : null,
       });
       setNewName('');
       setNewEmail('');
       setNewPassword('');
       setNewPhone('');
+      setNewCompanyId('');
       await loadData();
       onFeedback('Usuario creado correctamente', 'info');
     } catch (err) {
@@ -74,12 +151,12 @@ export const AdminPanel: React.FC<Props> = ({ devices, onRefreshAll, onFeedback 
     }
   };
 
-  const handleAssign = async (deviceId: number, ownerId: number) => {
+  const handleAssign = async (deviceId: number, ownerId: number, companyId?: number | null) => {
     try {
-      await api.adminAssignDevice(deviceId, ownerId);
+      await api.adminAssignDevice(deviceId, ownerId, companyId);
       onRefreshAll();
       await loadData();
-      onFeedback('Moto reasignada correctamente', 'info');
+      onFeedback('Asignación actualizada correctamente', 'info');
     } catch (err) {
       onFeedback((err as Error).message, 'critical');
     }
@@ -94,29 +171,193 @@ export const AdminPanel: React.FC<Props> = ({ devices, onRefreshAll, onFeedback 
 
       {dashboard && (
         <div className="kpi-grid">
-          <div className="kpi-card"><small>Clientes registrados</small><strong>{dashboard.totalClients}</strong></div>
-          <div className="kpi-card"><small>Total de motos / GPS</small><strong>{dashboard.totalDevices}</strong></div>
-          <div className="kpi-card"><small>En línea</small><strong style={{ color: '#10b981' }}>{dashboard.onlineDevices}</strong></div>
-          <div className="kpi-card"><small>Motor bloqueado</small><strong style={{ color: '#ef4444' }}>{dashboard.lockedDevices}</strong></div>
-          <div className="kpi-card"><small>Horarios activos</small><strong>{dashboard.activeSchedules}</strong></div>
-          <div className="kpi-card"><small>Alarmas sin leer</small><strong style={{ color: '#f59e0b' }}>{dashboard.unreadNotifications}</strong></div>
+          <div className="kpi-card">
+            <small>Empresas activas</small>
+            <strong style={{ color: '#c084fc' }}>{dashboard.totalCompanies}</strong>
+          </div>
+          <div className="kpi-card">
+            <small>Clientes registrados</small>
+            <strong>{dashboard.totalClients}</strong>
+          </div>
+          <div className="kpi-card">
+            <small>Total de motos / GPS</small>
+            <strong>{dashboard.totalDevices}</strong>
+          </div>
+          <div className="kpi-card">
+            <small>En línea</small>
+            <strong style={{ color: 'var(--success)' }}>{dashboard.onlineDevices}</strong>
+          </div>
+          <div className="kpi-card">
+            <small>Motor bloqueado</small>
+            <strong style={{ color: 'var(--danger)' }}>{dashboard.lockedDevices}</strong>
+          </div>
+          <div className="kpi-card">
+            <small>Alarmas sin leer</small>
+            <strong style={{ color: 'var(--warning)' }}>{dashboard.unreadNotifications}</strong>
+          </div>
         </div>
       )}
 
+      {/* Empresas y cupos de flota */}
+      <div className="card mb-12">
+        <div className="flex-between mb-12">
+          <div className="flex-row">
+            <Building2 size={18} color="#c084fc" />
+            <h3>Empresas y Cupos de Vehículos ({companies.length})</h3>
+          </div>
+          <span className="text-muted">Cada empresa controla el máximo de vehículos permitidos</span>
+        </div>
+
+        <div className="company-grid mb-12">
+          {companies.length === 0 ? (
+            <p className="text-muted">Aún no hay empresas registradas.</p>
+          ) : (
+            companies.map((c) => {
+              const used = c.vehicleCount ?? 0;
+              const pct = Math.min(100, Math.round((used / Math.max(1, c.maxVehicles)) * 100));
+              const isFull = used >= c.maxVehicles;
+              return (
+                <div key={c.id} className="company-card">
+                  <div className="flex-between">
+                    <div>
+                      <strong>{c.name}</strong>
+                      <div className="text-muted" style={{ fontSize: '0.78rem' }}>
+                        {c.taxId ? `NIT/ID: ${c.taxId}` : 'Sin NIT registrado'}
+                      </div>
+                    </div>
+                    <span className={`badge ${isFull ? 'badge-red' : 'badge-company'}`}>
+                      {used} / {c.maxVehicles} cupos
+                    </span>
+                  </div>
+
+                  <div>
+                    <div className="flex-between mb-8" style={{ fontSize: '0.78rem' }}>
+                      <span className="text-muted">Uso de flota</span>
+                      <strong>{pct}%</strong>
+                    </div>
+                    <div className="quota-bar-bg">
+                      <div
+                        className={`quota-bar-fill ${isFull ? 'full' : ''}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex-between" style={{ fontSize: '0.8rem' }}>
+                    <span className="text-muted">
+                      {c.userCount ?? 0} dueño{(c.userCount ?? 0) === 1 ? '' : 's'} / usuario{(c.userCount ?? 0) === 1 ? '' : 's'}
+                    </span>
+                    <div className="flex-row" style={{ gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-xs"
+                        onClick={() => void handleEditCompanyQuota(c)}
+                        title="Editar cupo de vehículos"
+                      >
+                        <Pencil size={12} /> Cupo
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-xs"
+                        onClick={() => void handleDeleteCompany(c)}
+                        title="Eliminar empresa"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <form onSubmit={handleCreateCompany} className="form-grid" style={{ paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+          <div>
+            <label className="field-label">Nombre de la empresa</label>
+            <input
+              required
+              value={compName}
+              onChange={(e) => setCompName(e.target.value)}
+              placeholder="Ej: Express Bogotá S.A.S."
+            />
+          </div>
+          <div>
+            <label className="field-label">NIT / Identificación</label>
+            <input
+              value={compTaxId}
+              onChange={(e) => setCompTaxId(e.target.value)}
+              placeholder="Ej: 901234567-8"
+            />
+          </div>
+          <div>
+            <label className="field-label">Cupo máx. vehículos</label>
+            <input
+              required
+              type="number"
+              min={1}
+              max={10000}
+              value={compMaxVehicles}
+              onChange={(e) => setCompMaxVehicles(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="field-label">Correo contacto</label>
+            <input
+              type="email"
+              value={compEmail}
+              onChange={(e) => setCompEmail(e.target.value)}
+              placeholder="flota@empresa.com"
+            />
+          </div>
+          <div>
+            <label className="field-label">Teléfono</label>
+            <input
+              value={compPhone}
+              onChange={(e) => setCompPhone(e.target.value)}
+              placeholder="+57 300 000 0000"
+            />
+          </div>
+          <div style={{ display: 'flex', alignItems: 'flex-end' }}>
+            <button type="submit" className="btn btn-primary btn-block">
+              <Plus size={15} /> Crear empresa
+            </button>
+          </div>
+        </form>
+      </div>
+
+      {/* Crear nuevo usuario / dueño */}
       <div className="card mb-12">
         <h3 className="mb-12">Crear Nuevo Cliente / Administrador</h3>
         <form onSubmit={handleCreateUser} className="form-grid">
           <div>
             <label className="field-label">Nombre</label>
-            <input required value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Ej: Juan Pérez" />
+            <input
+              required
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="Ej: Juan Pérez"
+            />
           </div>
           <div>
             <label className="field-label">Correo</label>
-            <input required type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="juan@cliente.gps" />
+            <input
+              required
+              type="email"
+              value={newEmail}
+              onChange={(e) => setNewEmail(e.target.value)}
+              placeholder="juan@cliente.gps"
+            />
           </div>
           <div>
             <label className="field-label">Contraseña</label>
-            <input required type="password" minLength={6} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+            <input
+              required
+              type="password"
+              minLength={6}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+            />
           </div>
           <div>
             <label className="field-label">Teléfono</label>
@@ -125,8 +366,19 @@ export const AdminPanel: React.FC<Props> = ({ devices, onRefreshAll, onFeedback 
           <div>
             <label className="field-label">Rol</label>
             <select value={newRole} onChange={(e) => setNewRole(e.target.value as 'client' | 'admin')}>
-              <option value="client">Cliente</option>
+              <option value="client">Cliente (dueño de vehículos)</option>
               <option value="admin">Administrador</option>
+            </select>
+          </div>
+          <div>
+            <label className="field-label">Empresa asignada</label>
+            <select value={newCompanyId} onChange={(e) => setNewCompanyId(e.target.value)}>
+              <option value="">Sin empresa asignada</option>
+              {companies.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.vehicleCount ?? 0}/{c.maxVehicles})
+                </option>
+              ))}
             </select>
           </div>
           <div style={{ display: 'flex', alignItems: 'flex-end' }}>
@@ -137,6 +389,7 @@ export const AdminPanel: React.FC<Props> = ({ devices, onRefreshAll, onFeedback 
         </form>
       </div>
 
+      {/* Tabla de clientes y usuarios */}
       <div className="card mb-12">
         <h3 className="mb-12">Clientes y Usuarios ({users.length})</h3>
         <div className="table-wrap">
@@ -145,8 +398,9 @@ export const AdminPanel: React.FC<Props> = ({ devices, onRefreshAll, onFeedback 
               <tr>
                 <th>Nombre</th>
                 <th>Correo</th>
+                <th>Empresa</th>
                 <th>Rol</th>
-                <th>Motos</th>
+                <th>Vehículos</th>
                 <th>Estado</th>
                 <th>Acciones</th>
               </tr>
@@ -156,15 +410,35 @@ export const AdminPanel: React.FC<Props> = ({ devices, onRefreshAll, onFeedback 
                 <tr key={u.id}>
                   <td><strong>{u.name}</strong></td>
                   <td>{u.email}</td>
-                  <td><span className={`badge ${u.role === 'admin' ? 'badge-blue' : 'badge-green'}`}>{u.role}</span></td>
+                  <td>
+                    {u.companyName ? (
+                      <span className="badge badge-company">{u.companyName}</span>
+                    ) : (
+                      <span className="text-muted">Sin empresa</span>
+                    )}
+                  </td>
+                  <td>
+                    <span className={`badge ${u.role === 'admin' ? 'badge-blue' : 'badge-green'}`}>
+                      {u.role}
+                    </span>
+                  </td>
                   <td>{u.deviceCount ?? 0}</td>
                   <td>
-                    <button type="button" className={`badge ${u.active ? 'badge-green' : 'badge-red'}`} style={{ cursor: 'pointer' }} onClick={() => void handleToggleActive(u)}>
+                    <button
+                      type="button"
+                      className={`badge ${u.active ? 'badge-green' : 'badge-red'}`}
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => void handleToggleActive(u)}
+                    >
                       {u.active ? 'ACTIVO' : 'INACTIVO'}
                     </button>
                   </td>
                   <td>
-                    <button type="button" className="btn btn-outline btn-sm" onClick={() => void handleDeleteUser(u)}>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => void handleDeleteUser(u)}
+                    >
                       <Trash2 size={14} />
                     </button>
                   </td>
@@ -175,8 +449,9 @@ export const AdminPanel: React.FC<Props> = ({ devices, onRefreshAll, onFeedback 
         </div>
       </div>
 
+      {/* Asignación de empresa y dueño por vehículo */}
       <div className="card">
-        <h3 className="mb-12">Asignar / Reasignar Dispositivos a Clientes</h3>
+        <h3 className="mb-12">Asignar / Reasignar Dispositivos (Empresa y Dueño)</h3>
         <div className="table-wrap">
           <table className="data-table">
             <thead>
@@ -184,6 +459,7 @@ export const AdminPanel: React.FC<Props> = ({ devices, onRefreshAll, onFeedback 
                 <th>Moto</th>
                 <th>Placa / IMEI</th>
                 <th>Estado</th>
+                <th>Empresa</th>
                 <th>Cliente dueño</th>
               </tr>
             </thead>
@@ -191,14 +467,41 @@ export const AdminPanel: React.FC<Props> = ({ devices, onRefreshAll, onFeedback 
               {devices.map((d) => (
                 <tr key={d.id}>
                   <td><strong>{d.name}</strong></td>
-                  <td>{d.plate || '-'} <div className="text-muted">{d.uniqueId}</div></td>
+                  <td>
+                    {d.plate || '-'}
+                    <div className="text-muted">{d.uniqueId}</div>
+                  </td>
                   <td>
                     <span className={`badge ${d.engineLocked ? 'badge-red' : 'badge-green'}`}>
                       {d.engineLocked ? 'BLOQUEADA' : 'ACTIVA'}
                     </span>
                   </td>
+                  <td style={{ minWidth: 200 }}>
+                    <select
+                      value={d.companyId ?? ''}
+                      onChange={(e) =>
+                        void handleAssign(
+                          d.id,
+                          d.ownerId,
+                          e.target.value ? Number(e.target.value) : null
+                        )
+                      }
+                    >
+                      <option value="">Sin empresa</option>
+                      {companies.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} ({c.vehicleCount ?? 0}/{c.maxVehicles})
+                        </option>
+                      ))}
+                    </select>
+                  </td>
                   <td style={{ minWidth: 210 }}>
-                    <select value={d.ownerId} onChange={(e) => void handleAssign(d.id, Number(e.target.value))}>
+                    <select
+                      value={d.ownerId}
+                      onChange={(e) =>
+                        void handleAssign(d.id, Number(e.target.value), d.companyId)
+                      }
+                    >
                       {users.map((u) => (
                         <option key={u.id} value={u.id}>
                           {u.name} ({u.role})

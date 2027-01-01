@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, Navigation, ShieldCheck, UserPlus } from 'lucide-react';
+import { Building2, Lock, Navigation, ShieldCheck, UserPlus } from 'lucide-react';
 import { api, setStoredSession } from '../api';
 import { User } from '../types';
 
@@ -53,11 +53,11 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
       <div className="login-card">
         <div className="login-logo">
           <div className="login-logo-icon">
-            <Navigation size={24} />
+            <Navigation size={26} />
           </div>
           <div>
-            <h1 style={{ fontSize: '1.35rem', fontWeight: 800 }}>MotoTrack GPS</h1>
-            <p className="text-muted">Plataforma de rastreo, rutas y control remoto</p>
+            <h1 style={{ fontSize: '1.4rem', fontWeight: 800, letterSpacing: '-0.02em' }}>MotoTrack GPS</h1>
+            <p className="text-muted">Control Multi-Empresa de flotas, bloqueo y encendido remoto</p>
           </div>
         </div>
 
@@ -140,26 +140,55 @@ export const LoginPage: React.FC<Props> = ({ onSuccess }) => {
 
         <div className="demo-box">
           <p className="text-muted mb-8" style={{ textAlign: 'center' }}>
-            Acceso rápido de demostración (1 clic):
+            Acceso rápido de demostración (Multi-Empresa):
           </p>
-          <div className="flex-row" style={{ justifyContent: 'center' }}>
+          <div className="demo-grid">
             <button
               type="button"
               disabled={loading}
-              className="btn btn-outline btn-sm"
-              style={{ flex: 1 }}
+              className="demo-btn"
               onClick={() => void quickLogin('admin@mototrack.gps', 'Admin1234!')}
             >
-              <ShieldCheck size={15} /> Entrar como Admin
+              <span className="flex-row">
+                <ShieldCheck size={17} color="#60a5fa" />
+                <span>
+                  <strong style={{ display: 'block', fontSize: '0.86rem' }}>Administrador Global</strong>
+                  <small style={{ color: '#94a3b8' }}>Administra empresas, cupos, dueños y toda la flota</small>
+                </span>
+              </span>
+              <span className="badge badge-blue">ADMIN</span>
             </button>
+
             <button
               type="button"
               disabled={loading}
-              className="btn btn-outline btn-sm"
-              style={{ flex: 1 }}
+              className="demo-btn"
               onClick={() => void quickLogin('carlos@cliente.gps', 'Cliente1234!')}
             >
-              <Navigation size={15} /> Entrar como Cliente
+              <span className="flex-row">
+                <Building2 size={17} color="#34d399" />
+                <span>
+                  <strong style={{ display: 'block', fontSize: '0.86rem' }}>Carlos Méndez (2 motos propias)</strong>
+                  <small style={{ color: '#94a3b8' }}>Domicilios Rápidos S.A.S.</small>
+                </span>
+              </span>
+              <span className="badge badge-green">DUEÑO</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={loading}
+              className="demo-btn"
+              onClick={() => void quickLogin('laura@cliente.gps', 'Cliente1234!')}
+            >
+              <span className="flex-row">
+                <Building2 size={17} color="#c084fc" />
+                <span>
+                  <strong style={{ display: 'block', fontSize: '0.86rem' }}>Laura Gómez (1 moto propia)</strong>
+                  <small style={{ color: '#94a3b8' }}>MotoExpress Medellín</small>
+                </span>
+              </span>
+              <span className="badge badge-company">DUEÑA</span>
             </button>
           </div>
         </div>

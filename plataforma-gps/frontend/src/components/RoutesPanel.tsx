@@ -183,7 +183,7 @@ export const RoutesPanel: React.FC<Props> = ({
             </div>
           </div>
 
-          <div className="card" style={{ padding: 0, height: 470, overflow: 'hidden' }}>
+          <div className="card" style={{ padding: 0, height: 470, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
             <MapView
               devices={selectedDevice ? [selectedDevice] : []}
               selectedDeviceId={deviceId}

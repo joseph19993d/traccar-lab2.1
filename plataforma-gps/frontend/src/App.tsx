@@ -303,11 +303,11 @@ export const App: React.FC = () => {
       if (companyFilter && String(d.companyId ?? '') !== companyFilter) return false;
       const spd = d.lastPosition?.speedKmh ?? 0;
       if (statusFilter === 'active' && d.engineLocked) return false;
-      if (statusFilter === 'moving' && (d.engineLocked || d.status !== 'online' || spd <= 0)) return false;
-      if (statusFilter === 'stopped' && (d.engineLocked || d.status !== 'online' || spd > 0)) return false;
-      if (statusFilter === 'locked' && !d.engineLocked && !d.pendingLock) return false;
-      if (statusFilter === 'pending' && !d.pendingLock) return false;
-      if (statusFilter === 'offline' && d.status === 'online') return false;
+      if (statusFilter === 'moving' && (d.engineLocked || d.pendingLock || d.status !== 'online' || spd <= 0)) return false;
+      if (statusFilter === 'stopped' && (d.engineLocked || d.pendingLock || d.status !== 'online' || spd > 0)) return false;
+      if (statusFilter === 'locked' && !d.engineLocked) return false;
+      if (statusFilter === 'pending' && (d.engineLocked || !d.pendingLock)) return false;
+      if (statusFilter === 'offline' && (d.engineLocked || d.pendingLock || d.status === 'online')) return false;
       if (!q) return true;
       return [d.name, d.plate, d.uniqueId, d.ownerName, d.companyName]
         .filter(Boolean)
@@ -322,13 +322,15 @@ export const App: React.FC = () => {
     let pending = 0;
     let offline = 0;
     for (const d of devices) {
-      if (d.engineLocked) locked += 1;
-      if (d.pendingLock) pending += 1;
-      if (d.status !== 'online') {
+      if (d.engineLocked) {
+        locked += 1;
+      } else if (d.pendingLock) {
+        pending += 1;
+      } else if (d.status !== 'online') {
         offline += 1;
-      } else if (!d.engineLocked && (d.lastPosition?.speedKmh ?? 0) > 0) {
+      } else if ((d.lastPosition?.speedKmh ?? 0) > 0) {
         moving += 1;
-      } else if (!d.engineLocked) {
+      } else {
         stopped += 1;
       }
     }

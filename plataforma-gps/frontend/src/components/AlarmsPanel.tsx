@@ -434,7 +434,7 @@ export const AlarmsPanel: React.FC<Props> = ({
 
           <div className="card">
             <div className="flex-between mb-12">
-              <div className="search-box" style={{ minWidth: 280, maxWidth: 360 }}>
+              <div className="search-box" style={{ minWidth: 320, maxWidth: 400 }}>
                 <Search size={14} />
                 <input
                   placeholder="Buscar alerta por nombre, tipo o placa..."

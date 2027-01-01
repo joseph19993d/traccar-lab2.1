@@ -98,7 +98,16 @@ export const MapView: React.FC<Props> = ({
     overlayGroupRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
 
+    const resizeTimer = window.setTimeout(() => map.invalidateSize(), 120);
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => map.invalidateSize())
+        : null;
+    if (ro && containerRef.current) ro.observe(containerRef.current);
+
     return () => {
+      window.clearTimeout(resizeTimer);
+      ro?.disconnect();
       map.remove();
       mapRef.current = null;
       tileRef.current = null;

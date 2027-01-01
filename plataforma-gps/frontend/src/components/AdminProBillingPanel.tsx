@@ -35,11 +35,15 @@ import {
   WebhookSubscription,
 } from '../types';
 import { renderVehicleIconSvg } from '../vehicleIcons';
+import { PaginationBar } from './PaginationBar';
+import { SearchableSelect } from './SearchableSelect';
 
 type ProTab = 'overview' | 'billing' | 'methods' | 'finance' | 'webhooks' | 'fleet';
 
 interface Props {
   children: React.ReactNode;
+  defaultPageSize?: number;
+  dropdownPageSize?: number;
   onRefreshAll: () => void;
   onFeedback: (msg: string, severity?: 'info' | 'warning' | 'critical') => void;
 }
@@ -97,7 +101,13 @@ const fmtMoney = (n: number, currency = 'COP') =>
 
 const currentMonth = () => new Date().toISOString().slice(0, 7);
 
-export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, onFeedback }) => {
+export const AdminProBillingPanel: React.FC<Props> = ({
+  children,
+  defaultPageSize = 10,
+  dropdownPageSize = 10,
+  onRefreshAll,
+  onFeedback,
+}) => {
   const [tab, setTab] = useState<ProTab>('overview');
   const [month, setMonth] = useState(currentMonth);
   const [loading, setLoading] = useState(false);
@@ -124,6 +134,23 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
   const [expCatFilter, setExpCatFilter] = useState('');
   const [dlEventFilter, setDlEventFilter] = useState('');
   const [dlStatusFilter, setDlStatusFilter] = useState<'all' | 'ok' | 'fail'>('all');
+
+  // Paginación independiente por tabla Pro
+  const [billingPage, setBillingPage] = useState(1);
+  const [billingPageSize, setBillingPageSize] = useState(defaultPageSize);
+  const [payPage, setPayPage] = useState(1);
+  const [payPageSize, setPayPageSize] = useState(defaultPageSize);
+  const [expPage, setExpPage] = useState(1);
+  const [expPageSize, setExpPageSize] = useState(defaultPageSize);
+  const [dlPage, setDlPage] = useState(1);
+  const [dlPageSize, setDlPageSize] = useState(defaultPageSize);
+
+  useEffect(() => {
+    setBillingPageSize(defaultPageSize);
+    setPayPageSize(defaultPageSize);
+    setExpPageSize(defaultPageSize);
+    setDlPageSize(defaultPageSize);
+  }, [defaultPageSize]);
 
   const [editingDev, setEditingDev] = useState<BillingDeviceItem | null>(null);
   const [editFee, setEditFee] = useState('45000');
@@ -279,6 +306,68 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
       return true;
     });
   }, [deliveries, dlEventFilter, dlStatusFilter]);
+
+  useEffect(() => {
+    setBillingPage(1);
+  }, [devFilter, billingSearch, billingCompanyFilter, billingActionFilter, billingOnlyRestricted, billingPageSize]);
+
+  useEffect(() => {
+    setPayPage(1);
+  }, [paySearch, payMethodFilter, month, payPageSize]);
+
+  useEffect(() => {
+    setExpPage(1);
+  }, [expSearch, expCatFilter, month, expPageSize]);
+
+  useEffect(() => {
+    setDlPage(1);
+  }, [dlEventFilter, dlStatusFilter, dlPageSize]);
+
+  const paginatedBillingDevices = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredBillingDevices.length / billingPageSize));
+    const safePage = Math.max(1, Math.min(billingPage, totalPages));
+    return filteredBillingDevices.slice((safePage - 1) * billingPageSize, safePage * billingPageSize);
+  }, [filteredBillingDevices, billingPage, billingPageSize]);
+
+  const paginatedPayments = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredPayments.length / payPageSize));
+    const safePage = Math.max(1, Math.min(payPage, totalPages));
+    return filteredPayments.slice((safePage - 1) * payPageSize, safePage * payPageSize);
+  }, [filteredPayments, payPage, payPageSize]);
+
+  const paginatedExpenses = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredExpenses.length / expPageSize));
+    const safePage = Math.max(1, Math.min(expPage, totalPages));
+    return filteredExpenses.slice((safePage - 1) * expPageSize, safePage * expPageSize);
+  }, [filteredExpenses, expPage, expPageSize]);
+
+  const paginatedDeliveries = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredDeliveries.length / dlPageSize));
+    const safePage = Math.max(1, Math.min(dlPage, totalPages));
+    return filteredDeliveries.slice((safePage - 1) * dlPageSize, safePage * dlPageSize);
+  }, [filteredDeliveries, dlPage, dlPageSize]);
+
+  const billingCompanyFilterOptions = useMemo(
+    () => [
+      { value: 'none', label: 'Sin empresa', sublabel: 'Clientes independientes' },
+      ...billingCompanies.map(([id, name]) => ({
+        value: id,
+        label: name,
+      })),
+    ],
+    [billingCompanies]
+  );
+
+  const payDeviceOptions = useMemo(
+    () =>
+      billingDevices.map((d) => ({
+        value: String(d.id),
+        label: `${d.name}${d.plate ? ` (${d.plate})` : ''}`,
+        sublabel: `${d.ownerName || 'Sin dueño'} · ${fmtMoney(d.monthlyFee ?? 0, summary?.currency || 'COP')}`,
+        searchText: `${d.plate ?? ''} ${d.uniqueId} ${d.ownerName ?? ''} ${d.ownerEmail ?? ''} ${d.companyName ?? ''}`,
+      })),
+    [billingDevices, summary?.currency]
+  );
 
   const openEditDevice = (d: BillingDeviceItem) => {
     setEditingDev(d);
@@ -794,20 +883,19 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
                 onChange={(e) => setBillingSearch(e.target.value)}
               />
             </div>
-            <select
-              className="admin-filter-select"
-              value={billingCompanyFilter}
-              onChange={(e) => setBillingCompanyFilter(e.target.value)}
-              aria-label="Filtrar cobranza por empresa"
-            >
-              <option value="">Todas las empresas</option>
-              <option value="none">Sin empresa</option>
-              {billingCompanies.map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
+            <div className="admin-filter-ss">
+              <SearchableSelect
+                compact
+                options={billingCompanyFilterOptions}
+                value={billingCompanyFilter}
+                onChange={setBillingCompanyFilter}
+                emptyOptionLabel="Todas las empresas"
+                placeholder="Todas las empresas"
+                searchPlaceholder="Buscar empresa..."
+                pageSize={dropdownPageSize}
+                ariaLabel="Filtrar cobranza por empresa"
+              />
+            </div>
             <select
               className="admin-filter-select"
               value={billingActionFilter}
@@ -929,7 +1017,7 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
                     </td>
                   </tr>
                 ) : (
-                  filteredBillingDevices.map((d) => {
+                  paginatedBillingDevices.map((d) => {
                   const st = BILLING_STATUS_META[d.billingStatus || 'paid'];
                   return (
                     <tr key={d.id}>
@@ -1019,6 +1107,14 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
               </tbody>
             </table>
           </div>
+          <PaginationBar
+            totalItems={filteredBillingDevices.length}
+            page={billingPage}
+            pageSize={billingPageSize}
+            onPageChange={setBillingPage}
+            onPageSizeChange={setBillingPageSize}
+            itemLabel="dispositivos"
+          />
         </div>
       )}
 
@@ -1193,14 +1289,16 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
                 <div className="form-grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
                   <div>
                     <label className="field-label">Dispositivo</label>
-                    <select value={payDeviceId} onChange={(e) => setPayDeviceId(e.target.value)}>
-                      <option value="">Ingreso general (sin vehículo)</option>
-                      {billingDevices.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name} {d.plate ? `(${d.plate})` : ''} — {fmtMoney(d.monthlyFee ?? 0, currency)}
-                        </option>
-                      ))}
-                    </select>
+                    <SearchableSelect
+                      options={payDeviceOptions}
+                      value={payDeviceId}
+                      onChange={setPayDeviceId}
+                      emptyOptionLabel="Ingreso general (sin vehículo)"
+                      placeholder="Ingreso general (sin vehículo)"
+                      searchPlaceholder="Buscar vehículo, placa o cliente..."
+                      pageSize={dropdownPageSize}
+                      ariaLabel="Dispositivo para registrar pago"
+                    />
                   </div>
                   <div>
                     <label className="field-label">Medio de pago</label>
@@ -1290,7 +1388,7 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
                     {filteredPayments.length === 0 ? (
                       <tr><td colSpan={5} className="text-muted">Sin pagos que coincidan en {month}.</td></tr>
                     ) : (
-                      filteredPayments.map((p) => (
+                      paginatedPayments.map((p) => (
                         <tr key={p.id}>
                           <td style={{ fontSize: '0.76rem', whiteSpace: 'nowrap' }}>
                             {new Date(p.paidAt).toLocaleDateString('es-CO')}
@@ -1318,6 +1416,15 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
                   </tbody>
                 </table>
               </div>
+              <PaginationBar
+                compact
+                totalItems={filteredPayments.length}
+                page={payPage}
+                pageSize={payPageSize}
+                onPageChange={setPayPage}
+                onPageSizeChange={setPayPageSize}
+                itemLabel="pagos"
+              />
             </div>
 
             {/* Columna Gastos Operativos */}
@@ -1423,7 +1530,7 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
                     {filteredExpenses.length === 0 ? (
                       <tr><td colSpan={5} className="text-muted">Sin gastos que coincidan en {month}.</td></tr>
                     ) : (
-                      filteredExpenses.map((e) => (
+                      paginatedExpenses.map((e) => (
                         <tr key={e.id}>
                           <td style={{ fontSize: '0.76rem', whiteSpace: 'nowrap' }}>{e.expenseDate}</td>
                           <td style={{ fontSize: '0.8rem' }}>{e.description}</td>
@@ -1461,6 +1568,15 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
                   </tbody>
                 </table>
               </div>
+              <PaginationBar
+                compact
+                totalItems={filteredExpenses.length}
+                page={expPage}
+                pageSize={expPageSize}
+                onPageChange={setExpPage}
+                onPageSizeChange={setExpPageSize}
+                itemLabel="gastos"
+              />
             </div>
           </div>
         </div>
@@ -1731,7 +1847,7 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
                     </td>
                   </tr>
                 ) : (
-                  filteredDeliveries.map((dl) => (
+                  paginatedDeliveries.map((dl) => (
                     <tr key={dl.id}>
                       <td style={{ fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
                         {new Date(dl.createdAt).toLocaleString('es-CO')}
@@ -1751,6 +1867,14 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
                 )}
               </tbody>
             </table>
+            <PaginationBar
+              totalItems={filteredDeliveries.length}
+              page={dlPage}
+              pageSize={dlPageSize}
+              onPageChange={setDlPage}
+              onPageSizeChange={setDlPageSize}
+              itemLabel="entregas"
+            />
           </div>
         </div>
       )}

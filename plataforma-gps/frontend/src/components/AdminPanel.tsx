@@ -22,11 +22,15 @@ import { api } from '../api';
 import { AdminDashboard, AuditLog, Company, Device, User } from '../types';
 import { renderVehicleIconSvg } from '../vehicleIcons';
 import { AdminProBillingPanel } from './AdminProBillingPanel';
+import { PaginationBar } from './PaginationBar';
+import { SearchableSelect } from './SearchableSelect';
 
 const PRO_MODE_KEY = 'mototrack_admin_pro_mode';
 
 interface Props {
   devices: Device[];
+  defaultPageSize?: number;
+  dropdownPageSize?: number;
   onRefreshAll: () => void;
   onFeedback: (msg: string, severity?: 'info' | 'warning' | 'critical') => void;
   onProModeChange?: (pro: boolean) => void;
@@ -34,6 +38,8 @@ interface Props {
 
 export const AdminPanel: React.FC<Props> = ({
   devices,
+  defaultPageSize = 10,
+  dropdownPageSize = 10,
   onRefreshAll,
   onFeedback,
   onProModeChange,
@@ -86,6 +92,23 @@ export const AdminPanel: React.FC<Props> = ({
   // Filtros — Auditoría
   const [auditSearch, setAuditSearch] = useState('');
   const [auditActionFilter, setAuditActionFilter] = useState('');
+
+  // Paginación independiente por sección
+  const [compPage, setCompPage] = useState(1);
+  const [compPageSize, setCompPageSize] = useState(defaultPageSize);
+  const [userPage, setUserPage] = useState(1);
+  const [userPageSize, setUserPageSize] = useState(defaultPageSize);
+  const [devPage, setDevPage] = useState(1);
+  const [devPageSize, setDevPageSize] = useState(defaultPageSize);
+  const [auditPage, setAuditPage] = useState(1);
+  const [auditPageSize, setAuditPageSize] = useState(defaultPageSize);
+
+  useEffect(() => {
+    setCompPageSize(defaultPageSize);
+    setUserPageSize(defaultPageSize);
+    setDevPageSize(defaultPageSize);
+    setAuditPageSize(defaultPageSize);
+  }, [defaultPageSize]);
 
   // Edición completa — Empresa
   const [editingCompany, setEditingCompany] = useState<Company | null>(null);
@@ -190,6 +213,76 @@ export const AdminPanel: React.FC<Props> = ({
         .some((v) => String(v).toLowerCase().includes(q));
     });
   }, [auditLogs, auditSearch, auditActionFilter]);
+
+  useEffect(() => {
+    setCompPage(1);
+  }, [compSearch, compQuotaFilter, compPageSize]);
+
+  useEffect(() => {
+    setUserPage(1);
+  }, [userSearch, userCompanyFilter, userRoleFilter, userActiveFilter, userPageSize]);
+
+  useEffect(() => {
+    setDevPage(1);
+  }, [devSearch, devCompanyFilter, devOwnerFilter, devLockFilter, devSubFilter, devPageSize]);
+
+  useEffect(() => {
+    setAuditPage(1);
+  }, [auditSearch, auditActionFilter, auditPageSize]);
+
+  const paginatedCompanies = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredCompanies.length / compPageSize));
+    const safePage = Math.max(1, Math.min(compPage, totalPages));
+    return filteredCompanies.slice((safePage - 1) * compPageSize, safePage * compPageSize);
+  }, [filteredCompanies, compPage, compPageSize]);
+
+  const paginatedUsers = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredUsers.length / userPageSize));
+    const safePage = Math.max(1, Math.min(userPage, totalPages));
+    return filteredUsers.slice((safePage - 1) * userPageSize, safePage * userPageSize);
+  }, [filteredUsers, userPage, userPageSize]);
+
+  const paginatedDevices = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredDevices.length / devPageSize));
+    const safePage = Math.max(1, Math.min(devPage, totalPages));
+    return filteredDevices.slice((safePage - 1) * devPageSize, safePage * devPageSize);
+  }, [filteredDevices, devPage, devPageSize]);
+
+  const paginatedAuditLogs = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredAuditLogs.length / auditPageSize));
+    const safePage = Math.max(1, Math.min(auditPage, totalPages));
+    return filteredAuditLogs.slice((safePage - 1) * auditPageSize, safePage * auditPageSize);
+  }, [filteredAuditLogs, auditPage, auditPageSize]);
+
+  const companyOptions = useMemo(
+    () =>
+      companies.map((c) => ({
+        value: String(c.id),
+        label: c.name,
+        sublabel: `${c.vehicleCount ?? 0}/${c.maxVehicles} cupos${c.taxId ? ` · NIT ${c.taxId}` : ''}`,
+        searchText: `${c.taxId ?? ''} ${c.contactEmail ?? ''} ${c.phone ?? ''}`,
+      })),
+    [companies]
+  );
+
+  const companyFilterOptions = useMemo(
+    () => [
+      { value: 'none', label: 'Sin empresa', sublabel: 'Clientes / vehículos particulares' },
+      ...companyOptions,
+    ],
+    [companyOptions]
+  );
+
+  const userOptions = useMemo(
+    () =>
+      users.map((u) => ({
+        value: String(u.id),
+        label: u.name,
+        sublabel: `${u.companyName || 'Sin empresa'}${u.email ? ` · ${u.email}` : ''}`,
+        searchText: `${u.email ?? ''} ${u.phone ?? ''} ${u.companyName ?? ''}`,
+      })),
+    [users]
+  );
 
   const loadData = async () => {
     try {
@@ -583,7 +676,7 @@ export const AdminPanel: React.FC<Props> = ({
                 : 'Ninguna empresa coincide con el filtro.'}
             </p>
           ) : (
-            filteredCompanies.map((c) => {
+            paginatedCompanies.map((c) => {
               const used = c.vehicleCount ?? 0;
               const pct = Math.min(100, Math.round((used / Math.max(1, c.maxVehicles)) * 100));
               const isFull = used >= c.maxVehicles;
@@ -642,6 +735,14 @@ export const AdminPanel: React.FC<Props> = ({
             })
           )}
         </div>
+        <PaginationBar
+          totalItems={filteredCompanies.length}
+          page={compPage}
+          pageSize={compPageSize}
+          onPageChange={setCompPage}
+          onPageSizeChange={setCompPageSize}
+          itemLabel="empresas"
+        />
 
         {editingCompany && (
           <form
@@ -804,14 +905,16 @@ export const AdminPanel: React.FC<Props> = ({
           </div>
           <div>
             <label className="field-label">Empresa asignada</label>
-            <select value={newCompanyId} onChange={(e) => setNewCompanyId(e.target.value)}>
-              <option value="">Sin empresa asignada</option>
-              {companies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} ({c.vehicleCount ?? 0}/{c.maxVehicles})
-                </option>
-              ))}
-            </select>
+            <SearchableSelect
+              options={companyOptions}
+              value={newCompanyId}
+              onChange={setNewCompanyId}
+              emptyOptionLabel="Sin empresa asignada"
+              placeholder="Sin empresa asignada"
+              searchPlaceholder="Buscar empresa o NIT..."
+              pageSize={dropdownPageSize}
+              ariaLabel="Empresa asignada nuevo usuario"
+            />
           </div>
           <div style={{ display: 'flex', alignItems: 'flex-end' }}>
             <button type="submit" className="btn btn-primary btn-block">
@@ -872,14 +975,16 @@ export const AdminPanel: React.FC<Props> = ({
               </div>
               <div>
                 <label className="field-label">Empresa</label>
-                <select value={euCompanyId} onChange={(e) => setEuCompanyId(e.target.value)}>
-                  <option value="">Sin empresa</option>
-                  {companies.map((c) => (
-                    <option key={c.id} value={String(c.id)}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                <SearchableSelect
+                  options={companyOptions}
+                  value={euCompanyId}
+                  onChange={setEuCompanyId}
+                  emptyOptionLabel="Sin empresa"
+                  placeholder="Sin empresa"
+                  searchPlaceholder="Buscar empresa o NIT..."
+                  pageSize={dropdownPageSize}
+                  ariaLabel="Empresa editar usuario"
+                />
               </div>
               <div>
                 <label className="field-label">Zona horaria</label>
@@ -965,20 +1070,19 @@ export const AdminPanel: React.FC<Props> = ({
               onChange={(e) => setUserSearch(e.target.value)}
             />
           </div>
-          <select
-            className="admin-filter-select"
-            value={userCompanyFilter}
-            onChange={(e) => setUserCompanyFilter(e.target.value)}
-            aria-label="Filtrar usuarios por empresa"
-          >
-            <option value="">Todas las empresas</option>
-            <option value="none">Sin empresa</option>
-            {companies.map((c) => (
-              <option key={c.id} value={String(c.id)}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+          <div className="admin-filter-ss">
+            <SearchableSelect
+              compact
+              options={companyFilterOptions}
+              value={userCompanyFilter}
+              onChange={setUserCompanyFilter}
+              emptyOptionLabel="Todas las empresas"
+              placeholder="Todas las empresas"
+              searchPlaceholder="Buscar empresa..."
+              pageSize={dropdownPageSize}
+              ariaLabel="Filtrar usuarios por empresa"
+            />
+          </div>
           <select
             className="admin-filter-select"
             value={userRoleFilter}
@@ -1038,7 +1142,7 @@ export const AdminPanel: React.FC<Props> = ({
                   </td>
                 </tr>
               ) : (
-                filteredUsers.map((u) => (
+                paginatedUsers.map((u) => (
                 <tr key={u.id}>
                   <td><strong>{u.name}</strong></td>
                   <td>{u.email}</td>
@@ -1099,6 +1203,14 @@ export const AdminPanel: React.FC<Props> = ({
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          totalItems={filteredUsers.length}
+          page={userPage}
+          pageSize={userPageSize}
+          onPageChange={setUserPage}
+          onPageSizeChange={setUserPageSize}
+          itemLabel="usuarios"
+        />
       </div>
 
       {/* Asignación de empresa, dueño y suscripción por vehículo */}
@@ -1196,33 +1308,32 @@ export const AdminPanel: React.FC<Props> = ({
               onChange={(e) => setDevSearch(e.target.value)}
             />
           </div>
-          <select
-            className="admin-filter-select"
-            value={devCompanyFilter}
-            onChange={(e) => setDevCompanyFilter(e.target.value)}
-            aria-label="Filtrar dispositivos por empresa"
-          >
-            <option value="">Todas las empresas</option>
-            <option value="none">Sin empresa</option>
-            {companies.map((c) => (
-              <option key={c.id} value={String(c.id)}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <select
-            className="admin-filter-select"
-            value={devOwnerFilter}
-            onChange={(e) => setDevOwnerFilter(e.target.value)}
-            aria-label="Filtrar dispositivos por dueño"
-          >
-            <option value="">Todos los dueños</option>
-            {users.map((u) => (
-              <option key={u.id} value={String(u.id)}>
-                {u.name}
-              </option>
-            ))}
-          </select>
+          <div className="admin-filter-ss">
+            <SearchableSelect
+              compact
+              options={companyFilterOptions}
+              value={devCompanyFilter}
+              onChange={setDevCompanyFilter}
+              emptyOptionLabel="Todas las empresas"
+              placeholder="Todas las empresas"
+              searchPlaceholder="Buscar empresa..."
+              pageSize={dropdownPageSize}
+              ariaLabel="Filtrar dispositivos por empresa"
+            />
+          </div>
+          <div className="admin-filter-ss">
+            <SearchableSelect
+              compact
+              options={userOptions}
+              value={devOwnerFilter}
+              onChange={setDevOwnerFilter}
+              emptyOptionLabel="Todos los dueños"
+              placeholder="Todos los dueños"
+              searchPlaceholder="Buscar dueño o correo..."
+              pageSize={dropdownPageSize}
+              ariaLabel="Filtrar dispositivos por dueño"
+            />
+          </div>
           <select
             className="admin-filter-select"
             value={devLockFilter}
@@ -1292,7 +1403,7 @@ export const AdminPanel: React.FC<Props> = ({
                   </td>
                 </tr>
               ) : (
-                filteredDevices.map((d) => {
+                paginatedDevices.map((d) => {
                 const daysLeft = d.expiresAt
                   ? Math.ceil((Date.parse(d.expiresAt) - Date.now()) / 86_400_000)
                   : null;
@@ -1348,30 +1459,33 @@ export const AdminPanel: React.FC<Props> = ({
                         </button>
                       </div>
                     </td>
-                    <td style={{ minWidth: 190 }}>
-                      <select
-                        value={d.companyId ?? ''}
-                        onChange={(e) =>
+                    <td style={{ minWidth: 205 }}>
+                      <SearchableSelect
+                        compact
+                        options={companyOptions}
+                        value={d.companyId ? String(d.companyId) : ''}
+                        onChange={(val) =>
                           void handleAssign(
                             d.id,
                             d.ownerId,
-                            e.target.value ? Number(e.target.value) : null
+                            val ? Number(val) : null
                           )
                         }
-                      >
-                        <option value="">Sin empresa</option>
-                        {companies.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name} ({c.vehicleCount ?? 0}/{c.maxVehicles})
-                          </option>
-                        ))}
-                      </select>
+                        emptyOptionLabel="Sin empresa"
+                        placeholder="Sin empresa"
+                        searchPlaceholder="Buscar empresa..."
+                        pageSize={dropdownPageSize}
+                        ariaLabel={`Empresa de ${d.name}`}
+                      />
                     </td>
-                    <td style={{ minWidth: 195 }}>
-                      <select
-                        value={d.ownerId}
-                        onChange={(e) => {
-                          const nextOwnerId = Number(e.target.value);
+                    <td style={{ minWidth: 215 }}>
+                      <SearchableSelect
+                        compact
+                        options={userOptions}
+                        value={String(d.ownerId)}
+                        onChange={(val) => {
+                          if (!val) return;
+                          const nextOwnerId = Number(val);
                           const nextOwner = users.find((u) => u.id === nextOwnerId);
                           void handleAssign(
                             d.id,
@@ -1379,13 +1493,11 @@ export const AdminPanel: React.FC<Props> = ({
                             nextOwner?.companyId ?? null
                           );
                         }}
-                      >
-                        {users.map((u) => (
-                          <option key={u.id} value={u.id}>
-                            {u.name} ({u.companyName ? u.companyName : 'Sin empresa'})
-                          </option>
-                        ))}
-                      </select>
+                        placeholder="Elegir cliente..."
+                        searchPlaceholder="Buscar cliente o correo..."
+                        pageSize={dropdownPageSize}
+                        ariaLabel={`Dueño de ${d.name}`}
+                      />
                     </td>
                   </tr>
                 );
@@ -1394,6 +1506,14 @@ export const AdminPanel: React.FC<Props> = ({
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          totalItems={filteredDevices.length}
+          page={devPage}
+          pageSize={devPageSize}
+          onPageChange={setDevPage}
+          onPageSizeChange={setDevPageSize}
+          itemLabel="dispositivos"
+        />
       </div>
 
       {/* Auditoría de acciones sensibles */}
@@ -1470,7 +1590,7 @@ export const AdminPanel: React.FC<Props> = ({
                   </td>
                 </tr>
               ) : (
-                filteredAuditLogs.map((log) => (
+                paginatedAuditLogs.map((log) => (
                   <tr key={log.id}>
                     <td style={{ whiteSpace: 'nowrap', fontSize: '0.78rem' }}>
                       {new Date(log.createdAt).toLocaleString('es-CO')}
@@ -1485,6 +1605,14 @@ export const AdminPanel: React.FC<Props> = ({
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          totalItems={filteredAuditLogs.length}
+          page={auditPage}
+          pageSize={auditPageSize}
+          onPageChange={setAuditPage}
+          onPageSizeChange={setAuditPageSize}
+          itemLabel="eventos"
+        />
       </div>
     </>
   );
@@ -1518,7 +1646,12 @@ export const AdminPanel: React.FC<Props> = ({
       </div>
 
       {proMode ? (
-        <AdminProBillingPanel onRefreshAll={onRefreshAll} onFeedback={onFeedback}>
+        <AdminProBillingPanel
+          defaultPageSize={defaultPageSize}
+          dropdownPageSize={dropdownPageSize}
+          onRefreshAll={onRefreshAll}
+          onFeedback={onFeedback}
+        >
           {standardAdminContent}
         </AdminProBillingPanel>
       ) : (

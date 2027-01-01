@@ -152,6 +152,8 @@ export interface AppSettings {
   showToasts: boolean;
   soundAlerts: boolean;
   confirmBeforeLock: boolean;
+  listPageSize: number;
+  dropdownPageSize: number;
 }
 
 export const SETTINGS_STORAGE_KEY = 'mototrack_settings_v3';
@@ -177,6 +179,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showToasts: true,
   soundAlerts: true,
   confirmBeforeLock: true,
+  listPageSize: 10,
+  dropdownPageSize: 10,
 };
 
 export function loadSettings(): AppSettings {
@@ -196,6 +200,16 @@ export function loadSettings(): AppSettings {
       parsed.accentColor && VALID_ACCENT_COLORS.includes(parsed.accentColor)
         ? parsed.accentColor
         : DEFAULT_SETTINGS.accentColor;
+    const rawListPage = Number(parsed.listPageSize);
+    const listPageSize =
+      Number.isFinite(rawListPage) && rawListPage >= 5 && rawListPage <= 200
+        ? Math.round(rawListPage)
+        : DEFAULT_SETTINGS.listPageSize;
+    const rawDropdownPage = Number(parsed.dropdownPageSize);
+    const dropdownPageSize =
+      Number.isFinite(rawDropdownPage) && rawDropdownPage >= 5 && rawDropdownPage <= 100
+        ? Math.round(rawDropdownPage)
+        : DEFAULT_SETTINGS.dropdownPageSize;
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
@@ -203,6 +217,8 @@ export function loadSettings(): AppSettings {
       layoutPreset,
       accentColor,
       speedUnit: parsed.speedUnit === 'mph' ? 'mph' : 'kmh',
+      listPageSize,
+      dropdownPageSize,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

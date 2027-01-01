@@ -58,7 +58,9 @@ import { InstallAppView } from './components/InstallAppView';
 import { LockSchedulePanel } from './components/LockSchedulePanel';
 import { LoginPage } from './components/LoginPage';
 import { MapView } from './components/MapView';
+import { PaginationBar } from './components/PaginationBar';
 import { ProfilePanel } from './components/ProfilePanel';
+import { SearchableSelect } from './components/SearchableSelect';
 import { SettingsPanel } from './components/SettingsPanel';
 import { TestSandboxPanel } from './components/TestSandboxPanel';
 import {
@@ -189,6 +191,11 @@ export const App: React.FC = () => {
   const [ownerFilter, setOwnerFilter] = useState<string>('');
   const [hiddenDeviceIds, setHiddenDeviceIds] = useState<Set<number>>(new Set());
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+  const [dockPage, setDockPage] = useState(1);
+  const [dockPageSize, setDockPageSize] = useState<number>(settings.listPageSize);
+  const [groupItemLimits, setGroupItemLimits] = useState<Record<string, number>>({});
+  const [eventsDockPage, setEventsDockPage] = useState(1);
+  const [eventsDockPageSize, setEventsDockPageSize] = useState<number>(settings.listPageSize);
 
   // Historial de rutas en el dock izquierdo (dibuja directo sobre el mapa principal)
   const [historyDeviceId, setHistoryDeviceId] = useState<number>(0);
@@ -879,6 +886,19 @@ export const App: React.FC = () => {
     });
   }, [devices, searchQuery, statusFilter, companyFilter, ownerFilter]);
 
+  useEffect(() => {
+    setDockPageSize(settings.listPageSize);
+    setEventsDockPageSize(settings.listPageSize);
+  }, [settings.listPageSize]);
+
+  useEffect(() => {
+    setDockPage(1);
+  }, [searchQuery, statusFilter, companyFilter, ownerFilter, dockPageSize]);
+
+  useEffect(() => {
+    setEventsDockPage(1);
+  }, [eventDockSearch, eventsDockPageSize]);
+
   const groupedDevices = useMemo(() => {
     const map = new Map<string, Device[]>();
     for (const d of filteredDevices) {
@@ -893,6 +913,59 @@ export const App: React.FC = () => {
     }
     return Array.from(map.entries());
   }, [filteredDevices, user?.role]);
+
+  const paginatedGroups = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(groupedDevices.length / dockPageSize));
+    const safePage = Math.max(1, Math.min(dockPage, totalPages));
+    const start = (safePage - 1) * dockPageSize;
+    return groupedDevices.slice(start, start + dockPageSize);
+  }, [groupedDevices, dockPage, dockPageSize]);
+
+  const companySelectOptions = useMemo(
+    () => [
+      { value: 'none', label: 'Sin empresa / Particulares', sublabel: 'Clientes independientes' },
+      ...companies.map((c) => ({
+        value: String(c.id),
+        label: c.name,
+        sublabel: `${c.vehicleCount ?? 0}/${c.maxVehicles} vehículos${c.taxId ? ` · NIT ${c.taxId}` : ''}`,
+        searchText: `${c.taxId ?? ''} ${c.contactEmail ?? ''} ${c.phone ?? ''}`,
+      })),
+    ],
+    [companies]
+  );
+
+  const companyAssignOptions = useMemo(
+    () =>
+      companies.map((c) => ({
+        value: String(c.id),
+        label: c.name,
+        sublabel: `${c.vehicleCount ?? 0}/${c.maxVehicles} vehículos${c.taxId ? ` · NIT ${c.taxId}` : ''}`,
+        searchText: `${c.taxId ?? ''} ${c.contactEmail ?? ''}`,
+      })),
+    [companies]
+  );
+
+  const ownerSelectOptions = useMemo(
+    () =>
+      adminUsers.map((u) => ({
+        value: String(u.id),
+        label: u.name,
+        sublabel: `${u.companyName || 'Sin empresa (Particular)'}${u.email ? ` · ${u.email}` : ''}`,
+        searchText: `${u.email ?? ''} ${u.phone ?? ''} ${u.companyName ?? ''}`,
+      })),
+    [adminUsers]
+  );
+
+  const historyDeviceOptions = useMemo(
+    () =>
+      devices.map((d) => ({
+        value: String(d.id),
+        label: d.plate ? `${d.name} (${d.plate})` : d.name,
+        sublabel: `IMEI ${d.uniqueId}${d.ownerName ? ` · ${d.ownerName}` : ''}`,
+        searchText: `${d.plate ?? ''} ${d.uniqueId} ${d.ownerName ?? ''} ${d.companyName ?? ''}`,
+      })),
+    [devices]
+  );
 
   const visibleMapDevices = useMemo(() => {
     return filteredDevices.filter((d) => !hiddenDeviceIds.has(d.id));
@@ -922,15 +995,21 @@ export const App: React.FC = () => {
 
   const filteredDockEvents = useMemo(() => {
     const q = eventDockSearch.trim().toLowerCase();
-    const list = q
+    return q
       ? notifications.filter((n) =>
           [n.title, n.message, n.deviceName, n.type]
             .filter(Boolean)
             .some((v) => String(v).toLowerCase().includes(q))
         )
       : notifications;
-    return list.slice(0, 50);
   }, [notifications, eventDockSearch]);
+
+  const paginatedDockEvents = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredDockEvents.length / eventsDockPageSize));
+    const safePage = Math.max(1, Math.min(eventsDockPage, totalPages));
+    const start = (safePage - 1) * eventsDockPageSize;
+    return filteredDockEvents.slice(start, start + eventsDockPageSize);
+  }, [filteredDockEvents, eventsDockPage, eventsDockPageSize]);
 
   const historyStats = useMemo(() => {
     if (!historyRoute || historyRoute.positions.length === 0) return null;
@@ -1330,34 +1409,29 @@ export const App: React.FC = () => {
 
                 {user.role === 'admin' && (
                   <>
-                    <select
-                      className="pill-select"
+                    <SearchableSelect
+                      compact
+                      options={companySelectOptions}
                       value={companyFilter}
-                      onChange={(e) => setCompanyFilter(e.target.value)}
-                      aria-label="Filtrar por empresa"
-                    >
-                      <option value="">Todas las empresas</option>
-                      <option value="none">Sin empresa / Particulares</option>
-                      {companies.map((c) => (
-                        <option key={c.id} value={String(c.id)}>
-                          {c.name} ({c.vehicleCount ?? 0}/{c.maxVehicles})
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setCompanyFilter}
+                      emptyOptionLabel="Todas las empresas"
+                      placeholder="Todas las empresas"
+                      searchPlaceholder="Buscar empresa o NIT..."
+                      pageSize={settings.dropdownPageSize}
+                      ariaLabel="Filtrar por empresa"
+                    />
                     {adminUsers.length > 0 && (
-                      <select
-                        className="pill-select"
+                      <SearchableSelect
+                        compact
+                        options={ownerSelectOptions}
                         value={ownerFilter}
-                        onChange={(e) => setOwnerFilter(e.target.value)}
-                        aria-label="Filtrar por cliente o dueño"
-                      >
-                        <option value="">Todos los clientes / dueños</option>
-                        {adminUsers.map((u) => (
-                          <option key={u.id} value={String(u.id)}>
-                            {u.name} {u.companyName ? `(${u.companyName})` : '(Sin empresa)'}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setOwnerFilter}
+                        emptyOptionLabel="Todos los clientes / dueños"
+                        placeholder="Todos los clientes / dueños"
+                        searchPlaceholder="Buscar cliente, correo o tel..."
+                        pageSize={settings.dropdownPageSize}
+                        ariaLabel="Filtrar por cliente o dueño"
+                      />
                     )}
                   </>
                 )}
@@ -1413,11 +1487,15 @@ export const App: React.FC = () => {
                     </p>
                   </div>
                 ) : (
-                  groupedDevices.map(([groupName, groupList]) => {
+                  <>
+                  {paginatedGroups.map(([groupName, groupList]) => {
                     const isCollapsed = collapsedGroups.has(groupName);
                     const visibleCount = groupList.filter((d) => !hiddenDeviceIds.has(d.id)).length;
                     const allVisible = visibleCount === groupList.length && groupList.length > 0;
                     const someVisible = visibleCount > 0 && visibleCount < groupList.length;
+                    const itemLimit = groupItemLimits[groupName] ?? settings.listPageSize;
+                    const shownItems = groupList.slice(0, itemLimit);
+                    const remainingInGroup = Math.max(0, groupList.length - shownItems.length);
 
                     return (
                       <div key={groupName} className="company-group">
@@ -1446,7 +1524,7 @@ export const App: React.FC = () => {
 
                         {!isCollapsed && (
                           <div className="company-group-rows">
-                            {groupList.map((d) => {
+                            {shownItems.map((d) => {
                               const pos = d.lastPosition;
                               const isIgnitionOn = Boolean(pos?.ignition);
                               const isSelected = selectedDeviceId === d.id;
@@ -1596,11 +1674,37 @@ export const App: React.FC = () => {
                                 </div>
                               );
                             })}
+                            {remainingInGroup > 0 && (
+                              <button
+                                type="button"
+                                className="group-load-more-btn"
+                                onClick={() =>
+                                  setGroupItemLimits((prev) => ({
+                                    ...prev,
+                                    [groupName]: itemLimit + settings.listPageSize,
+                                  }))
+                                }
+                              >
+                                Mostrar {Math.min(settings.listPageSize, remainingInGroup)} vehículos más ({remainingInGroup} restantes)
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
                     );
-                  })
+                  })}
+                  {groupedDevices.length > 5 && (
+                    <PaginationBar
+                      compact
+                      totalItems={groupedDevices.length}
+                      page={dockPage}
+                      pageSize={dockPageSize}
+                      onPageChange={setDockPage}
+                      onPageSizeChange={setDockPageSize}
+                      itemLabel="grupos"
+                    />
+                  )}
+                  </>
                 )}
               </div>
             </div>
@@ -1635,7 +1739,8 @@ export const App: React.FC = () => {
                     <p>No hay eventos para mostrar.</p>
                   </div>
                 ) : (
-                  filteredDockEvents.map((n) => (
+                  <>
+                  {paginatedDockEvents.map((n) => (
                     <button
                       key={n.id}
                       type="button"
@@ -1658,7 +1763,19 @@ export const App: React.FC = () => {
                       <div className="dei-title">{n.title}</div>
                       <div className="dei-msg">{n.message}</div>
                     </button>
-                  ))
+                  ))}
+                  {filteredDockEvents.length > 5 && (
+                    <PaginationBar
+                      compact
+                      totalItems={filteredDockEvents.length}
+                      page={eventsDockPage}
+                      pageSize={eventsDockPageSize}
+                      onPageChange={setEventsDockPage}
+                      onPageSizeChange={setEventsDockPageSize}
+                      itemLabel="eventos"
+                    />
+                  )}
+                  </>
                 )}
               </div>
             </div>
@@ -1670,17 +1787,16 @@ export const App: React.FC = () => {
               <div className="dock-history-form">
                 <div>
                   <label className="field-label">Dispositivo</label>
-                  <select
-                    className="pill-select"
-                    value={historyDeviceId}
-                    onChange={(e) => setHistoryDeviceId(Number(e.target.value))}
-                  >
-                    {devices.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name} {d.plate ? `(${d.plate})` : ''}
-                      </option>
-                    ))}
-                  </select>
+                  <SearchableSelect
+                    compact
+                    options={historyDeviceOptions}
+                    value={historyDeviceId ? String(historyDeviceId) : ''}
+                    onChange={(val) => setHistoryDeviceId(Number(val))}
+                    placeholder="Elegir vehículo..."
+                    searchPlaceholder="Buscar moto, placa o IMEI..."
+                    pageSize={settings.dropdownPageSize}
+                    ariaLabel="Dispositivo para historial"
+                  />
                 </div>
 
                 <div className="history-quick-row">
@@ -2523,6 +2639,8 @@ export const App: React.FC = () => {
                 <CompliancePanel
                   devices={devices}
                   initialDeviceId={selectedDeviceId}
+                  defaultPageSize={settings.listPageSize}
+                  dropdownPageSize={settings.dropdownPageSize}
                   onRefreshNotifications={() => void refreshAll()}
                   onFeedback={pushToast}
                 />
@@ -2531,6 +2649,8 @@ export const App: React.FC = () => {
               {activeModal === 'admin' && user.role === 'admin' && (
                 <AdminPanel
                   devices={devices}
+                  defaultPageSize={settings.listPageSize}
+                  dropdownPageSize={settings.dropdownPageSize}
                   onRefreshAll={() => void refreshAll('admin')}
                   onFeedback={pushToast}
                   onProModeChange={setAdminProMode}
@@ -2602,38 +2722,35 @@ export const App: React.FC = () => {
                     <>
                       <div>
                         <label className="field-label">Cliente / Dueño asignado</label>
-                        <select
+                        <SearchableSelect
+                          options={ownerSelectOptions}
                           value={newDevOwnerId}
-                          onChange={(e) => {
-                            const val = e.target.value;
+                          onChange={(val) => {
                             setNewDevOwnerId(val);
                             if (val) {
                               const picked = adminUsers.find((u) => String(u.id) === val);
                               setNewDevCompanyId(picked?.companyId ? String(picked.companyId) : '');
                             }
                           }}
-                        >
-                          <option value="">Mi cuenta (Administrador)</option>
-                          {adminUsers.map((u) => (
-                            <option key={u.id} value={String(u.id)}>
-                              {u.name} — {u.companyName ? u.companyName : 'Sin empresa (Particular)'}
-                            </option>
-                          ))}
-                        </select>
+                          emptyOptionLabel="Mi cuenta (Administrador)"
+                          placeholder="Mi cuenta (Administrador)"
+                          searchPlaceholder="Buscar cliente, correo o tel..."
+                          pageSize={settings.dropdownPageSize}
+                          ariaLabel="Cliente / Dueño asignado"
+                        />
                       </div>
                       <div>
                         <label className="field-label">Empresa asignada (opcional)</label>
-                        <select
+                        <SearchableSelect
+                          options={companyAssignOptions}
                           value={newDevCompanyId}
-                          onChange={(e) => setNewDevCompanyId(e.target.value)}
-                        >
-                          <option value="">Sin empresa (Particular)</option>
-                          {companies.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name} ({c.vehicleCount ?? 0}/{c.maxVehicles})
-                            </option>
-                          ))}
-                        </select>
+                          onChange={setNewDevCompanyId}
+                          emptyOptionLabel="Sin empresa (Particular)"
+                          placeholder="Sin empresa (Particular)"
+                          searchPlaceholder="Buscar empresa o NIT..."
+                          pageSize={settings.dropdownPageSize}
+                          ariaLabel="Empresa asignada"
+                        />
                       </div>
                     </>
                   )}

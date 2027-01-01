@@ -27,6 +27,8 @@ import {
   VehicleDocument,
 } from '../types';
 import { compressImageToDataUrl, renderVehicleIconSvg } from '../vehicleIcons';
+import { PaginationBar } from './PaginationBar';
+import { SearchableSelect } from './SearchableSelect';
 
 export const DOC_TYPE_LABELS: Record<LegalDocType, string> = {
   soat: 'SOAT',
@@ -52,6 +54,8 @@ const MILESTONE_OPTIONS = [30, 15, 7, 1];
 interface Props {
   devices: Device[];
   initialDeviceId?: number | null;
+  defaultPageSize?: number;
+  dropdownPageSize?: number;
   onFeedback: (msg: string, severity?: 'info' | 'warning' | 'critical') => void;
   onRefreshNotifications?: () => void;
 }
@@ -59,6 +63,8 @@ interface Props {
 export const CompliancePanel: React.FC<Props> = ({
   devices,
   initialDeviceId,
+  defaultPageSize = 10,
+  dropdownPageSize = 10,
   onFeedback,
   onRefreshNotifications,
 }) => {
@@ -75,6 +81,16 @@ export const CompliancePanel: React.FC<Props> = ({
   );
   const [docTypeFilter, setDocTypeFilter] = useState('');
   const [docStatusFilter, setDocStatusFilter] = useState<'all' | 'expired' | 'expiring_soon' | 'ok'>('all');
+  const [ppSearch, setPpSearch] = useState('');
+  const [docPage, setDocPage] = useState(1);
+  const [docPageSize, setDocPageSize] = useState(defaultPageSize);
+  const [ppPage, setPpPage] = useState(1);
+  const [ppPageSize, setPpPageSize] = useState(defaultPageSize);
+
+  useEffect(() => {
+    setDocPageSize(defaultPageSize);
+    setPpPageSize(defaultPageSize);
+  }, [defaultPageSize]);
 
   // Formulario Crear / Editar documento
   const [showDocForm, setShowDocForm] = useState(false);
@@ -168,6 +184,48 @@ export const CompliancePanel: React.FC<Props> = ({
         .some((v) => String(v).toLowerCase().includes(q));
     });
   }, [docs, docSearch, docDeviceFilter, docTypeFilter, docStatusFilter]);
+
+  useEffect(() => {
+    setDocPage(1);
+  }, [docSearch, docDeviceFilter, docTypeFilter, docStatusFilter, docPageSize]);
+
+  useEffect(() => {
+    setPpPage(1);
+  }, [ppSearch, ppPageSize]);
+
+  const deviceOptions = useMemo(
+    () =>
+      devices.map((d) => ({
+        value: String(d.id),
+        label: d.plate ? `${d.name} (${d.plate})` : d.name,
+        sublabel: `IMEI ${d.uniqueId}${d.ownerName ? ` · ${d.ownerName}` : ''}`,
+        searchText: `${d.plate ?? ''} ${d.uniqueId} ${d.ownerName ?? ''} ${d.companyName ?? ''}`,
+      })),
+    [devices]
+  );
+
+  const paginatedDocs = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredDocs.length / docPageSize));
+    const safePage = Math.max(1, Math.min(docPage, totalPages));
+    return filteredDocs.slice((safePage - 1) * docPageSize, safePage * docPageSize);
+  }, [filteredDocs, docPage, docPageSize]);
+
+  const filteredPpItems = useMemo(() => {
+    const list = ppOverview?.items || [];
+    const q = ppSearch.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((item) =>
+      [item.deviceName, item.plate, item.today.cityLabel, item.today.reason]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q))
+    );
+  }, [ppOverview?.items, ppSearch]);
+
+  const paginatedPpItems = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredPpItems.length / ppPageSize));
+    const safePage = Math.max(1, Math.min(ppPage, totalPages));
+    return filteredPpItems.slice((safePage - 1) * ppPageSize, safePage * ppPageSize);
+  }, [filteredPpItems, ppPage, ppPageSize]);
 
   const resetDocForm = () => {
     setEditingDocId(null);
@@ -429,18 +487,16 @@ export const CompliancePanel: React.FC<Props> = ({
               <div className="form-grid">
                 <div>
                   <label className="field-label">Vehículo</label>
-                  <select
-                    required
+                  <SearchableSelect
                     disabled={Boolean(editingDocId)}
+                    options={deviceOptions}
                     value={formDeviceId}
-                    onChange={(e) => setFormDeviceId(e.target.value)}
-                  >
-                    {devices.map((d) => (
-                      <option key={d.id} value={String(d.id)}>
-                        {d.name} {d.plate ? `(${d.plate})` : ''}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setFormDeviceId}
+                    placeholder="Elegir vehículo..."
+                    searchPlaceholder="Buscar vehículo, placa o IMEI..."
+                    pageSize={dropdownPageSize}
+                    ariaLabel="Vehículo para documento legal"
+                  />
                 </div>
                 <div>
                   <label className="field-label">Tipo de documento</label>
@@ -582,18 +638,19 @@ export const CompliancePanel: React.FC<Props> = ({
                 onChange={(e) => setDocSearch(e.target.value)}
               />
             </div>
-            <select
-              className="admin-filter-select"
-              value={docDeviceFilter}
-              onChange={(e) => setDocDeviceFilter(e.target.value)}
-            >
-              <option value="">Todos los vehículos</option>
-              {devices.map((d) => (
-                <option key={d.id} value={String(d.id)}>
-                  {d.name} {d.plate ? `(${d.plate})` : ''}
-                </option>
-              ))}
-            </select>
+            <div className="admin-filter-ss">
+              <SearchableSelect
+                compact
+                options={deviceOptions}
+                value={docDeviceFilter}
+                onChange={setDocDeviceFilter}
+                emptyOptionLabel="Todos los vehículos"
+                placeholder="Todos los vehículos"
+                searchPlaceholder="Buscar vehículo o placa..."
+                pageSize={dropdownPageSize}
+                ariaLabel="Filtrar documentos por vehículo"
+              />
+            </div>
             <select
               className="admin-filter-select"
               value={docTypeFilter}
@@ -633,8 +690,9 @@ export const CompliancePanel: React.FC<Props> = ({
               </p>
             </div>
           ) : (
+            <>
             <div className="company-grid">
-              {filteredDocs.map((doc) => {
+              {paginatedDocs.map((doc) => {
                 const badgeCls =
                   doc.status === 'expired'
                     ? 'badge-red'
@@ -726,6 +784,15 @@ export const CompliancePanel: React.FC<Props> = ({
                 );
               })}
             </div>
+            <PaginationBar
+              totalItems={filteredDocs.length}
+              page={docPage}
+              pageSize={docPageSize}
+              onPageChange={setDocPage}
+              onPageSizeChange={setDocPageSize}
+              itemLabel="documentos"
+            />
+            </>
           )}
         </div>
       )}
@@ -876,8 +943,31 @@ export const CompliancePanel: React.FC<Props> = ({
             </form>
           )}
 
+          <div className="admin-filter-bar">
+            <div className="admin-filter-search">
+              <Search size={14} />
+              <input
+                placeholder="Buscar vehículo, placa o ciudad..."
+                value={ppSearch}
+                onChange={(e) => setPpSearch(e.target.value)}
+              />
+            </div>
+            <span className="admin-filter-count">
+              {filteredPpItems.length} / {ppOverview?.items.length || 0}
+            </span>
+            {ppSearch && (
+              <button
+                type="button"
+                className="btn btn-outline btn-xs"
+                onClick={() => setPpSearch('')}
+              >
+                <X size={12} /> Limpiar
+              </button>
+            )}
+          </div>
+
           <div className="company-grid">
-            {(ppOverview?.items || []).map((item) => {
+            {paginatedPpItems.map((item) => {
               const todayMeta = statusMeta(item.today.status);
               const tmrMeta = statusMeta(item.tomorrow.status);
               return (
@@ -942,6 +1032,14 @@ export const CompliancePanel: React.FC<Props> = ({
               );
             })}
           </div>
+          <PaginationBar
+            totalItems={filteredPpItems.length}
+            page={ppPage}
+            pageSize={ppPageSize}
+            onPageChange={setPpPage}
+            onPageSizeChange={setPpPageSize}
+            itemLabel="vehículos"
+          />
         </div>
       )}
 

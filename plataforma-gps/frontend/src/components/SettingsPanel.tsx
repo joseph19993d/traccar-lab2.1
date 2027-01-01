@@ -257,6 +257,46 @@ export const SettingsPanel: React.FC<Props> = ({
               </div>
 
               <div style={{ borderTop: '1px solid var(--border)', paddingTop: 14, marginTop: 16 }}>
+                <h4 className="mb-8" style={{ fontSize: 13.5 }}>
+                  Paginación y Filtros (Flotas Grandes / 3,000+ usuarios)
+                </h4>
+                <div className="form-grid">
+                  <div>
+                    <label className="field-label">Elementos por página (listas, grupos y tablas)</label>
+                    <select
+                      value={settings.listPageSize}
+                      onChange={(e) => update('listPageSize', Number(e.target.value))}
+                    >
+                      {[5, 10, 15, 20, 25, 50, 100].map((n) => (
+                        <option key={n} value={n}>
+                          {n} por página {n === 10 ? '(por defecto)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                    <small className="text-muted" style={{ display: 'block', marginTop: 4 }}>
+                      También puedes cambiarlo al instante en la barra de paginación de cada tabla o lista.
+                    </small>
+                  </div>
+                  <div>
+                    <label className="field-label">Resultados por tanda en desplegables con buscador</label>
+                    <select
+                      value={settings.dropdownPageSize}
+                      onChange={(e) => update('dropdownPageSize', Number(e.target.value))}
+                    >
+                      {[5, 10, 20, 30, 50].map((n) => (
+                        <option key={n} value={n}>
+                          {n} resultados {n === 10 ? '(por defecto)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                    <small className="text-muted" style={{ display: 'block', marginTop: 4 }}>
+                      Controla cuántos clientes, empresas o vehículos se muestran por tanda antes de pulsar &ldquo;Mostrar más&rdquo;.
+                    </small>
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ borderTop: '1px solid var(--border)', paddingTop: 14, marginTop: 16 }}>
                 <label className="field-label flex-row" style={{ gap: 6 }}>
                   <Globe size={14} /> Zona horaria de tu cuenta (guardada en servidor PostgreSQL)
                 </label>

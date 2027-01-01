@@ -212,6 +212,17 @@ export interface AuditLog {
 export interface HealthInfo {
   status: string;
   databaseEngine?: string;
+  traccar?: {
+    mode: string;
+    url: string;
+    reachable: boolean;
+    version?: string;
+    error?: string;
+  };
+  traccarSync?: {
+    running: boolean;
+    webhookProtected: boolean;
+  };
   features?: {
     showDemoAccounts: boolean;
     clientSandbox: boolean;

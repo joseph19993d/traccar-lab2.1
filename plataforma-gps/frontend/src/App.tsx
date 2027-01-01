@@ -37,6 +37,7 @@ import {
   Trash2,
   Unlock,
   UserCircle,
+  Wrench,
   X,
   Zap,
 } from 'lucide-react';
@@ -54,6 +55,7 @@ import { ClientPaymentReminderBanner, ClientPaywallScreen } from './components/C
 import { CommandsPanel } from './components/CommandsPanel';
 import { CompliancePanel } from './components/CompliancePanel';
 import { DeviceDetailDrawer } from './components/DeviceDetailDrawer';
+import { GpsInstallManualModal } from './components/GpsInstallManualModal';
 import { InstallAppView } from './components/InstallAppView';
 import { LockSchedulePanel } from './components/LockSchedulePanel';
 import { LoginPage } from './components/LoginPage';
@@ -113,6 +115,7 @@ type ModalKey =
   | 'appearance'
   | 'profile'
   | 'installApp'
+  | 'installManual'
   | 'newDevice'
   | 'deviceDetail';
 type StatusFilter = 'all' | 'active' | 'moving' | 'stopped' | 'locked' | 'pending' | 'offline';
@@ -148,6 +151,7 @@ const MODAL_META: Record<ModalKey, { title: string; size: 'modal-sm' | 'modal-md
   appearance: { title: 'Cambiar Apariencia', size: 'modal-lg' },
   profile: { title: 'Mi Perfil', size: 'modal-md' },
   installApp: { title: 'Instalar MotoTrack', size: 'modal-sm' },
+  installManual: { title: 'Manual: Instalar y Configurar GPS Real', size: 'modal-lg' },
   newDevice: { title: 'Registrar Nueva Moto / Dispositivo', size: 'modal-sm' },
   deviceDetail: { title: 'Detalles del Vehículo', size: 'modal-md' },
 };
@@ -2193,6 +2197,11 @@ export const App: React.FC = () => {
                 <FileCheck2 size={15} />
                 <span>Documentos y Pico y Placa</span>
               </button>
+              <button type="button" role="menuitem" onClick={() => openModal('installManual')}>
+                <Wrench size={15} />
+                <span>Manual: Instalar GPS Real</span>
+                <span className="badge badge-blue badge-mini">GUÍA</span>
+              </button>
               {user.role === 'admin' && (
                 <button type="button" role="menuitem" onClick={() => openModal('admin')}>
                   <ShieldCheck size={15} />
@@ -2652,8 +2661,35 @@ export const App: React.FC = () => {
                   defaultPageSize={settings.listPageSize}
                   dropdownPageSize={settings.dropdownPageSize}
                   onRefreshAll={() => void refreshAll('admin')}
+                  onOpenInstallManual={() => openModal('installManual')}
                   onFeedback={pushToast}
                   onProModeChange={setAdminProMode}
+                />
+              )}
+
+              {activeModal === 'installManual' && (
+                <GpsInstallManualModal
+                  isAdmin={user.role === 'admin'}
+                  onOpenNewDevice={() => openModal('newDevice')}
+                  onSyncTraccar={
+                    user.role === 'admin'
+                      ? async () => {
+                          try {
+                            const res = await api.adminSyncTraccar();
+                            pushToast(
+                              res.skipped
+                                ? `Sincronización omitida: ${res.reason || 'sin configurar'}`
+                                : `Traccar sincronizado: ${res.linked} vinculados, ${res.positionsIngested} posiciones.`,
+                              res.skipped ? 'warning' : 'info'
+                            );
+                            await refreshAll('admin');
+                          } catch (err) {
+                            pushToast((err as Error).message, 'critical');
+                          }
+                        }
+                      : undefined
+                  }
+                  onFeedback={pushToast}
                 />
               )}
 
@@ -2692,6 +2728,21 @@ export const App: React.FC = () => {
 
               {activeModal === 'newDevice' && (
                 <form onSubmit={handleCreateDevice} className="stack" style={{ gap: 12 }}>
+                  <div className="new-dev-manual-hint">
+                    <div>
+                      <strong>¿Vas a instalar un GPS físico real?</strong>
+                      <span>
+                        Aquí solo enlazas el IMEI de 15 dígitos; la IP y el puerto se configuran por SMS en el equipo.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-xs"
+                      onClick={() => openModal('installManual')}
+                    >
+                      <Wrench size={12} /> Manual paso a paso
+                    </button>
+                  </div>
                   <div>
                     <label className="field-label">Nombre del vehículo / moto</label>
                     <input

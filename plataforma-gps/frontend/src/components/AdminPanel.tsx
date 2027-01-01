@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Trash2,
   UserPlus,
+  Wrench,
   X,
 } from 'lucide-react';
 import { api } from '../api';
@@ -32,6 +33,7 @@ interface Props {
   defaultPageSize?: number;
   dropdownPageSize?: number;
   onRefreshAll: () => void;
+  onOpenInstallManual?: () => void;
   onFeedback: (msg: string, severity?: 'info' | 'warning' | 'critical') => void;
   onProModeChange?: (pro: boolean) => void;
 }
@@ -41,6 +43,7 @@ export const AdminPanel: React.FC<Props> = ({
   defaultPageSize = 10,
   dropdownPageSize = 10,
   onRefreshAll,
+  onOpenInstallManual,
   onFeedback,
   onProModeChange,
 }) => {
@@ -1634,6 +1637,16 @@ export const AdminPanel: React.FC<Props> = ({
             <Crown size={15} />
             <span>{proMode ? 'Modo Profesional: ACTIVO' : 'Activar Modo Profesional'}</span>
           </button>
+          {onOpenInstallManual && (
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={onOpenInstallManual}
+              title="Guía paso a paso para conectar un GPS real en la moto y en Traccar"
+            >
+              <Wrench size={14} /> Manual GPS Real
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-outline btn-sm"

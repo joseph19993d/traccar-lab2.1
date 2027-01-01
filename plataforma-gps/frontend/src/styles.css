@@ -5795,6 +5795,211 @@ table.data-table th {
   }
 }
 
+/* =====================================================================
+   MANUAL INTERACTIVO DE INSTALACIÓN DE GPS REAL
+   ===================================================================== */
+.manual-root {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.manual-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 15px;
+  border-radius: 12px;
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  background: rgba(59, 130, 246, 0.1);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.manual-banner-icon {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(59, 130, 246, 0.2);
+  color: var(--primary);
+}
+
+.manual-banner p {
+  margin-top: 3px;
+  color: var(--text);
+}
+
+.manual-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 10px;
+}
+
+.manual-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.81rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.manual-tab:hover {
+  color: var(--text);
+  border-color: var(--primary);
+}
+
+.manual-tab.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.manual-step-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 13px 14px;
+}
+
+.manual-step-card h4 {
+  font-size: 0.92rem;
+  margin-bottom: 4px;
+}
+
+.manual-checklist {
+  margin: 6px 0 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.manual-two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.wire-dot {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: middle;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.wire-dot.red { background: #ef4444; }
+.wire-dot.black { background: #1f2937; border-color: #9ca3af; }
+.wire-dot.orange { background: #f97316; }
+.wire-dot.yellow { background: #eab308; }
+
+.manual-sms-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.sms-cmd-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.sms-cmd-code {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border-strong);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8rem;
+  color: var(--primary);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.manual-health-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.manual-health-item {
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.manual-health-item small {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.manual-trouble-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.new-dev-manual-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(59, 130, 246, 0.3);
+  background: rgba(59, 130, 246, 0.09);
+  font-size: 0.78rem;
+}
+
+.new-dev-manual-hint strong {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 0.8rem;
+}
+
+.new-dev-manual-hint span {
+  color: var(--muted);
+}
+
+@media (max-width: 860px) {
+  .manual-two-col,
+  .manual-sms-grid,
+  .manual-trouble-grid {
+    grid-template-columns: 1fr;
+  }
+  .manual-health-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 @media (max-width: 1080px) {
   .sidebar { width: 210px; min-width: 210px; }
   .device-rail { width: 280px; min-width: 280px; }

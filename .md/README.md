@@ -31,6 +31,7 @@ Este repositorio contiene el servidor **backend oficial de Traccar (versión `6.
 6. **[`05-HISTORIAL-CAMBIOS.md`](./05-HISTORIAL-CAMBIOS.md)** — Historial cronológico resumido de funcionalidades, guías, despliegues y commits del proyecto (incluyendo `plataforma-gps/`).
 7. **[`06-ROADMAP-E-IDEAS-PLATAFORMA.md`](./06-ROADMAP-E-IDEAS-PLATAFORMA.md)** — Roadmap completo e ideas de producto, personalización, seguridad antirrobo, notificaciones, mantenimiento, monetización SaaS, IoT/IA y endurecimiento de producción para MotoTrack GPS.
 8. **[`07-GUIA-FACTURACION-Y-N8N.md`](./07-GUIA-FACTURACION-Y-N8N.md)** — Guía del **Modo Profesional** (cobranza por dispositivo, políticas de corte/paywall, medios de pago, recaudo mensual vs gastos) y webhooks bidireccionales firmados para **n8n**.
+9. **[`08-MANUAL-INSTALACION-GPS-REAL.md`](./08-MANUAL-INSTALACION-GPS-REAL.md)** — Manual completo paso a paso para instalar y configurar un **GPS físico real** fuera de la plataforma (SIM, APNs Colombia, cableado y relé en la moto, LEDs, comandos SMS) y dentro de la plataforma (IMEI en MotoTrack y Traccar, variables Dokploy y diagnóstico).
 
 ### Diagramas Visuales en `../.drawio/`
 1. **[`01-arquitectura-general.drawio`](../.drawio/01-arquitectura-general.drawio)** — Arquitectura de alto nivel y componentes de Traccar.

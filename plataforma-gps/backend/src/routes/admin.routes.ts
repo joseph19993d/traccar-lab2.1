@@ -202,10 +202,22 @@ export function createAdminRouter(db: AppDatabase, traccarSync?: TraccarSyncServ
         return;
       }
 
+      const nextName = parsed.data.name?.trim() ?? existing.name;
+      if (nextName.toLowerCase() !== existing.name.toLowerCase()) {
+        const dup = await db.get<{ id: number }>(
+          'SELECT id FROM companies WHERE lower(name) = ? AND id != ?',
+          [nextName.toLowerCase(), id]
+        );
+        if (dup) {
+          res.status(409).json({ error: 'Ya existe otra empresa con ese nombre.' });
+          return;
+        }
+      }
+
       await db.run(
         `UPDATE companies SET name = ?, tax_id = ?, max_vehicles = ?, contact_email = ?, phone = ?, active = ? WHERE id = ?`,
         [
-          parsed.data.name?.trim() ?? existing.name,
+          nextName,
           parsed.data.taxId !== undefined ? parsed.data.taxId : existing.tax_id,
           parsed.data.maxVehicles ?? existing.max_vehicles,
           parsed.data.contactEmail !== undefined ? parsed.data.contactEmail || null : existing.contact_email,
@@ -214,6 +226,15 @@ export function createAdminRouter(db: AppDatabase, traccarSync?: TraccarSyncServ
           id,
         ]
       );
+      await logAudit(db, {
+        userId: req.user!.id,
+        userName: req.user!.name,
+        action: 'company_update',
+        targetType: 'company',
+        targetId: id,
+        detail: `Empresa actualizada: ${nextName} (cupo=${parsed.data.maxVehicles ?? existing.max_vehicles})`,
+        ipAddress: req.ip,
+      });
       res.json(toCompanyDTO((await getCompanyJoined(id))!));
     })
   );
@@ -362,6 +383,15 @@ export function createAdminRouter(db: AppDatabase, traccarSync?: TraccarSyncServ
         `SELECT u.*, c.name AS company_name FROM users u LEFT JOIN companies c ON c.id = u.company_id WHERE u.id = ?`,
         [id]
       ))!;
+      await logAudit(db, {
+        userId: req.user!.id,
+        userName: req.user!.name,
+        action: 'user_update',
+        targetType: 'user',
+        targetId: id,
+        detail: `Usuario actualizado: ${updated.email}${parsed.data.password ? ' (contraseña actualizada)' : ''}`,
+        ipAddress: req.ip,
+      });
       res.json(toPublicUser(updated));
     })
   );

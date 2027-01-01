@@ -171,4 +171,51 @@ describe('Personalización visual, avatares, suscripciones y auditoría', () => 
     expect(health.body.features).toHaveProperty('showDemoAccounts');
     expect(health.body.features).toHaveProperty('clientSandbox');
   });
+
+  it('permite al admin editar empresa, usuario con cambio de contraseña y dispositivo con IMEI', async () => {
+    const compList = await request(ctx.app)
+      .get('/api/v1/admin/companies')
+      .set('Authorization', `Bearer ${adminToken}`);
+    const compId = compList.body[0].id;
+
+    const compUpd = await request(ctx.app)
+      .put(`/api/v1/admin/companies/${compId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: 'Domicilios Rápidos Editada', maxVehicles: 30, phone: '+57 300 111 2222' });
+    expect(compUpd.status).toBe(200);
+    expect(compUpd.body.name).toBe('Domicilios Rápidos Editada');
+    expect(compUpd.body.maxVehicles).toBe(30);
+
+    const usersRes = await request(ctx.app)
+      .get('/api/v1/admin/users')
+      .set('Authorization', `Bearer ${adminToken}`);
+    const carlos = usersRes.body.find((u: { email: string }) => u.email === 'carlos@cliente.gps');
+
+    const userUpd = await request(ctx.app)
+      .put(`/api/v1/admin/users/${carlos.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: 'Carlos Editado', phone: '+57 315 000 9999', password: 'NuevaPassword99!' });
+    expect(userUpd.status).toBe(200);
+    expect(userUpd.body.name).toBe('Carlos Editado');
+
+    const newLogin = await request(ctx.app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'carlos@cliente.gps', password: 'NuevaPassword99!' });
+    expect(newLogin.status).toBe(200);
+
+    const devUpd = await request(ctx.app)
+      .put(`/api/v1/devices/${carlosDeviceId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ uniqueId: '888777666555444', plate: 'NEW-99Z' });
+    expect(devUpd.status).toBe(200);
+    expect(devUpd.body.uniqueId).toBe('888777666555444');
+    expect(devUpd.body.plate).toBe('NEW-99Z');
+
+    // Duplicar IMEI de otro dispositivo debe devolver 409
+    const dupImei = await request(ctx.app)
+      .put(`/api/v1/devices/${carlosDeviceId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ uniqueId: '356938035643820' });
+    expect(dupImei.status).toBe(409);
+  });
 });

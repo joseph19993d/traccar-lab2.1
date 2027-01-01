@@ -207,6 +207,7 @@ export const api = {
   updateDevice: (
     id: number,
     payload: {
+      uniqueId?: string;
       name?: string;
       plate?: string | null;
       brand?: string | null;
@@ -215,6 +216,8 @@ export const api = {
       iconKey?: VehicleIconKey;
       iconColor?: string | null;
       photoData?: string | null;
+      planName?: string | null;
+      expiresAt?: string | null;
       speedLimitKmh?: number;
       traccarDeviceId?: number | null;
       geofence?: Geofence | null;
@@ -478,6 +481,20 @@ export const api = {
   }) =>
     request<BillingExpense>('/billing/admin/expenses', {
       method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  billingUpdateExpense: (
+    id: number,
+    payload: {
+      category?: string;
+      description?: string;
+      amount?: number;
+      expenseDate?: string;
+      notes?: string | null;
+    }
+  ) =>
+    request<BillingExpense>(`/billing/admin/expenses/${id}`, {
+      method: 'PUT',
       body: JSON.stringify(payload),
     }),
   billingDeleteExpense: (id: number) =>

@@ -1,5 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Building2, Calendar, ClipboardList, Crown, Pencil, Plus, RefreshCw, Search, ShieldCheck, Trash2, UserPlus, X } from 'lucide-react';
+import {
+  Building2,
+  Calendar,
+  ClipboardList,
+  Copy,
+  Crown,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Save,
+  Search,
+  ShieldCheck,
+  Trash2,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import { api } from '../api';
 import { AdminDashboard, AuditLog, Company, Device, User } from '../types';
 import { renderVehicleIconSvg } from '../vehicleIcons';
@@ -68,6 +86,39 @@ export const AdminPanel: React.FC<Props> = ({
   // Filtros — Auditoría
   const [auditSearch, setAuditSearch] = useState('');
   const [auditActionFilter, setAuditActionFilter] = useState('');
+
+  // Edición completa — Empresa
+  const [editingCompany, setEditingCompany] = useState<Company | null>(null);
+  const [ecName, setEcName] = useState('');
+  const [ecTaxId, setEcTaxId] = useState('');
+  const [ecMaxVehicles, setEcMaxVehicles] = useState('10');
+  const [ecEmail, setEcEmail] = useState('');
+  const [ecPhone, setEcPhone] = useState('');
+  const [ecActive, setEcActive] = useState(true);
+
+  // Edición completa — Usuario / Cliente (incl. cambio de contraseña)
+  const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [euName, setEuName] = useState('');
+  const [euEmail, setEuEmail] = useState('');
+  const [euPhone, setEuPhone] = useState('');
+  const [euRole, setEuRole] = useState<'client' | 'admin'>('client');
+  const [euCompanyId, setEuCompanyId] = useState('');
+  const [euTimezone, setEuTimezone] = useState('America/Bogota');
+  const [euActive, setEuActive] = useState(true);
+  const [euPassword, setEuPassword] = useState('');
+  const [euShowPassword, setEuShowPassword] = useState(false);
+
+  // Edición completa — Dispositivo / Vehículo
+  const [editingDevice, setEditingDevice] = useState<Device | null>(null);
+  const [edName, setEdName] = useState('');
+  const [edUniqueId, setEdUniqueId] = useState('');
+  const [edPlate, setEdPlate] = useState('');
+  const [edBrand, setEdBrand] = useState('');
+  const [edModel, setEdModel] = useState('');
+  const [edSpeedLimit, setEdSpeedLimit] = useState('80');
+  const [edTraccarId, setEdTraccarId] = useState('');
+  const [edPlanName, setEdPlanName] = useState('');
+  const [edExpiresAt, setEdExpiresAt] = useState('');
 
   const filteredCompanies = useMemo(() => {
     const q = compSearch.trim().toLowerCase();
@@ -209,22 +260,130 @@ export const AdminPanel: React.FC<Props> = ({
     }
   };
 
-  const handleEditCompanyQuota = async (c: Company) => {
-    const raw = prompt(
-      `Nuevo cupo máximo de vehículos para "${c.name}" (actual: ${c.maxVehicles}, usados: ${c.vehicleCount ?? 0}):`,
-      String(c.maxVehicles)
-    );
-    if (raw === null) return;
-    const nextQuota = Number(raw.trim());
-    if (!Number.isInteger(nextQuota) || nextQuota < 1) {
-      onFeedback('Ingresa un número entero mayor o igual a 1', 'warning');
+  const openEditCompany = (c: Company) => {
+    setEditingCompany(c);
+    setEcName(c.name);
+    setEcTaxId(c.taxId || '');
+    setEcMaxVehicles(String(c.maxVehicles));
+    setEcEmail(c.contactEmail || '');
+    setEcPhone(c.phone || '');
+    setEcActive(c.active);
+  };
+
+  const handleSaveCompany = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCompany) return;
+    const maxVehicles = Math.max(1, Number(ecMaxVehicles) || 1);
+    try {
+      await api.adminUpdateCompany(editingCompany.id, {
+        name: ecName.trim(),
+        taxId: ecTaxId.trim() || null,
+        maxVehicles,
+        contactEmail: ecEmail.trim() || null,
+        phone: ecPhone.trim() || null,
+        active: ecActive,
+      });
+      setEditingCompany(null);
+      await loadData();
+      onRefreshAll();
+      onFeedback(`Empresa "${ecName.trim()}" actualizada`, 'info');
+    } catch (err) {
+      onFeedback((err as Error).message, 'critical');
+    }
+  };
+
+  const openEditUser = (u: User, focusPassword = false) => {
+    setEditingUser(u);
+    setEuName(u.name);
+    setEuEmail(u.email);
+    setEuPhone(u.phone || '');
+    setEuRole(u.role);
+    setEuCompanyId(u.companyId ? String(u.companyId) : '');
+    setEuTimezone(u.timezone || 'America/Bogota');
+    setEuActive(u.active);
+    setEuPassword('');
+    setEuShowPassword(focusPassword);
+  };
+
+  const generatePassword = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$';
+    let out = '';
+    for (let i = 0; i < 10; i++) {
+      out += chars[Math.floor(Math.random() * chars.length)];
+    }
+    setEuPassword(out);
+    setEuShowPassword(true);
+  };
+
+  const handleSaveUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    if (euPassword.trim() && euPassword.trim().length < 6) {
+      onFeedback('La nueva contraseña debe tener al menos 6 caracteres', 'warning');
       return;
     }
     try {
-      await api.adminUpdateCompany(c.id, { maxVehicles: nextQuota });
+      const payload: Partial<User> & { password?: string } = {
+        name: euName.trim(),
+        email: euEmail.trim(),
+        phone: euPhone.trim() || null,
+        role: euRole,
+        companyId: euCompanyId ? Number(euCompanyId) : null,
+        timezone: euTimezone.trim() || 'America/Bogota',
+        active: euActive,
+      };
+      if (euPassword.trim()) {
+        payload.password = euPassword.trim();
+      }
+      await api.adminUpdateUser(editingUser.id, payload);
+      const pwChanged = Boolean(euPassword.trim());
+      setEditingUser(null);
+      setEuPassword('');
       await loadData();
       onRefreshAll();
-      onFeedback(`Cupo de "${c.name}" actualizado a ${nextQuota} vehículos`, 'info');
+      onFeedback(
+        pwChanged
+          ? `Usuario "${euName.trim()}" y contraseña actualizados`
+          : `Usuario "${euName.trim()}" actualizado`,
+        'info'
+      );
+    } catch (err) {
+      onFeedback((err as Error).message, 'critical');
+    }
+  };
+
+  const openEditDevice = (d: Device) => {
+    setEditingDevice(d);
+    setEdName(d.name);
+    setEdUniqueId(d.uniqueId);
+    setEdPlate(d.plate || '');
+    setEdBrand(d.brand || '');
+    setEdModel(d.model || '');
+    setEdSpeedLimit(String(d.speedLimitKmh));
+    setEdTraccarId(d.traccarDeviceId ? String(d.traccarDeviceId) : '');
+    setEdPlanName(d.planName || '');
+    setEdExpiresAt(d.expiresAt ? d.expiresAt.slice(0, 10) : '');
+  };
+
+  const handleSaveDevice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingDevice) return;
+    try {
+      await api.updateDevice(editingDevice.id, {
+        name: edName.trim(),
+        uniqueId: edUniqueId.trim(),
+        plate: edPlate.trim() || null,
+        brand: edBrand.trim() || null,
+        model: edModel.trim() || null,
+        speedLimitKmh: Number(edSpeedLimit) || 80,
+        traccarDeviceId: edTraccarId.trim() ? Number(edTraccarId) : null,
+        planName: edPlanName.trim() || null,
+        expiresAt: edExpiresAt ? `${edExpiresAt}T23:59:59.000Z` : null,
+      });
+      setEditingDevice(null);
+      await loadData();
+      onRefreshAll();
+      onFeedback(`Dispositivo "${edName.trim()}" actualizado`, 'info');
     } catch (err) {
       onFeedback((err as Error).message, 'critical');
     }
@@ -463,10 +622,10 @@ export const AdminPanel: React.FC<Props> = ({
                       <button
                         type="button"
                         className="btn btn-outline btn-xs"
-                        onClick={() => void handleEditCompanyQuota(c)}
-                        title="Editar cupo de vehículos"
+                        onClick={() => openEditCompany(c)}
+                        title="Editar empresa y cupos"
                       >
-                        <Pencil size={12} /> Cupo
+                        <Pencil size={12} /> Editar
                       </button>
                       <button
                         type="button"
@@ -483,6 +642,67 @@ export const AdminPanel: React.FC<Props> = ({
             })
           )}
         </div>
+
+        {editingCompany && (
+          <form
+            onSubmit={handleSaveCompany}
+            className="card stack mb-12"
+            style={{ borderColor: 'var(--primary)', marginTop: 8 }}
+          >
+            <div className="flex-between">
+              <h4>Editar Empresa: {editingCompany.name}</h4>
+              <button
+                type="button"
+                className="btn btn-outline btn-xs"
+                onClick={() => setEditingCompany(null)}
+              >
+                <X size={12} /> Cancelar
+              </button>
+            </div>
+            <div className="form-grid">
+              <div>
+                <label className="field-label">Nombre</label>
+                <input required value={ecName} onChange={(e) => setEcName(e.target.value)} />
+              </div>
+              <div>
+                <label className="field-label">NIT / ID</label>
+                <input value={ecTaxId} onChange={(e) => setEcTaxId(e.target.value)} />
+              </div>
+              <div>
+                <label className="field-label">Cupo máx. vehículos</label>
+                <input
+                  required
+                  type="number"
+                  min={1}
+                  max={10000}
+                  value={ecMaxVehicles}
+                  onChange={(e) => setEcMaxVehicles(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="field-label">Correo contacto</label>
+                <input type="email" value={ecEmail} onChange={(e) => setEcEmail(e.target.value)} />
+              </div>
+              <div>
+                <label className="field-label">Teléfono</label>
+                <input value={ecPhone} onChange={(e) => setEcPhone(e.target.value)} />
+              </div>
+            </div>
+            <div className="flex-between">
+              <label className="admin-filter-check">
+                <input
+                  type="checkbox"
+                  checked={ecActive}
+                  onChange={(e) => setEcActive(e.target.checked)}
+                />
+                <span>Empresa activa</span>
+              </label>
+              <button type="submit" className="btn btn-primary btn-sm">
+                <Save size={14} /> Guardar empresa
+              </button>
+            </div>
+          </form>
+        )}
 
         <form onSubmit={handleCreateCompany} className="form-grid" style={{ paddingTop: 12, borderTop: '1px solid var(--border)' }}>
           <div>
@@ -604,6 +824,138 @@ export const AdminPanel: React.FC<Props> = ({
       {/* Tabla de clientes y usuarios */}
       <div className="card mb-12">
         <h3 className="mb-12">Clientes y Usuarios ({filteredUsers.length}/{users.length})</h3>
+        {editingUser && (
+          <form
+            onSubmit={handleSaveUser}
+            className="card stack mb-12"
+            style={{ borderColor: 'var(--primary)' }}
+          >
+            <div className="flex-between">
+              <h4>
+                Editar Usuario: {editingUser.name} ({editingUser.email})
+              </h4>
+              <button
+                type="button"
+                className="btn btn-outline btn-xs"
+                onClick={() => setEditingUser(null)}
+              >
+                <X size={12} /> Cancelar
+              </button>
+            </div>
+            <div className="form-grid">
+              <div>
+                <label className="field-label">Nombre completo</label>
+                <input required value={euName} onChange={(e) => setEuName(e.target.value)} />
+              </div>
+              <div>
+                <label className="field-label">Correo</label>
+                <input
+                  required
+                  type="email"
+                  value={euEmail}
+                  onChange={(e) => setEuEmail(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="field-label">Teléfono</label>
+                <input value={euPhone} onChange={(e) => setEuPhone(e.target.value)} />
+              </div>
+              <div>
+                <label className="field-label">Rol</label>
+                <select
+                  value={euRole}
+                  onChange={(e) => setEuRole(e.target.value as 'client' | 'admin')}
+                >
+                  <option value="client">Cliente</option>
+                  <option value="admin">Administrador</option>
+                </select>
+              </div>
+              <div>
+                <label className="field-label">Empresa</label>
+                <select value={euCompanyId} onChange={(e) => setEuCompanyId(e.target.value)}>
+                  <option value="">Sin empresa</option>
+                  {companies.map((c) => (
+                    <option key={c.id} value={String(c.id)}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="field-label">Zona horaria</label>
+                <input value={euTimezone} onChange={(e) => setEuTimezone(e.target.value)} />
+              </div>
+            </div>
+
+            <div className="card" style={{ padding: 12, background: 'var(--surface-2)' }}>
+              <label className="field-label">
+                Nueva contraseña (opcional — déjalo vacío para mantener la actual)
+              </label>
+              <div className="flex-row" style={{ gap: 8 }}>
+                <div style={{ position: 'relative', flex: 1, minWidth: 190 }}>
+                  <input
+                    type={euShowPassword ? 'text' : 'password'}
+                    minLength={6}
+                    value={euPassword}
+                    onChange={(e) => setEuPassword(e.target.value)}
+                    placeholder="Mínimo 6 caracteres..."
+                    style={{ paddingRight: 38 }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setEuShowPassword((v) => !v)}
+                    aria-label="Mostrar u ocultar contraseña"
+                    style={{
+                      position: 'absolute',
+                      right: 8,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      border: 'none',
+                      background: 'transparent',
+                      color: 'var(--muted)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {euShowPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={generatePassword}
+                >
+                  <KeyRound size={14} /> Generar
+                </button>
+                {euPassword && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(euPassword);
+                      onFeedback('Contraseña copiada', 'info');
+                    }}
+                  >
+                    <Copy size={14} /> Copiar
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex-between">
+              <label className="admin-filter-check">
+                <input
+                  type="checkbox"
+                  checked={euActive}
+                  onChange={(e) => setEuActive(e.target.checked)}
+                />
+                <span>Usuario activo</span>
+              </label>
+              <button type="submit" className="btn btn-primary btn-sm">
+                <Save size={14} /> Guardar usuario
+              </button>
+            </div>
+          </form>
+        )}
         <div className="admin-filter-bar">
           <div className="admin-filter-search">
             <Search size={14} />
@@ -714,13 +1066,32 @@ export const AdminPanel: React.FC<Props> = ({
                     </button>
                   </td>
                   <td>
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm"
-                      onClick={() => void handleDeleteUser(u)}
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                    <div className="flex-row" style={{ gap: 5, flexWrap: 'nowrap' }}>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-xs"
+                        onClick={() => openEditUser(u, false)}
+                        title="Editar usuario"
+                      >
+                        <Pencil size={13} /> Editar
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-xs"
+                        onClick={() => openEditUser(u, true)}
+                        title="Cambiar contraseña"
+                      >
+                        <KeyRound size={13} /> Clave
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-xs"
+                        onClick={() => void handleDeleteUser(u)}
+                        title="Eliminar usuario"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
                   </td>
                 </tr>
                 ))
@@ -735,6 +1106,87 @@ export const AdminPanel: React.FC<Props> = ({
         <h3 className="mb-12">
           Asignar / Reasignar Dispositivos y Suscripciones ({filteredDevices.length}/{devices.length})
         </h3>
+        {editingDevice && (
+          <form
+            onSubmit={handleSaveDevice}
+            className="card stack mb-12"
+            style={{ borderColor: 'var(--primary)' }}
+          >
+            <div className="flex-between">
+              <h4>Editar Dispositivo: {editingDevice.name}</h4>
+              <button
+                type="button"
+                className="btn btn-outline btn-xs"
+                onClick={() => setEditingDevice(null)}
+              >
+                <X size={12} /> Cancelar
+              </button>
+            </div>
+            <div className="form-grid">
+              <div>
+                <label className="field-label">Nombre</label>
+                <input required value={edName} onChange={(e) => setEdName(e.target.value)} />
+              </div>
+              <div>
+                <label className="field-label">IMEI / uniqueId</label>
+                <input
+                  required
+                  minLength={4}
+                  value={edUniqueId}
+                  onChange={(e) => setEdUniqueId(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="field-label">Placa</label>
+                <input value={edPlate} onChange={(e) => setEdPlate(e.target.value)} />
+              </div>
+              <div>
+                <label className="field-label">Marca</label>
+                <input value={edBrand} onChange={(e) => setEdBrand(e.target.value)} />
+              </div>
+              <div>
+                <label className="field-label">Modelo</label>
+                <input value={edModel} onChange={(e) => setEdModel(e.target.value)} />
+              </div>
+              <div>
+                <label className="field-label">Límite vel. (km/h)</label>
+                <input
+                  type="number"
+                  min={10}
+                  max={250}
+                  value={edSpeedLimit}
+                  onChange={(e) => setEdSpeedLimit(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="field-label">Traccar Device ID</label>
+                <input
+                  type="number"
+                  value={edTraccarId}
+                  onChange={(e) => setEdTraccarId(e.target.value)}
+                  placeholder="Opcional"
+                />
+              </div>
+              <div>
+                <label className="field-label">Plan</label>
+                <input value={edPlanName} onChange={(e) => setEdPlanName(e.target.value)} />
+              </div>
+              <div>
+                <label className="field-label">Vence</label>
+                <input
+                  type="date"
+                  value={edExpiresAt}
+                  onChange={(e) => setEdExpiresAt(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="flex-row" style={{ justifyContent: 'flex-end' }}>
+              <button type="submit" className="btn btn-primary btn-sm">
+                <Save size={14} /> Guardar dispositivo
+              </button>
+            </div>
+          </form>
+        )}
         <div className="admin-filter-bar">
           <div className="admin-filter-search">
             <Search size={14} />
@@ -880,6 +1332,13 @@ export const AdminPanel: React.FC<Props> = ({
                         ) : (
                           <span className="text-muted" style={{ fontSize: '0.75rem' }}>Sin límite</span>
                         )}
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-xs"
+                          onClick={() => openEditDevice(d)}
+                        >
+                          <Pencil size={11} /> Editar
+                        </button>
                         <button
                           type="button"
                           className="btn btn-outline btn-xs"

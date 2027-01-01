@@ -7,8 +7,10 @@ import {
   CreditCard,
   DollarSign,
   ExternalLink,
+  Pencil,
   Plus,
   RefreshCw,
+  Save,
   Search,
   Send,
   ShieldAlert,
@@ -139,6 +141,7 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
   const [payNotes, setPayNotes] = useState('');
 
   // Formulario gasto
+  const [editingExpId, setEditingExpId] = useState<number | null>(null);
   const [expCategory, setExpCategory] = useState('SIM M2M');
   const [expDesc, setExpDesc] = useState('');
   const [expAmount, setExpAmount] = useState('');
@@ -146,6 +149,7 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
   const [expNotes, setExpNotes] = useState('');
 
   // Formulario medio de pago
+  const [editingPmId, setEditingPmId] = useState<number | null>(null);
   const [pmName, setPmName] = useState('');
   const [pmType, setPmType] = useState<PaymentMethodType>('nequi');
   const [pmHolder, setPmHolder] = useState('');
@@ -154,6 +158,7 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
   const [pmInstructions, setPmInstructions] = useState('');
 
   // Formulario webhook n8n
+  const [editingWhId, setEditingWhId] = useState<number | null>(null);
   const [whName, setWhName] = useState('n8n WhatsApp Cobranza');
   const [whUrl, setWhUrl] = useState('');
   const [whSecret, setWhSecret] = useState('');
@@ -368,18 +373,30 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
       return;
     }
     try {
-      await api.billingCreateExpense({
-        category: expCategory,
-        description: expDesc.trim(),
-        amount,
-        expenseDate: expDate,
-        notes: expNotes.trim() || null,
-      });
+      if (editingExpId) {
+        await api.billingUpdateExpense(editingExpId, {
+          category: expCategory,
+          description: expDesc.trim(),
+          amount,
+          expenseDate: expDate,
+          notes: expNotes.trim() || null,
+        });
+        setEditingExpId(null);
+        onFeedback('Gasto operativo actualizado', 'info');
+      } else {
+        await api.billingCreateExpense({
+          category: expCategory,
+          description: expDesc.trim(),
+          amount,
+          expenseDate: expDate,
+          notes: expNotes.trim() || null,
+        });
+        onFeedback('Gasto operativo registrado', 'info');
+      }
       setExpDesc('');
       setExpAmount('');
       setExpNotes('');
       await loadProData(month);
-      onFeedback('Gasto operativo registrado', 'info');
     } catch (err) {
       onFeedback((err as Error).message, 'critical');
     }
@@ -388,22 +405,35 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
   const handleCreateMethod = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await api.billingCreatePaymentMethod({
-        name: pmName.trim(),
-        type: pmType,
-        accountHolder: pmHolder.trim() || null,
-        accountNumber: pmNumber.trim() || null,
-        paymentUrl: pmUrl.trim() || null,
-        instructions: pmInstructions.trim() || null,
-        enabled: true,
-      });
+      if (editingPmId) {
+        await api.billingUpdatePaymentMethod(editingPmId, {
+          name: pmName.trim(),
+          type: pmType,
+          accountHolder: pmHolder.trim() || null,
+          accountNumber: pmNumber.trim() || null,
+          paymentUrl: pmUrl.trim() || null,
+          instructions: pmInstructions.trim() || null,
+        });
+        setEditingPmId(null);
+        onFeedback('Medio de pago actualizado', 'info');
+      } else {
+        await api.billingCreatePaymentMethod({
+          name: pmName.trim(),
+          type: pmType,
+          accountHolder: pmHolder.trim() || null,
+          accountNumber: pmNumber.trim() || null,
+          paymentUrl: pmUrl.trim() || null,
+          instructions: pmInstructions.trim() || null,
+          enabled: true,
+        });
+        onFeedback('Medio de pago agregado', 'info');
+      }
       setPmName('');
       setPmHolder('');
       setPmNumber('');
       setPmUrl('');
       setPmInstructions('');
       await loadProData(month);
-      onFeedback('Medio de pago agregado', 'info');
     } catch (err) {
       onFeedback((err as Error).message, 'critical');
     }
@@ -425,18 +455,32 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
       return;
     }
     try {
-      await api.billingCreateWebhook({
-        name: whName.trim(),
-        url: whUrl.trim(),
-        secret: whSecret.trim() || null,
-        events: whEvents,
-        autoRemindDaysBefore: Number(whDaysBefore) || 3,
-        enabled: true,
-      });
+      if (editingWhId) {
+        const payload: Partial<WebhookSubscription> & { secret?: string | null } = {
+          name: whName.trim(),
+          url: whUrl.trim(),
+          events: whEvents,
+          autoRemindDaysBefore: Number(whDaysBefore) || 3,
+        };
+        if (whSecret.trim()) payload.secret = whSecret.trim();
+        await api.billingUpdateWebhook(editingWhId, payload);
+        setEditingWhId(null);
+        onFeedback('Webhook n8n actualizado', 'info');
+      } else {
+        await api.billingCreateWebhook({
+          name: whName.trim(),
+          url: whUrl.trim(),
+          secret: whSecret.trim() || null,
+          events: whEvents,
+          autoRemindDaysBefore: Number(whDaysBefore) || 3,
+          enabled: true,
+        });
+        onFeedback('Webhook n8n guardado correctamente', 'info');
+      }
+      setWhName('n8n WhatsApp Cobranza');
       setWhUrl('');
       setWhSecret('');
       await loadProData(month);
-      onFeedback('Webhook n8n guardado correctamente', 'info');
     } catch (err) {
       onFeedback((err as Error).message, 'critical');
     }
@@ -1026,23 +1070,58 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
                   ) : (
                     <span />
                   )}
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-xs"
-                    onClick={() => {
-                      if (!confirm(`¿Eliminar medio de pago "${m.name}"?`)) return;
-                      void api.billingDeletePaymentMethod(m.id).then(() => loadProData(month));
-                    }}
-                  >
-                    <Trash2 size={12} />
-                  </button>
+                  <div className="flex-row" style={{ gap: 6 }}>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-xs"
+                      onClick={() => {
+                        setEditingPmId(m.id);
+                        setPmName(m.name);
+                        setPmType(m.type);
+                        setPmHolder(m.accountHolder || '');
+                        setPmNumber(m.accountNumber || '');
+                        setPmUrl(m.paymentUrl || '');
+                        setPmInstructions(m.instructions || '');
+                      }}
+                    >
+                      <Pencil size={11} /> Editar
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-xs"
+                      onClick={() => {
+                        if (!confirm(`¿Eliminar medio de pago "${m.name}"?`)) return;
+                        void api.billingDeletePaymentMethod(m.id).then(() => loadProData(month));
+                      }}
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}
           </div>
 
           <form onSubmit={handleCreateMethod} className="card stack">
-            <h4>Agregar Nuevo Medio de Pago</h4>
+            <div className="flex-between">
+              <h4>{editingPmId ? 'Editar Medio de Pago' : 'Agregar Nuevo Medio de Pago'}</h4>
+              {editingPmId && (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-xs"
+                  onClick={() => {
+                    setEditingPmId(null);
+                    setPmName('');
+                    setPmHolder('');
+                    setPmNumber('');
+                    setPmUrl('');
+                    setPmInstructions('');
+                  }}
+                >
+                  <X size={12} /> Cancelar
+                </button>
+              )}
+            </div>
             <div className="form-grid">
               <div>
                 <label className="field-label">Nombre visible</label>
@@ -1075,7 +1154,8 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
             </div>
             <div className="flex-row" style={{ justifyContent: 'flex-end' }}>
               <button type="submit" className="btn btn-primary btn-sm">
-                <Plus size={14} /> Guardar medio de pago
+                {editingPmId ? <Save size={14} /> : <Plus size={14} />}
+                {editingPmId ? ' Guardar cambios' : ' Guardar medio de pago'}
               </button>
             </div>
           </form>
@@ -1265,9 +1345,26 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
                   </div>
                 </div>
                 <input value={expNotes} onChange={(e) => setExpNotes(e.target.value)} placeholder="Notas adicionales (opcional)" />
-                <button type="submit" className="btn btn-danger btn-sm">
-                  <Plus size={14} /> Registrar gasto
-                </button>
+                <div className="flex-row" style={{ gap: 8 }}>
+                  <button type="submit" className="btn btn-danger btn-sm" style={{ flex: 1 }}>
+                    {editingExpId ? <Save size={14} /> : <Plus size={14} />}
+                    {editingExpId ? ' Guardar gasto' : ' Registrar gasto'}
+                  </button>
+                  {editingExpId && (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => {
+                        setEditingExpId(null);
+                        setExpDesc('');
+                        setExpAmount('');
+                        setExpNotes('');
+                      }}
+                    >
+                      Cancelar
+                    </button>
+                  )}
+                </div>
               </form>
 
               <div className="admin-filter-bar" style={{ marginBottom: 4 }}>
@@ -1331,13 +1428,30 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
                           <td><span className="badge badge-amber">{e.category}</span></td>
                           <td><strong style={{ color: 'var(--danger)' }}>{fmtMoney(e.amount, e.currency)}</strong></td>
                           <td>
-                            <button
-                              type="button"
-                              className="btn btn-outline btn-xs"
-                              onClick={() => void api.billingDeleteExpense(e.id).then(() => loadProData(month))}
-                            >
-                              <Trash2 size={12} />
-                            </button>
+                            <div className="flex-row" style={{ gap: 4, flexWrap: 'nowrap' }}>
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-xs"
+                                onClick={() => {
+                                  setEditingExpId(e.id);
+                                  setExpCategory(e.category);
+                                  setExpDesc(e.description);
+                                  setExpAmount(String(e.amount));
+                                  setExpDate(e.expenseDate);
+                                  setExpNotes(e.notes || '');
+                                }}
+                                title="Editar gasto"
+                              >
+                                <Pencil size={11} />
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-xs"
+                                onClick={() => void api.billingDeleteExpense(e.id).then(() => loadProData(month))}
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))
@@ -1354,7 +1468,28 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
       {tab === 'webhooks' && (
         <div className="stack" style={{ gap: 14 }}>
           <form onSubmit={handleCreateWebhook} className="card stack">
-            <h4>Programar Webhook Saliente para n8n / WhatsApp API</h4>
+            <div className="flex-between">
+              <h4>
+                {editingWhId
+                  ? 'Editar Webhook Saliente n8n'
+                  : 'Programar Webhook Saliente para n8n / WhatsApp API'}
+              </h4>
+              {editingWhId && (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-xs"
+                  onClick={() => {
+                    setEditingWhId(null);
+                    setWhName('n8n WhatsApp Cobranza');
+                    setWhUrl('');
+                    setWhSecret('');
+                    setWhDaysBefore('3');
+                  }}
+                >
+                  <X size={12} /> Cancelar
+                </button>
+              )}
+            </div>
             <div className="form-grid">
               <div>
                 <label className="field-label">Nombre</label>
@@ -1413,7 +1548,8 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
             </div>
             <div className="flex-row" style={{ justifyContent: 'flex-end' }}>
               <button type="submit" className="btn btn-primary btn-sm">
-                <Plus size={14} /> Guardar webhook
+                {editingWhId ? <Save size={14} /> : <Plus size={14} />}
+                {editingWhId ? ' Guardar cambios' : ' Guardar webhook'}
               </button>
             </div>
           </form>
@@ -1441,6 +1577,20 @@ export const AdminProBillingPanel: React.FC<Props> = ({ children, onRefreshAll, 
                       onClick={() => void handleTestWebhook(w.id)}
                     >
                       <Send size={12} /> {testingWhId === w.id ? 'Enviando...' : 'Probar'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-xs"
+                      onClick={() => {
+                        setEditingWhId(w.id);
+                        setWhName(w.name);
+                        setWhUrl(w.url);
+                        setWhSecret('');
+                        setWhEvents(w.events);
+                        setWhDaysBefore(String(w.autoRemindDaysBefore));
+                      }}
+                    >
+                      <Pencil size={12} /> Editar
                     </button>
                     <button
                       type="button"

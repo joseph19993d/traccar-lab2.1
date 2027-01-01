@@ -71,6 +71,7 @@ const createDeviceSchema = z.object({
 });
 
 const updateDeviceSchema = z.object({
+  uniqueId: z.string().min(4).max(64).optional(),
   name: z.string().min(2).max(100).optional(),
   plate: z.string().max(24).nullable().optional(),
   brand: z.string().max(50).nullable().optional(),
@@ -378,14 +379,27 @@ export function createDevicesRouter(
             };
 
       const isAdmin = req.user!.role === 'admin';
+      const nextUniqueId =
+        isAdmin && parsed.data.uniqueId ? parsed.data.uniqueId.trim() : d.unique_id;
+      if (nextUniqueId !== d.unique_id) {
+        const dup = await db.get<{ id: number }>(
+          'SELECT id FROM devices WHERE unique_id = ? AND id != ?',
+          [nextUniqueId, d.id]
+        );
+        if (dup) {
+          res.status(409).json({ error: 'Ya existe otro dispositivo con ese IMEI / uniqueId.' });
+          return;
+        }
+      }
       await db.run(
         `UPDATE devices SET
-           name = ?, plate = ?, brand = ?, model = ?, vehicle_type = ?,
+           unique_id = ?, name = ?, plate = ?, brand = ?, model = ?, vehicle_type = ?,
            icon_key = ?, icon_color = ?, photo_data = ?, plan_name = ?, expires_at = ?,
            traccar_device_id = ?, speed_limit_kmh = ?,
            geofence_lat = ?, geofence_lng = ?, geofence_radius_m = ?
          WHERE id = ?`,
         [
+          nextUniqueId,
           parsed.data.name?.trim() ?? d.name,
           parsed.data.plate !== undefined ? parsed.data.plate : d.plate,
           parsed.data.brand !== undefined ? parsed.data.brand : d.brand,

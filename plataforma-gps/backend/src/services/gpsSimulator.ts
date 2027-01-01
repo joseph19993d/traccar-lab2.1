@@ -42,6 +42,9 @@ export class PositionService {
     if (!device) return null;
 
     const prevIgnition = device.last_ignition === 1;
+    const prevLat = device.last_lat;
+    const prevLng = device.last_lng;
+    const prevSpeedKmh = device.last_speed_kmh;
     const course =
       input.course !== undefined
         ? Math.round(input.course)
@@ -103,6 +106,9 @@ export class PositionService {
       battery,
       ignition,
       prevIgnition,
+      prevLat,
+      prevLng,
+      prevSpeedKmh,
     });
 
     const updatedDevice = (await this.db.get<DeviceRow>(

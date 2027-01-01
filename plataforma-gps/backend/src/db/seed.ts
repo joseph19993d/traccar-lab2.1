@@ -183,19 +183,23 @@ export async function seedDatabase(db: AppDatabase): Promise<void> {
       );
     }
 
-    // Reglas de alarma por defecto para cada moto
-    const defaultAlarms: Array<[string, number | null]> = [
-      ['overspeed', params.speedLimit],
-      ['geofence_exit', params.geofence[2]],
-      ['unauthorized_movement', null],
-      ['low_battery', 20],
-      ['sos', null],
+    // Reglas de alarma por defecto estilo plataforma profesional (con nombre claro)
+    const defaultAlarms: Array<[string, string, number | null]> = [
+      ['Exceso de Velocidad', 'overspeed', params.speedLimit],
+      ['Salida de Zona Segura', 'geofence_exit', params.geofence[2]],
+      ['Entrada a Zona Segura', 'geofence_enter', params.geofence[2]],
+      ['Movimiento No Autorizado', 'unauthorized_movement', null],
+      ['Batería Baja', 'low_battery', 20],
+      ['Desconexión de Batería', 'power_cut', null],
+      ['Encendido de Vehículo', 'ignition_on', null],
+      ['Apagado de Vehículo', 'ignition_off', null],
+      ['Alerta S.O.S', 'sos', null],
     ];
-    for (const [type, threshold] of defaultAlarms) {
+    for (const [name, type, threshold] of defaultAlarms) {
       await db.run(
-        `INSERT INTO alarm_rules (device_id, type, enabled, threshold_value, notify_web, notify_push, created_at)
-         VALUES (?, ?, 1, ?, 1, 1, ?)`,
-        [deviceId, type, threshold, isoNow]
+        `INSERT INTO alarm_rules (device_id, name, type, enabled, threshold_value, notify_web, notify_push, created_at)
+         VALUES (?, ?, ?, 1, ?, 1, 1, ?)`,
+        [deviceId, name, type, threshold, isoNow]
       );
     }
 

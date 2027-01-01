@@ -244,9 +244,11 @@ export class AppDatabase {
       `CREATE TABLE IF NOT EXISTS alarm_rules (
         id SERIAL PRIMARY KEY,
         device_id INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+        name TEXT,
         type TEXT NOT NULL CHECK (type IN (
-          'overspeed', 'geofence_exit', 'unauthorized_movement',
-          'low_battery', 'power_cut', 'sos', 'ignition_on'
+          'overspeed', 'geofence_exit', 'geofence_enter', 'unauthorized_movement',
+          'low_battery', 'power_cut', 'sos', 'ignition_on', 'ignition_off',
+          'movement_start', 'idle_time', 'offline'
         )),
         enabled INTEGER NOT NULL DEFAULT 1,
         threshold_value DOUBLE PRECISION,
@@ -311,6 +313,27 @@ export class AppDatabase {
       'ALTER TABLE devices ADD COLUMN IF NOT EXISTS company_id INTEGER REFERENCES companies(id) ON DELETE SET NULL'
     );
     await this.pool.query('CREATE INDEX IF NOT EXISTS idx_devices_company ON devices(company_id)');
+    await this.pool.query('ALTER TABLE alarm_rules ADD COLUMN IF NOT EXISTS name TEXT');
+    await this.pool.query(`
+      DO $$
+      DECLARE
+        c RECORD;
+      BEGIN
+        FOR c IN
+          SELECT conname FROM pg_constraint
+          WHERE conrelid = 'alarm_rules'::regclass AND contype = 'c'
+        LOOP
+          EXECUTE format('ALTER TABLE alarm_rules DROP CONSTRAINT %I', c.conname);
+        END LOOP;
+      END $$;
+    `);
+    await this.pool.query(`
+      ALTER TABLE alarm_rules ADD CONSTRAINT alarm_rules_type_check CHECK (type IN (
+        'overspeed', 'geofence_exit', 'geofence_enter', 'unauthorized_movement',
+        'low_battery', 'power_cut', 'sos', 'ignition_on', 'ignition_off',
+        'movement_start', 'idle_time', 'offline'
+      ))
+    `);
   }
 
   private createSqliteSchema(): void {
@@ -395,9 +418,11 @@ export class AppDatabase {
       CREATE TABLE IF NOT EXISTS alarm_rules (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         device_id INTEGER NOT NULL,
+        name TEXT,
         type TEXT NOT NULL CHECK (type IN (
-          'overspeed', 'geofence_exit', 'unauthorized_movement',
-          'low_battery', 'power_cut', 'sos', 'ignition_on'
+          'overspeed', 'geofence_exit', 'geofence_enter', 'unauthorized_movement',
+          'low_battery', 'power_cut', 'sos', 'ignition_on', 'ignition_off',
+          'movement_start', 'idle_time', 'offline'
         )),
         enabled INTEGER NOT NULL DEFAULT 1,
         threshold_value REAL,
@@ -521,6 +546,40 @@ export class AppDatabase {
         SELECT id, device_id, user_id, command_type, source, status, detail, created_at FROM command_logs_old;
         DROP TABLE command_logs_old;
         CREATE INDEX IF NOT EXISTS idx_commands_device ON command_logs(device_id, created_at);
+      `);
+    }
+
+    // Actualizar alarm_rules si viene de una versión anterior sin 'name' o sin los 12 tipos
+    const alarmCols = this.sqliteAllSync<{ name: string }>('PRAGMA table_info(alarm_rules)').map(
+      (c) => c.name
+    );
+    const alarmSql = this.sqliteAllSync<{ sql: string }>(
+      `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'alarm_rules'`
+    )[0]?.sql;
+    if ((alarmCols.length > 0 && !alarmCols.includes('name')) || (alarmSql && !alarmSql.includes('ignition_off'))) {
+      const hasName = alarmCols.includes('name');
+      this.db.run(`
+        ALTER TABLE alarm_rules RENAME TO alarm_rules_old;
+        CREATE TABLE alarm_rules (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          device_id INTEGER NOT NULL,
+          name TEXT,
+          type TEXT NOT NULL CHECK (type IN (
+            'overspeed', 'geofence_exit', 'geofence_enter', 'unauthorized_movement',
+            'low_battery', 'power_cut', 'sos', 'ignition_on', 'ignition_off',
+            'movement_start', 'idle_time', 'offline'
+          )),
+          enabled INTEGER NOT NULL DEFAULT 1,
+          threshold_value REAL,
+          notify_web INTEGER NOT NULL DEFAULT 1,
+          notify_push INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL,
+          FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE CASCADE
+        );
+        INSERT INTO alarm_rules (id, device_id, name, type, enabled, threshold_value, notify_web, notify_push, created_at)
+        SELECT id, device_id, ${hasName ? 'name' : 'NULL'}, type, enabled, threshold_value, notify_web, notify_push, created_at FROM alarm_rules_old;
+        DROP TABLE alarm_rules_old;
+        CREATE INDEX IF NOT EXISTS idx_alarms_device ON alarm_rules(device_id);
       `);
     }
   }

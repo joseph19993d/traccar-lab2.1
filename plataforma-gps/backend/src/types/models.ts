@@ -4,11 +4,16 @@ export type DeviceStatus = 'online' | 'offline';
 export type AlarmType =
   | 'overspeed'
   | 'geofence_exit'
+  | 'geofence_enter'
   | 'unauthorized_movement'
   | 'low_battery'
   | 'power_cut'
   | 'sos'
-  | 'ignition_on';
+  | 'ignition_on'
+  | 'ignition_off'
+  | 'movement_start'
+  | 'idle_time'
+  | 'offline';
 export type NotificationSeverity = 'info' | 'warning' | 'critical';
 export type DayOfWeek = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
 export type CommandType = 'engineStop' | 'engineResume' | 'engineStart' | 'custom';
@@ -169,23 +174,29 @@ export interface PositionDTO {
 export interface AlarmRuleRow {
   id: number;
   device_id: number;
+  name: string | null;
   type: AlarmType;
   enabled: number;
   threshold_value: number | null;
   notify_web: number;
   notify_push: number;
   created_at: string;
+  device_name?: string;
+  device_plate?: string | null;
 }
 
 export interface AlarmRuleDTO {
   id: number;
   deviceId: number;
+  name: string | null;
   type: AlarmType;
   enabled: boolean;
   thresholdValue: number | null;
   notifyWeb: boolean;
   notifyPush: boolean;
   createdAt: string;
+  deviceName?: string;
+  devicePlate?: string | null;
 }
 
 export interface NotificationRow {
@@ -366,12 +377,15 @@ export function toAlarmRuleDTO(row: AlarmRuleRow): AlarmRuleDTO {
   return {
     id: row.id,
     deviceId: row.device_id,
+    name: row.name ?? null,
     type: row.type,
     enabled: row.enabled === 1,
     thresholdValue: row.threshold_value,
     notifyWeb: row.notify_web === 1,
     notifyPush: row.notify_push === 1,
     createdAt: row.created_at,
+    deviceName: row.device_name,
+    devicePlate: row.device_plate,
   };
 }
 

@@ -7,6 +7,7 @@ import { env } from './config/env';
 import { AppDatabase } from './db/database';
 import { seedDatabase } from './db/seed';
 import { createAdminRouter } from './routes/admin.routes';
+import { createAlarmsRouter } from './routes/alarms.routes';
 import { createAuthRouter } from './routes/auth.routes';
 import { createDevicesRouter } from './routes/devices.routes';
 import { createNotificationsRouter } from './routes/notifications.routes';
@@ -128,6 +129,7 @@ export async function createApp(options?: {
   app.use('/api/v1/auth', createAuthRouter(db));
   app.use('/api/v1/admin', createAdminRouter(db, traccarSync));
   app.use('/api/v1/devices', createDevicesRouter(db, traccarClient, geocoder, alarmEngine, wsHub));
+  app.use('/api/v1/alarms', createAlarmsRouter(db));
   app.use('/api/v1/notifications', createNotificationsRouter(db));
   app.use('/api/v1/webhooks', createWebhooksRouter(traccarSync, options?.webhookSecret));
   app.use('/api/v1/test', createTestRouter(db, positionService, alarmEngine, lockScheduler, simulator));

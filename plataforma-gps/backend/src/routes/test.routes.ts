@@ -25,11 +25,16 @@ const triggerAlarmSchema = z.object({
   type: z.enum([
     'overspeed',
     'geofence_exit',
+    'geofence_enter',
     'unauthorized_movement',
     'low_battery',
     'power_cut',
     'sos',
     'ignition_on',
+    'ignition_off',
+    'movement_start',
+    'idle_time',
+    'offline',
   ]),
   message: z.string().max(300).optional(),
 });

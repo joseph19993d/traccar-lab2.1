@@ -87,14 +87,20 @@ const lockScheduleSchema = z.object({
 });
 
 const alarmRuleSchema = z.object({
+  name: z.string().max(100).nullable().optional(),
   type: z.enum([
     'overspeed',
     'geofence_exit',
+    'geofence_enter',
     'unauthorized_movement',
     'low_battery',
     'power_cut',
     'sos',
     'ignition_on',
+    'ignition_off',
+    'movement_start',
+    'idle_time',
+    'offline',
   ]),
   enabled: z.boolean().optional(),
   thresholdValue: z.number().nullable().optional(),
@@ -822,10 +828,11 @@ export function createDevicesRouter(
 
       const now = new Date().toISOString();
       const resInsert = await db.run(
-        `INSERT INTO alarm_rules (device_id, type, enabled, threshold_value, notify_web, notify_push, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO alarm_rules (device_id, name, type, enabled, threshold_value, notify_web, notify_push, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           req.deviceRow!.id,
+          parsed.data.name?.trim() || null,
           parsed.data.type,
           parsed.data.enabled === false ? 0 : 1,
           parsed.data.thresholdValue ?? null,
@@ -864,8 +871,9 @@ export function createDevicesRouter(
       }
 
       await db.run(
-        `UPDATE alarm_rules SET enabled = ?, threshold_value = ?, notify_web = ?, notify_push = ? WHERE id = ?`,
+        `UPDATE alarm_rules SET name = ?, enabled = ?, threshold_value = ?, notify_web = ?, notify_push = ? WHERE id = ?`,
         [
+          parsed.data.name !== undefined ? parsed.data.name?.trim() || null : existing.name,
           parsed.data.enabled !== undefined ? (parsed.data.enabled ? 1 : 0) : existing.enabled,
           parsed.data.thresholdValue !== undefined ? parsed.data.thresholdValue : existing.threshold_value,
           parsed.data.notifyWeb !== undefined ? (parsed.data.notifyWeb ? 1 : 0) : existing.notify_web,

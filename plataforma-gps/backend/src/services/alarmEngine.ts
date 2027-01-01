@@ -74,8 +74,22 @@ export class AlarmEngine {
     battery: number;
     ignition: boolean;
     prevIgnition: boolean;
+    prevLat?: number | null;
+    prevLng?: number | null;
+    prevSpeedKmh?: number;
   }) {
-    const { device, lat, lng, speedKmh, battery, ignition, prevIgnition } = params;
+    const {
+      device,
+      lat,
+      lng,
+      speedKmh,
+      battery,
+      ignition,
+      prevIgnition,
+      prevLat,
+      prevLng,
+      prevSpeedKmh,
+    } = params;
     const createdNotifications = [];
 
     // 1. Verificar bloqueo diferido seguro por horario (si estaba esperando que bajara velocidad)
@@ -129,6 +143,9 @@ export class AlarmEngine {
     );
 
     for (const rule of rules) {
+      const labelPrefix = (fallback: string) =>
+        rule.name && rule.name.trim() ? rule.name.trim() : fallback;
+
       if (rule.type === 'overspeed') {
         const limit = rule.threshold_value ?? device.speed_limit_kmh;
         if (speedKmh > limit) {
@@ -137,7 +154,7 @@ export class AlarmEngine {
             deviceId: device.id,
             type: 'overspeed',
             severity: 'warning',
-            title: `Exceso de velocidad — ${device.name}`,
+            title: `${labelPrefix('Exceso de velocidad')} — ${device.name}`,
             message: `Velocidad actual ${speedKmh} km/h supera el límite configurado de ${limit} km/h.`,
             lat,
             lng,
@@ -153,7 +170,7 @@ export class AlarmEngine {
             deviceId: device.id,
             type: 'unauthorized_movement',
             severity: 'critical',
-            title: `¡Movimiento no autorizado! — ${device.name}`,
+            title: `${labelPrefix('¡Movimiento no autorizado!')} — ${device.name}`,
             message: `Alerta crítica: la moto está marcada como bloqueada pero registra movimiento a ${speedKmh} km/h.`,
             lat,
             lng,
@@ -176,8 +193,37 @@ export class AlarmEngine {
               deviceId: device.id,
               type: 'geofence_exit',
               severity: 'warning',
-              title: `Salida de geocerca — ${device.name}`,
+              title: `${labelPrefix('Salida de geocerca')} — ${device.name}`,
               message: `La moto salió del perímetro permitido (${Math.round(dist)} m > ${Math.round(radius)} m).`,
+              lat,
+              lng,
+            });
+            if (notif) createdNotifications.push(notif);
+          }
+        }
+      }
+
+      if (rule.type === 'geofence_enter') {
+        if (
+          device.geofence_lat !== null &&
+          device.geofence_lng !== null &&
+          device.geofence_radius_m !== null &&
+          prevLat !== undefined &&
+          prevLat !== null &&
+          prevLng !== undefined &&
+          prevLng !== null
+        ) {
+          const radius = rule.threshold_value ?? device.geofence_radius_m;
+          const prevDist = haversineDistanceMeters(prevLat, prevLng, device.geofence_lat, device.geofence_lng);
+          const dist = haversineDistanceMeters(lat, lng, device.geofence_lat, device.geofence_lng);
+          if (prevDist > radius && dist <= radius) {
+            const notif = await this.createNotification({
+              userId: device.owner_id,
+              deviceId: device.id,
+              type: 'geofence_enter',
+              severity: 'info',
+              title: `${labelPrefix('Entrada a geocerca')} — ${device.name}`,
+              message: `La moto ingresó al perímetro configurado (${Math.round(dist)} m ≤ ${Math.round(radius)} m).`,
               lat,
               lng,
             });
@@ -194,7 +240,7 @@ export class AlarmEngine {
             deviceId: device.id,
             type: 'low_battery',
             severity: 'warning',
-            title: `Batería baja — ${device.name}`,
+            title: `${labelPrefix('Batería baja')} — ${device.name}`,
             message: `La batería del rastreador GPS está en ${battery}% (umbral: ${minBatt}%).`,
             lat,
             lng,
@@ -210,8 +256,57 @@ export class AlarmEngine {
             deviceId: device.id,
             type: 'ignition_on',
             severity: 'info',
-            title: `Encendido detectado — ${device.name}`,
+            title: `${labelPrefix('Encendido conectado')} — ${device.name}`,
             message: `La moto ha encendido el contacto/ignición.`,
+            lat,
+            lng,
+          });
+          if (notif) createdNotifications.push(notif);
+        }
+      }
+
+      if (rule.type === 'ignition_off') {
+        if (prevIgnition && !ignition) {
+          const notif = await this.createNotification({
+            userId: device.owner_id,
+            deviceId: device.id,
+            type: 'ignition_off',
+            severity: 'info',
+            title: `${labelPrefix('Ignición apagada')} — ${device.name}`,
+            message: `La moto ha apagado el contacto/ignición.`,
+            lat,
+            lng,
+          });
+          if (notif) createdNotifications.push(notif);
+        }
+      }
+
+      if (rule.type === 'movement_start') {
+        const threshold = rule.threshold_value ?? 5;
+        if ((prevSpeedKmh ?? 0) < threshold && speedKmh >= threshold) {
+          const notif = await this.createNotification({
+            userId: device.owner_id,
+            deviceId: device.id,
+            type: 'movement_start',
+            severity: 'info',
+            title: `${labelPrefix('Comienzo de movimiento')} — ${device.name}`,
+            message: `La moto comenzó a desplazarse (${speedKmh} km/h).`,
+            lat,
+            lng,
+          });
+          if (notif) createdNotifications.push(notif);
+        }
+      }
+
+      if (rule.type === 'idle_time') {
+        if (ignition && speedKmh === 0 && (prevSpeedKmh ?? 0) === 0) {
+          const notif = await this.createNotification({
+            userId: device.owner_id,
+            deviceId: device.id,
+            type: 'idle_time',
+            severity: 'warning',
+            title: `${labelPrefix('Vehículo en ralentí')} — ${device.name}`,
+            message: `El vehículo permanece encendido y detenido (0 km/h).`,
             lat,
             lng,
           });
@@ -251,6 +346,11 @@ export class AlarmEngine {
         title: `Salida de geocerca — ${device.name}`,
         message: 'La moto abandonó su zona segura configurada.',
       },
+      geofence_enter: {
+        severity: 'info',
+        title: `Entrada a geocerca — ${device.name}`,
+        message: 'La moto ingresó a la zona segura configurada.',
+      },
       low_battery: {
         severity: 'warning',
         title: `Batería baja — ${device.name}`,
@@ -258,8 +358,28 @@ export class AlarmEngine {
       },
       ignition_on: {
         severity: 'info',
-        title: `Encendido detectado — ${device.name}`,
+        title: `Encendido conectado — ${device.name}`,
         message: 'La moto encendió el motor.',
+      },
+      ignition_off: {
+        severity: 'info',
+        title: `Ignición apagada — ${device.name}`,
+        message: 'La moto apagó el motor/contacto.',
+      },
+      movement_start: {
+        severity: 'info',
+        title: `Comienzo de movimiento — ${device.name}`,
+        message: 'El vehículo inició desplazamiento.',
+      },
+      idle_time: {
+        severity: 'warning',
+        title: `Vehículo en ralentí — ${device.name}`,
+        message: 'El vehículo permanece encendido y detenido.',
+      },
+      offline: {
+        severity: 'warning',
+        title: `Equipo fuera de línea — ${device.name}`,
+        message: 'El rastreador GPS dejó de reportar temporalmente.',
       },
     };
 

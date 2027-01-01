@@ -62,8 +62,21 @@ export function mapTraccarAlarm(rawAlarm?: unknown): AlarmType | null {
       return 'overspeed';
     case 'geofenceexit':
       return 'geofence_exit';
+    case 'geofenceenter':
+      return 'geofence_enter';
     case 'ignitionon':
       return 'ignition_on';
+    case 'ignitionoff':
+      return 'ignition_off';
+    case 'devicemoving':
+    case 'movementstart':
+      return 'movement_start';
+    case 'idle':
+    case 'idling':
+      return 'idle_time';
+    case 'deviceoffline':
+    case 'offline':
+      return 'offline';
     case 'movement':
     case 'unauthorizedmovement':
     case 'vibration':

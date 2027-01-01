@@ -11,6 +11,8 @@ services:
       PORT: 4000
       NODE_ENV: production
       DB_PATH: /app/data/mototrack.sqlite
+      DATABASE_URL: ${DATABASE_URL:-}
+      DATABASE_SSL: ${DATABASE_SSL:-false}
       JWT_SECRET: ${JWT_SECRET}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
@@ -25,6 +27,9 @@ services:
       - "4000"
     volumes:
       - mototrack_data:/app/data
+    networks:
+      - default
+      - dokploy-network
 
   frontend:
     build:
@@ -34,8 +39,14 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    environment:
+      BACKEND_UPSTREAM: http://backend:4000
     expose:
       - "80"
 
 volumes:
   mototrack_data: {}
+
+networks:
+  dokploy-network:
+    external: true

@@ -848,7 +848,7 @@ label.field-label {
   position: absolute;
   top: 76px;
   right: 12px;
-  z-index: 680;
+  z-index: 740;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -892,12 +892,15 @@ label.field-label {
   right: 48px;
   top: 0;
   width: 264px;
+  max-height: calc(100vh - 110px);
+  display: flex;
+  flex-direction: column;
   background: var(--surface-solid);
   border: 1px solid var(--border-strong);
   border-radius: 14px;
   box-shadow: 0 18px 42px rgba(0, 0, 0, 0.38);
   overflow: hidden;
-  z-index: 700;
+  z-index: 760;
   animation: popFadeIn 0.15s ease;
 }
 .mlp-header {
@@ -908,12 +911,15 @@ label.field-label {
   background: var(--surface-2);
   border-bottom: 1px solid var(--border);
   font-size: 0.82rem;
+  flex-shrink: 0;
 }
 .mlp-list {
   display: flex;
   flex-direction: column;
   padding: 5px;
-  max-height: 360px;
+  flex: 1;
+  min-height: 0;
+  max-height: calc(100vh - 156px);
   overflow-y: auto;
 }
 .mlp-item {
@@ -1469,6 +1475,8 @@ label.field-label {
 .map-canvas-full {
   position: absolute;
   inset: 0;
+}
+.leaflet-container {
   z-index: 1;
 }
 
@@ -2039,7 +2047,7 @@ label.field-label {
   position: absolute;
   top: 12px;
   right: 12px;
-  z-index: 750;
+  z-index: 780;
   height: 52px;
   padding: 0 8px;
   border-radius: 16px;
@@ -2840,13 +2848,21 @@ table.data-table th {
 /* Toasts */
 .toast-stack {
   position: fixed;
-  bottom: 18px;
-  right: 18px;
+  bottom: 108px;
+  right: 62px;
   z-index: 2000;
   display: flex;
   flex-direction: column;
   gap: 8px;
   max-width: 370px;
+  pointer-events: none;
+}
+.toast-stack .toast {
+  pointer-events: auto;
+}
+[data-layout='monitor'] .toast-stack {
+  left: 16px;
+  right: auto;
 }
 
 .toast {

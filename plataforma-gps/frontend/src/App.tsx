@@ -672,15 +672,23 @@ export const App: React.FC = () => {
   const isMonitorLayout = settings.layoutPreset === 'monitor';
   const isProLayout = settings.layoutPreset === 'pro';
   const leftOffsetPx = isMonitorLayout
-    ? 50
+    ? settings.showStatusWidget && !statusWidgetCollapsed
+      ? 224
+      : 50
     : isProLayout
     ? leftDockCollapsed
-      ? 90
-      : 434
+      ? 92
+      : 446
     : leftDockCollapsed
-    ? 40
-    : 370;
-  const rightOffsetPx = isMonitorLayout ? (leftDockCollapsed ? 80 : 430) : 80;
+    ? 44
+    : 390;
+  const rightOffsetPx = isMonitorLayout
+    ? leftDockCollapsed
+      ? 80
+      : 438
+    : settings.showStatusWidget && !statusWidgetCollapsed
+    ? 268
+    : 80;
   const hasLiveTrailPoints = Object.values(liveTrails).some((pts) => pts.length > 1);
 
   const getLedClass = (d: Device) => {

@@ -186,8 +186,8 @@ export const MapView: React.FC<Props> = ({
     } else if (coords.length > 1) {
       map.invalidateSize();
       map.fitBounds(L.latLngBounds(coords), {
-        paddingTopLeft: [leftOffsetPx, 80],
-        paddingBottomRight: [rightOffsetPx, 90],
+        paddingTopLeft: [leftOffsetPx, 86],
+        paddingBottomRight: [rightOffsetPx, 120],
         animate: true,
       });
     }
@@ -296,8 +296,8 @@ export const MapView: React.FC<Props> = ({
           mapRef.current.setView(coordsForBounds[0], 14);
         } else {
           mapRef.current.fitBounds(L.latLngBounds(coordsForBounds), {
-            paddingTopLeft: [leftOffsetPx, 80],
-            paddingBottomRight: [rightOffsetPx, 90],
+            paddingTopLeft: [leftOffsetPx, 86],
+            paddingBottomRight: [rightOffsetPx, 120],
           });
         }
       });
@@ -398,8 +398,8 @@ export const MapView: React.FC<Props> = ({
         if (!mapRef.current) return;
         mapRef.current.invalidateSize();
         mapRef.current.fitBounds(routeBounds, {
-          paddingTopLeft: [leftOffsetPx, 80],
-          paddingBottomRight: [rightOffsetPx, 90],
+          paddingTopLeft: [leftOffsetPx, 86],
+          paddingBottomRight: [rightOffsetPx, 120],
         });
       });
     } else if (autoFollow && selected?.lastPosition) {

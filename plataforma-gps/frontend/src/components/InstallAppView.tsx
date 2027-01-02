@@ -21,7 +21,7 @@ export const InstallAppView: React.FC<Props> = ({
   const [showIosGuide, setShowIosGuide] = useState(false);
 
   const installUrl =
-    typeof window !== 'undefined' ? `${window.location.origin}/?install=1` : 'https://mototrack.gpssegurity.com/?install=1';
+    typeof window !== 'undefined' ? `${window.location.origin}/?install=1` : 'https://trackergpsx.gpssegurity.com/?install=1';
 
   useEffect(() => subscribePwaState(setPwa), []);
 

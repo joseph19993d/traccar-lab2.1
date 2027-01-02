@@ -2,7 +2,7 @@
 
 > **`trackergpsX` es tu plataforma #1 (Fuente Única de la Verdad).**
 > Ya **NO necesitas entrar al Traccar antiguo (`:8082`)**:
-> - **Celulares (Traccar Client Android / iPhone):** se conectan **directamente** por HTTPS a `https://mototrack.gpssegurity.com/osmand`.
+> - **Celulares (Traccar Client Android / iPhone):** se conectan **directamente** por HTTPS a `https://trackergpsx.gpssegurity.com/osmand`.
 > - **Equipos GPS físicos (Concox VL03, WanWay/Waygo, GL06/Gnxys):** se conectan **directamente** al servidor GT06 embebido en el puerto **`5023/TCP`** de `trackergpsX`.
 
 ---
@@ -12,7 +12,7 @@
 1. En **`trackergpsX`**, pulsa **`+`** (*Registrar Nueva Moto*) y escribe en **`IMEI / ID único`** exactamente el número de *Identificador del dispositivo* que muestra la app **Traccar Client** (sin espacios, ej. `35259557`).
 2. En la app **Traccar Client → Ajustes → URL del servidor**, pega:
    ```text
-   https://mototrack.gpssegurity.com/osmand
+   https://trackergpsx.gpssegurity.com/osmand
    ```
    *(Sin puerto `5053` ni `5055`: entra directo por HTTPS a `trackergpsX`.)*
 3. Vuelve atrás, apaga y vuelve a prender **Seguimiento continuo** y pulsa **Enviar ubicación** (o **Enviar SOS**).
@@ -89,7 +89,7 @@ Envía cada comando por **SMS normal** al número de la SIM del GPS (reemplaza `
 ## Parte 2 — Dentro de la plataforma
 
 ### 2.1 Dar de alta el IMEI en MotoTrack
-1. Entra a `https://mototrack.gpssegurity.com` como Administrador.
+1. Entra a `https://trackergpsx.gpssegurity.com` como Administrador.
 2. Pulsa el botón **`+`** (arriba a la izquierda) para abrir **Registrar Nueva Moto / Dispositivo**.
 3. Ingresa:
    - Nombre de la moto y placa.
@@ -122,11 +122,11 @@ TRACCAR_SYNC_INTERVAL_MS=15000
 En **`traccar-gps` → Environment** (para webhook en tiempo real):
 ```env
 FORWARD_TYPE=json
-FORWARD_URL=https://mototrack.gpssegurity.com/api/v1/webhooks/traccar
+FORWARD_URL=https://trackergpsx.gpssegurity.com/api/v1/webhooks/traccar
 FORWARD_HEADER=X-Webhook-Secret: <TU_SECRETO_WEBHOOK>
 FORWARD_RETRY_ENABLE=true
 EVENT_FORWARD_TYPE=json
-EVENT_FORWARD_URL=https://mototrack.gpssegurity.com/api/v1/webhooks/traccar
+EVENT_FORWARD_URL=https://trackergpsx.gpssegurity.com/api/v1/webhooks/traccar
 EVENT_FORWARD_HEADER=X-Webhook-Secret: <TU_SECRETO_WEBHOOK>
 ```
 

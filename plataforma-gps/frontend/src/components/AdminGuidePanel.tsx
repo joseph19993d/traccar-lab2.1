@@ -137,7 +137,7 @@ export const AdminGuidePanel: React.FC<Props> = ({
                   <strong>Ya no necesitas el Traccar antiguo (<code>:8082</code>).</strong> Todo se administra desde aquí.
                 </li>
                 <li>
-                  <strong>Celular (Traccar Client):</strong> pega <code>{typeof window !== 'undefined' ? `${window.location.origin}/osmand` : 'https://mototrack.gpssegurity.com/osmand'}</code> en la app y registra su ID aquí.
+                  <strong>Celular (Traccar Client):</strong> pega <code>{typeof window !== 'undefined' ? `${window.location.origin}/osmand` : 'https://trackergpsx.gpssegurity.com/osmand'}</code> en la app y registra su ID aquí.
                 </li>
                 <li>
                   <strong>GPS físico (VL03, WanWay, GL06):</strong> apunta por SMS al puerto directo <code>5023/TCP</code> de <strong>trackergpsX</strong> con el mismo IMEI.

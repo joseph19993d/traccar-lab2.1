@@ -2,7 +2,7 @@
 
 Documento maestro de ideas, mejoras de producto, diferenciales comerciales y evolución técnica para llevar **MotoTrack GPS** (sobre **Traccar v6.18.1** + **Dokploy**) desde una plataforma funcional en producción hacia un **SaaS comercial completo** de rastreo satelital para motos, carros, flotas de domicilios y empresas.
 
-> **Estado actual de referencia:** Producción viva en `https://mototrack.gpssegurity.com` (frontend full-bleed con paneles flotantes, modal popups, estela en vivo, 9 capas de mapa con Google Híbrido, 5 diseños visuales, backend Express/TS dual PostgreSQL + SQLite, RBAC Multi-Empresa, 12 tipos de alertas, integración webhook/sync Traccar GT06 en puerto `5023`, Swagger en `/docs`).
+> **Estado actual de referencia:** Producción viva en `https://trackergpsx.gpssegurity.com` (frontend full-bleed con paneles flotantes, modal popups, estela en vivo, 9 capas de mapa con Google Híbrido, 5 diseños visuales, backend Express/TS dual PostgreSQL + SQLite, RBAC Multi-Empresa, 12 tipos de alertas, integración webhook/sync Traccar GT06 en puerto `5023`, Swagger en `/docs`).
 
 ---
 

@@ -93,7 +93,7 @@ Medios de pago: {{ $json.data.paymentMethods.map(m => m.name + ': ' + m.accountN
 Cuando un bot de WhatsApp, Wompi, MercadoPago o tu banco confirme una transferencia en n8n, llama a:
 
 ```http
-POST https://mototrack.gpssegurity.com/api/v1/webhooks/n8n/payment
+POST https://trackergpsx.gpssegurity.com/api/v1/webhooks/n8n/payment
 Content-Type: application/json
 X-Webhook-Secret: <TU_N8N_WEBHOOK_SECRET>
 

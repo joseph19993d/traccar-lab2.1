@@ -182,7 +182,7 @@ export const GpsInstallManualModal: React.FC<Props> = ({
 
   const osmandDirectUrl = useMemo(() => {
     const origin =
-      typeof window !== 'undefined' ? window.location.origin : 'https://mototrack.gpssegurity.com';
+      typeof window !== 'undefined' ? window.location.origin : 'https://trackergpsx.gpssegurity.com';
     return `${origin}/osmand`;
   }, []);
 

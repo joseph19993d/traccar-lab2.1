@@ -619,7 +619,7 @@ export const AdminProBillingPanel: React.FC<Props> = ({
       .catch(() => onFeedback('No se pudo copiar automáticamente', 'warning'));
   };
 
-  const originUrl = typeof window !== 'undefined' ? window.location.origin : 'https://mototrack.gpssegurity.com';
+  const originUrl = typeof window !== 'undefined' ? window.location.origin : 'https://trackergpsx.gpssegurity.com';
   const currency = summary?.currency || 'COP';
   const maxChartVal = Math.max(
     1,

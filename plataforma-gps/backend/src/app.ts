@@ -13,6 +13,7 @@ import { createBillingRouter, createN8nInboundRouter } from './routes/billing.ro
 import { createComplianceRouter } from './routes/compliance.routes';
 import { createDevicesRouter } from './routes/devices.routes';
 import { createNotificationsRouter } from './routes/notifications.routes';
+import { createOsmAndRouter } from './routes/osmand.routes';
 import { createTestRouter } from './routes/test.routes';
 import { createWebhooksRouter } from './routes/webhooks.routes';
 import { AlarmEngine } from './services/alarmEngine';
@@ -20,6 +21,7 @@ import { BillingScheduler } from './services/billingScheduler';
 import { ComplianceScheduler } from './services/complianceScheduler';
 import { GeocoderService } from './services/geocoderService';
 import { GpsSimulator, PositionService } from './services/gpsSimulator';
+import { Gt06Server } from './services/gt06Server';
 import { LockScheduler } from './services/lockScheduler';
 import { PicoPlacaService } from './services/picoPlacaService';
 import { TraccarClient } from './services/traccarClient';
@@ -44,6 +46,7 @@ export interface AppContext {
   webhookDispatcher: WebhookDispatcher;
   simulator: GpsSimulator;
   traccarSync: TraccarSyncService;
+  gt06Server: Gt06Server;
 }
 
 /**
@@ -101,6 +104,10 @@ export async function createApp(options?: {
   );
   const simulator = new GpsSimulator(db, positionService);
   const traccarSync = new TraccarSyncService(db, traccarClient, positionService, alarmEngine);
+  const gt06Server = new Gt06Server(db, positionService, alarmEngine);
+  traccarClient.setDirectGt06Sender((deviceId, commandText) =>
+    gt06Server.sendCommand(deviceId, commandText)
+  );
 
   const app = express();
   app.set('trust proxy', 1);
@@ -117,6 +124,7 @@ export async function createApp(options?: {
     })
   );
   app.use(express.json({ limit: '2mb' }));
+  app.use(express.urlencoded({ extended: false, limit: '256kb' }));
 
   // Swagger / OpenAPI 3.0.3
   const openApiSpec = buildOpenApiSpec(env.PUBLIC_URL || '/');
@@ -150,6 +158,14 @@ export async function createApp(options?: {
               ? options.webhookSecret
               : env.TRACCAR_WEBHOOK_SECRET
           ),
+        },
+        directReceivers: {
+          osmandPath: '/osmand',
+          osmandApiPath: '/api/v1/osmand',
+          gt06Enabled: env.GT06_ENABLED,
+          gt06Listening: gt06Server.isListening(),
+          gt06Port: gt06Server.getPort() || env.GT06_PORT,
+          gt06ConnectedDevices: gt06Server.getConnectedCount(),
         },
         simulatorRunning: simulator.isRunning(),
         wsClients: wsHub.getConnectedCount(),
@@ -197,6 +213,9 @@ export async function createApp(options?: {
       options?.n8nWebhookSecret
     )
   );
+  const osmandRouter = createOsmAndRouter(db, positionService, alarmEngine);
+  app.use('/osmand', osmandRouter);
+  app.use('/api/v1/osmand', osmandRouter);
   app.use('/api/v1/webhooks', createWebhooksRouter(traccarSync, options?.webhookSecret));
   app.use('/api/v1/test', createTestRouter(db, positionService, alarmEngine, lockScheduler, simulator));
 
@@ -238,5 +257,6 @@ export async function createApp(options?: {
     webhookDispatcher,
     simulator,
     traccarSync,
+    gt06Server,
   };
 }

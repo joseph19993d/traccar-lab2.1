@@ -550,7 +550,7 @@ export function createDevicesRouter(
         return;
       }
 
-      const dispatch = await traccarClient.sendEngineCommand(d.traccar_device_id, 'engineStop');
+      const dispatch = await traccarClient.sendEngineCommand(d.traccar_device_id, 'engineStop', undefined, d.id);
       await db.run('UPDATE devices SET engine_locked = 1, pending_lock = 0, last_ignition = 0 WHERE id = ?', [
         d.id,
       ]);
@@ -645,7 +645,7 @@ export function createDevicesRouter(
       }
 
       const commandType = action === 'start' ? 'engineStart' : 'engineStop';
-      const dispatch = await traccarClient.sendEngineCommand(d.traccar_device_id, commandType);
+      const dispatch = await traccarClient.sendEngineCommand(d.traccar_device_id, commandType, undefined, d.id);
 
       if (action === 'start') {
         await db.run('UPDATE devices SET engine_locked = 0, pending_lock = 0, last_ignition = 1 WHERE id = ?', [
@@ -710,7 +710,7 @@ export function createDevicesRouter(
         return;
       }
       const now = new Date().toISOString();
-      const dispatch = await traccarClient.sendEngineCommand(d.traccar_device_id, 'engineResume');
+      const dispatch = await traccarClient.sendEngineCommand(d.traccar_device_id, 'engineResume', undefined, d.id);
 
       await db.run('UPDATE devices SET engine_locked = 0, pending_lock = 0 WHERE id = ?', [d.id]);
       await db.run(
@@ -780,7 +780,7 @@ export function createDevicesRouter(
         return;
       }
 
-      const dispatch = await traccarClient.sendEngineCommand(d.traccar_device_id, commandType, customData);
+      const dispatch = await traccarClient.sendEngineCommand(d.traccar_device_id, commandType, customData, d.id);
       const now = new Date().toISOString();
       const logRes = await db.run(
         `INSERT INTO command_logs (device_id, user_id, command_type, source, status, detail, created_at)

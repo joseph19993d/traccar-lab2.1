@@ -4,7 +4,7 @@ import { CommandStatus, CommandType } from '../types/models';
 export interface CommandDispatchResult {
   status: CommandStatus;
   detail: string;
-  mode: 'simulator' | 'traccar_live';
+  mode: 'simulator' | 'traccar_live' | 'gt06_direct';
 }
 
 export interface TraccarDeviceDTO {
@@ -37,7 +37,18 @@ export interface TraccarPositionDTO {
  *  - hybrid: usa Traccar real si el dispositivo tiene traccarDeviceId; si no, usa simulador.
  *  - live: siempre intenta comunicarse con Traccar real.
  */
+export type DirectGt06Sender = (
+  deviceId: number,
+  commandText: string
+) => { sent: boolean; detail: string };
+
 export class TraccarClient {
+  private directGt06Sender: DirectGt06Sender | null = null;
+
+  setDirectGt06Sender(sender: DirectGt06Sender): void {
+    this.directGt06Sender = sender;
+  }
+
   private getAuthHeader(): string | null {
     if (env.TRACCAR_TOKEN) {
       return `Bearer ${env.TRACCAR_TOKEN}`;
@@ -117,8 +128,28 @@ export class TraccarClient {
   async sendEngineCommand(
     traccarDeviceId: number | null,
     commandType: CommandType,
-    customData?: string
+    customData?: string,
+    localDeviceId?: number
   ): Promise<CommandDispatchResult> {
+    if (localDeviceId !== undefined && this.directGt06Sender) {
+      const gt06Text =
+        commandType === 'engineStop'
+          ? 'Relay,1#'
+          : commandType === 'engineStart' || commandType === 'engineResume'
+          ? 'Relay,0#'
+          : customData || '';
+      if (gt06Text) {
+        const direct = this.directGt06Sender(localDeviceId, gt06Text);
+        if (direct.sent) {
+          return {
+            status: 'sent',
+            mode: 'gt06_direct',
+            detail: direct.detail,
+          };
+        }
+      }
+    }
+
     if (env.TRACCAR_MODE === 'simulator' || (env.TRACCAR_MODE === 'hybrid' && !traccarDeviceId)) {
       const actionLabel =
         commandType === 'engineStop'

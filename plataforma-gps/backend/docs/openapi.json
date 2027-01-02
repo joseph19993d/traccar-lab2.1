@@ -2458,6 +2458,41 @@
         }
       }
     },
+    "/api/v1/osmand": {
+      "get": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Receptor directo OsmAnd (Traccar Client clásico por query string)",
+        "description": "Recibe ubicaciones directamente desde la app Traccar Client sin necesidad del Traccar antiguo (`:8082`). También disponible en `/osmand`. Convierte velocidad de nudos a km/h.",
+        "responses": {
+          "200": {
+            "description": "Ubicación registrada en trackergpsX"
+          },
+          "400": {
+            "description": "Falta parámetro `id` o dispositivo no registrado"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Receptor directo OsmAnd (Traccar Client v9+ JSON o form-urlencoded)",
+        "description": "Acepta el JSON moderno de Traccar Client (`{ device_id, location: { coords, battery, is_moving, alarm } }`) y también `application/x-www-form-urlencoded`. Disponible en `/osmand` y `/api/v1/osmand`.",
+        "responses": {
+          "200": {
+            "description": "Ubicación/alarma registrada en trackergpsX"
+          },
+          "400": {
+            "description": "Falta `device_id` o `id`"
+          },
+          "404": {
+            "description": "Dispositivo no registrado en trackergpsX"
+          }
+        }
+      }
+    },
     "/api/v1/webhooks/traccar": {
       "post": {
         "tags": [

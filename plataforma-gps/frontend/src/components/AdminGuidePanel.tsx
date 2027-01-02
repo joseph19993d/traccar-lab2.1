@@ -131,16 +131,16 @@ export const AdminGuidePanel: React.FC<Props> = ({
             </div>
 
             <div className="manual-step-card">
-              <h4>Si reemplazaste el GPS físico de una moto</h4>
+              <h4>trackergpsX = #1 Fuente de la Verdad</h4>
               <ol className="admin-guide-list">
                 <li>
-                  Borra el valor de <strong>Traccar Device ID</strong> al guardar el nuevo IMEI (para desvincular el equipo viejo).
+                  <strong>Ya no necesitas el Traccar antiguo (<code>:8082</code>).</strong> Todo se administra desde aquí.
                 </li>
                 <li>
-                  Registra o actualiza ese mismo IMEI en <strong>Traccar</strong> (<code>:8082</code> → <em>Identifier</em>).
+                  <strong>Celular (Traccar Client):</strong> pega <code>{typeof window !== 'undefined' ? `${window.location.origin}/osmand` : 'https://mototrack.gpssegurity.com/osmand'}</code> en la app y registra su ID aquí.
                 </li>
                 <li>
-                  Pulsa <strong>Sincronizar Traccar</strong> para auto-vincular el nuevo equipo.
+                  <strong>GPS físico (VL03, WanWay, GL06):</strong> apunta por SMS al puerto directo <code>5023/TCP</code> de <strong>trackergpsX</strong> con el mismo IMEI.
                 </li>
               </ol>
               <div className="flex-row mt-8" style={{ gap: 6 }}>
@@ -150,16 +150,7 @@ export const AdminGuidePanel: React.FC<Props> = ({
                     className="btn btn-primary btn-xs"
                     onClick={onOpenInstallManual}
                   >
-                    <Wrench size={12} /> Abrir Manual GPS + Generador SMS
-                  </button>
-                )}
-                {onSyncTraccar && (
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-xs"
-                    onClick={onSyncTraccar}
-                  >
-                    <RefreshCw size={12} /> Sincronizar Traccar
+                    <Wrench size={12} /> Abrir Manual Celular + GPS + SMS
                   </button>
                 )}
               </div>

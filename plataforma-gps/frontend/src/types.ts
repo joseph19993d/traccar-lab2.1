@@ -223,6 +223,14 @@ export interface HealthInfo {
     running: boolean;
     webhookProtected: boolean;
   };
+  directReceivers?: {
+    osmandPath: string;
+    osmandApiPath: string;
+    gt06Enabled: boolean;
+    gt06Listening: boolean;
+    gt06Port: number;
+    gt06ConnectedDevices: number;
+  };
   features?: {
     showDemoAccounts: boolean;
     clientSandbox: boolean;

@@ -1298,10 +1298,10 @@ export const AdminPanel: React.FC<Props> = ({
                 />
               </div>
             </div>
-            <div className="alert-box alert-warn" style={{ marginBottom: 0, fontSize: '0.78rem' }}>
-              <strong>Tip IMEI / Traccar:</strong> Solo el Admin puede editar el IMEI (se valida que no esté duplicado).
-              Si cambias el GPS físico de una moto ya vinculada, deja vacío <code>Traccar Device ID</code>, registra
-              el nuevo IMEI en Traccar (<code>:8082</code>) y pulsa <strong>Sincronizar Traccar</strong>.
+            <div className="alert-box alert-ok" style={{ marginBottom: 0, fontSize: '0.78rem' }}>
+              <strong>trackergpsX es tu fuente única de verdad:</strong> Solo el Admin puede editar el IMEI
+              (se valida que no esté duplicado). Los celulares (<code>/osmand</code>) y equipos GT06
+              (<code>:5023</code>) se enlazan automáticamente por este mismo <strong>IMEI / Identificador</strong>.
             </div>
             <div className="flex-row" style={{ justifyContent: 'flex-end' }}>
               <button type="submit" className="btn btn-primary btn-sm">
@@ -1658,19 +1658,11 @@ export const AdminPanel: React.FC<Props> = ({
               type="button"
               className="btn btn-outline btn-sm"
               onClick={onOpenInstallManual}
-              title="Guía paso a paso para conectar un GPS real en la moto y en Traccar"
+              title="Guía paso a paso para conectar tu celular (/osmand) o un GPS real directo a trackergpsX"
             >
-              <Wrench size={14} /> Manual GPS Real
+              <Wrench size={14} /> Manual GPS / Celular
             </button>
           )}
-          <button
-            type="button"
-            className="btn btn-outline btn-sm"
-            disabled={syncingTraccar}
-            onClick={() => void handleSyncTraccar()}
-          >
-            <RefreshCw size={14} /> {syncingTraccar ? 'Sincronizando...' : 'Sincronizar Traccar'}
-          </button>
         </div>
       </div>
 

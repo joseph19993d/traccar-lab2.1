@@ -1,27 +1,33 @@
-# Manual Completo: Instalar y Configurar un GPS Real en MotoTrack
+# Manual Completo: Instalar y Configurar un GPS Real o Celular en trackergpsX
 
-> **¿Por qué en `+ Registrar Nueva Moto` no pide IP ni puerto?**
-> Porque MotoTrack y Traccar ya están escuchando en tu servidor central (`161.97.138.93`).
-> La **IP y el puerto** se programan **fuera de la plataforma** (por SMS dentro del GPS físico),
-> y **dentro de la plataforma** solo registras el mismo **IMEI de 15 dígitos** para que ambos sistemas
-> se enlacen automáticamente.
-
-También tienes este manual en versión interactiva (con **generador de SMS** y **diagnóstico en vivo del servidor**) dentro de la app web:
-**`Herramientas → Manual: Instalar GPS Real`** (o desde el botón dentro de **`+ Registrar Nueva Moto`** y **`Administración`**).
+> **`trackergpsX` es tu plataforma #1 (Fuente Única de la Verdad).**
+> Ya **NO necesitas entrar al Traccar antiguo (`:8082`)**:
+> - **Celulares (Traccar Client Android / iPhone):** se conectan **directamente** por HTTPS a `https://mototrack.gpssegurity.com/osmand`.
+> - **Equipos GPS físicos (Concox VL03, WanWay/Waygo, GL06/Gnxys):** se conectan **directamente** al servidor GT06 embebido en el puerto **`5023/TCP`** de `trackergpsX`.
 
 ---
 
-## Arquitectura de conexión en vivo
+## Parte 0 — Conectar un celular en 3 pasos (Traccar Client)
+
+1. En **`trackergpsX`**, pulsa **`+`** (*Registrar Nueva Moto*) y escribe en **`IMEI / ID único`** exactamente el número de *Identificador del dispositivo* que muestra la app **Traccar Client** (sin espacios, ej. `35259557`).
+2. En la app **Traccar Client → Ajustes → URL del servidor**, pega:
+   ```text
+   https://mototrack.gpssegurity.com/osmand
+   ```
+   *(Sin puerto `5053` ni `5055`: entra directo por HTTPS a `trackergpsX`.)*
+3. Vuelve atrás, apaga y vuelve a prender **Seguimiento continuo** y pulsa **Enviar ubicación** (o **Enviar SOS**).
+
+---
+
+## Arquitectura de conexión directa
 
 ```text
-GPS físico en la moto (SIM con datos)
-   │  apuntado por SMS a: 161.97.138.93 : 5023 (TCP GT06)
-   ▼
-Traccar Server (http://161.97.138.93:8082)
-   │  Webhook JSON (FORWARD_URL) + Sync API REST (/api/devices, /api/positions)
-   ▼
-MotoTrack GPS (https://mototrack.gpssegurity.com)
-   └─ Auto-vincula por IMEI, actualiza el mapa en vivo, dispara alarmas y corta motor
+Celular (Traccar Client) ── HTTPS POST/GET /osmand ──┐
+                                                      ▼
+GPS físico (VL03 / WanWay / GL06) ── TCP 5023 ──► trackergpsX Backend
+                                                      │
+                                                      ▼
+                                               PostgreSQL + WebSocket
 ```
 
 ---

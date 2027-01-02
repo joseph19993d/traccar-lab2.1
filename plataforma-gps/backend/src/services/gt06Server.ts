@@ -258,7 +258,7 @@ export class Gt06Server {
   }
 
   private handleSocket(socket: net.Socket): void {
-    let buffer = Buffer.alloc(0);
+    let buffer: Buffer = Buffer.alloc(0);
     let deviceId: number | null = null;
     let uniqueId: string | null = null;
     let serial = 1;
